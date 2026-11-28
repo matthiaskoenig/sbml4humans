@@ -265,6 +265,17 @@ input[type="checkbox"] {
   outline: 2px solid var(--color-link);
 }
 
+.exploration-help-dialog dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 40rem) {
+  .exploration-help-dialog dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
 .exploration-help-dialog code,
 .exploration-help-dialog kbd {
   border-radius: 0.1875rem;

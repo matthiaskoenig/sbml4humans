@@ -66,10 +66,23 @@ test("large text and exploration help fit a narrow screen", async ({ page }) => 
   await page.getByTestId("exploration-help").click();
   await page.getByTestId("exploration-text-scale").selectOption("125");
   const dialog = page.getByTestId("exploration-help-dialog");
-  const bounds = (await dialog.boundingBox())!;
-  expect(bounds.x).toBeGreaterThanOrEqual(0);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(393);
-  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  for (const width of [393, 360, 320]) {
+    await page.setViewportSize({ width, height: 851 });
+    const bounds = (await dialog.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    expect(
+      await dialog
+        .locator("dl, dd, p")
+        .evaluateAll((elements) =>
+          elements.every((element) => element.scrollWidth <= element.clientWidth + 1),
+        ),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 393, height: 851 });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(

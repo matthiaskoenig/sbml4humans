@@ -113,7 +113,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
         </select>
         <span class="text-xs text-gray-500">Remembered in this browser.</span>
       </label>
-      <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-3">
+      <dl
+        class="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-y-3"
+      >
         <dt class="font-semibold">Network</dt>
         <dd>
           Drag a node to adjust its position; drag the background to pan. Selection actions
@@ -156,13 +158,13 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
         </dd>
         <dt class="font-semibold">Details</dt>
         <dd>
-          Validation findings appear above attributes. Annotations opens by default. XML shows the
-          selected object's source.
+          Read source attributes and described annotations, followed by validation findings. XML
+          shows the selected object's source.
         </dd>
       </dl>
       <section class="border-t border-gray-200 pt-3" aria-label="Keyboard shortcuts">
         <h3 class="mb-2 font-semibold">Keyboard</h3>
-        <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+        <dl class="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-[max-content_minmax(0,1fr)]">
           <dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></dt>
           <dd>Focus search.</dd>
           <dt><kbd>F</kbd></dt>
