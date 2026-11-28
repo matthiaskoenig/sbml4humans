@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MenuIcon } from "@lucide/vue";
+import { MenuIcon, MoonIcon, SunIcon } from "@lucide/vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
@@ -7,9 +7,16 @@ import logo from "@/assets/logo.png";
 import { issueUrl } from "@/feedback";
 import { DOCS_URL } from "@/docs";
 import { useReportStore } from "@/stores/report";
+import { useTheme } from "@/theme";
+import { useReportView } from "@/report/view";
+import ExplorationHelp from "@/components/report/ExplorationHelp.vue";
+
+defineProps<{ compact?: boolean; hasEquations?: boolean; explorationTools?: boolean }>();
+const view = useReportView();
 
 const route = useRoute();
 const store = useReportStore();
+const { theme, toggleTheme } = useTheme();
 
 /** The report routes show the report of the store, every other page shows none. */
 const feedbackUrl = computed(() =>
@@ -54,7 +61,7 @@ onBeforeUnmount(() => {
   <!-- a narrow window wraps the bar: the logo, the context and the menu are its first row and the
   search of the report page a second one, as wide as the window -->
   <header
-    class="group flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 border-b border-gray-200 bg-white px-4 md:flex-nowrap"
+    class="group flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-4 border-b border-gray-200 bg-white px-4 lg:flex-nowrap"
     data-testid="app-bar"
   >
     <RouterLink
@@ -66,18 +73,30 @@ onBeforeUnmount(() => {
       entry of an archive or the model, which the counts of the validation already crowd -->
       <span class="max-sm:group-has-[select]:sr-only">SBML4Humans</span>
     </RouterLink>
-    <div class="order-last w-full empty:hidden max-md:pb-2 md:order-none md:w-auto">
+    <div class="order-last w-full min-w-0 empty:hidden max-lg:pb-2 lg:order-none lg:w-auto">
       <slot name="search" />
     </div>
     <!-- the first row of the bar keeps the height of `h-12` with the border of the bar, the bar
     itself grows with the row of the search -->
-    <div class="flex h-[calc(3rem-1px)] min-w-0 flex-1 items-center gap-3">
+    <div class="flex min-h-[calc(3rem-1px)] min-w-0 flex-1 items-center gap-3">
       <slot name="context" />
     </div>
     <div ref="menu" class="relative flex items-center">
       <button
         type="button"
-        class="-mr-2 flex size-10 items-center justify-center rounded text-gray-600 hover:bg-gray-100 lg:hidden"
+        class="mr-2 flex size-8 shrink-0 items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+        :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        data-testid="theme-toggle"
+        @click="toggleTheme"
+      >
+        <SunIcon v-if="theme === 'dark'" class="size-4" />
+        <MoonIcon v-else class="size-4" />
+      </button>
+      <ExplorationHelp v-if="explorationTools" />
+      <button
+        type="button"
+        class="-mr-2 flex size-10 items-center justify-center rounded text-gray-600 hover:bg-gray-100"
+        :class="{ 'lg:hidden': !compact }"
         aria-label="menu"
         aria-controls="app-bar-links"
         :aria-expanded="open"
@@ -90,10 +109,45 @@ onBeforeUnmount(() => {
       one -->
       <nav
         id="app-bar-links"
-        class="max-lg:absolute max-lg:top-full max-lg:right-0 max-lg:z-30 max-lg:min-w-44 max-lg:flex-col max-lg:rounded max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:py-1 max-lg:shadow-lg lg:flex lg:items-center lg:gap-3 max-lg:[&>a]:px-4 max-lg:[&>a]:py-2.5"
-        :class="open ? 'flex' : 'hidden'"
+        :class="[
+          compact
+            ? 'absolute top-full right-0 z-50 min-w-44 flex-col rounded border border-gray-200 bg-white py-1 shadow-lg [&>a]:px-4 [&>a]:py-2.5'
+            : 'max-lg:absolute max-lg:top-full max-lg:right-0 max-lg:z-30 max-lg:min-w-44 max-lg:flex-col max-lg:rounded max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:py-1 max-lg:shadow-lg lg:flex lg:items-center lg:gap-3 max-lg:[&>a]:px-4 max-lg:[&>a]:py-2.5',
+          open ? 'flex' : 'hidden',
+        ]"
         data-testid="app-bar-links"
       >
+        <div
+          v-if="compact"
+          class="flex flex-col border-b border-gray-200 py-1"
+          aria-label="Focused report views"
+        >
+          <button
+            type="button"
+            class="px-4 py-2 text-left text-sm text-gray-600 hover:bg-gray-100"
+            data-testid="view-network"
+            @click="view.setView('network')"
+          >
+            Focus network
+          </button>
+          <button
+            type="button"
+            class="px-4 py-2 text-left text-sm text-gray-600 hover:bg-gray-100"
+            data-testid="view-tables"
+            @click="view.setView('tables')"
+          >
+            Focus tables
+          </button>
+          <button
+            v-if="hasEquations"
+            type="button"
+            class="px-4 py-2 text-left text-sm text-gray-600 hover:bg-gray-100"
+            data-testid="view-equations"
+            @click="view.setView('equations')"
+          >
+            Focus equations
+          </button>
+        </div>
         <a
           :href="DOCS_URL"
           target="_blank"

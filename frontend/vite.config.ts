@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -9,6 +10,11 @@ import { defineConfig } from "vite";
 import { CHUNK_SIZE_LIMIT, chunkSizeLimit } from "./chunkSizeLimit.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
+/** Evaluate an unreleased parser without changing its reviewed pin or generated artifacts. */
+const previewCore = process.env.SBML4HUMANS_CORE_PREVIEW;
+const coreRoot = previewCore
+  ? resolve(previewCore)
+  : fileURLToPath(new URL("./vendor/sbml4humans-core", import.meta.url));
 
 /** The version the footer shows, the `version` of `package.json`, which follows the version of
  * the backend package. */
@@ -43,7 +49,16 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(commit()),
   },
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: [
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      { find: "@sbml4humans-runtime", replacement: coreRoot },
+      ...(previewCore
+        ? [
+            { find: /^@sbml4humans\/core$/, replacement: `${coreRoot}/index.mjs` },
+            { find: /^@sbml4humans\/core\/wasm$/, replacement: `${coreRoot}/wasm.mjs` },
+          ]
+        : []),
+    ],
   },
   worker: { format: "es" },
   build: {
@@ -66,6 +81,13 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 3456, host: true, strictPort: true },
+  server: {
+    port: 3456,
+    host: true,
+    strictPort: true,
+    fs: previewCore ? { allow: [root, coreRoot] } : undefined,
+    // Browser-test builds must not reload the independent interactive explorer.
+    watch: { ignored: ["**/dist-e2e/**", "**/dist-network/**", "**/test-results/**"] },
+  },
   preview: { port: 3456, host: true, strictPort: true },
 });

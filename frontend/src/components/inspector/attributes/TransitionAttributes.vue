@@ -122,7 +122,7 @@ const terms = computed(() => transitionTerms(props.element));
     <NestedTable :rows="terms" :columns="TERM_COLUMNS" type="FunctionTerm">
       <template #cell-term="{ row }"><ElementLink :pk="row.pk" /></template>
       <template #cell-condition="{ row }">
-        <span v-if="row.isDefault" class="text-gray-500 italic">{{ OTHERWISE }}</span>
+        <span v-if="row.isDefault" class="text-gray-500">{{ OTHERWISE }}</span>
         <MathView v-else :math="row.math" />
       </template>
       <template #cell-resultLevel="{ row }"><ValueText :value="row.resultLevel" /></template>

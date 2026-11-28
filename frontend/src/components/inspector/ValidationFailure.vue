@@ -2,25 +2,20 @@
 import { ref } from "vue";
 
 import type { ApiError } from "@/api/client";
-import HelpLabel from "@/components/help/HelpLabel.vue";
-import { conceptEntry, conceptKey } from "@/report/glossary";
 
 /** The failure of the validation in the inspector of the document, where the chip of the app bar
  * leads: its message and warnings, and its traceback behind "Show details" where the server sent
  * one (the local server of `sbml4humans.show`), like `ErrorState` of a report which failed. */
-defineProps<{ error: ApiError }>();
-const concept = conceptEntry("validation");
+defineProps<{ error: ApiError; compact?: boolean }>();
 const showTraceback = ref(false);
 </script>
 
 <template>
-  <section class="mb-3" data-testid="validation-failure">
-    <h3 class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">
-      <HelpLabel :help-key="conceptKey('validation')" :tooltip="concept?.summary">{{
-        concept?.label
-      }}</HelpLabel>
-    </h3>
-    <div class="rounded border border-gray-300 bg-gray-50 px-2 py-1.5 text-sm text-gray-700">
+  <section :class="{ 'mb-3': !compact }" data-testid="validation-failure">
+    <div
+      class="rounded border border-gray-300 bg-gray-50 px-2 text-gray-700"
+      :class="compact ? 'py-1 text-[13px] leading-4' : 'py-1.5 text-sm'"
+    >
       <p data-testid="validation-failure-message">
         The validation failed: <span class="break-words">{{ error.message }}</span>
       </p>

@@ -1,5 +1,6 @@
 import { getAnnotationResource } from "@/api/client";
 import type { AnnotationResource } from "@/types/annotation";
+import { readonly, shallowRef } from "vue";
 
 /** At most this many resolve requests run at the same time; further resolves wait in a FIFO
  * queue. Opening an element can otherwise start one request per annotated resource in the same
@@ -28,9 +29,19 @@ interface QueuedResolve {
 }
 
 const cache = new Map<string, Promise<AnnotationResource>>();
+const resolved = new WeakMap<Promise<AnnotationResource>, AnnotationResource>();
+const revision = shallowRef(0);
+/** Completed metadata can make an active search match without starting any new resolves. */
+export const annotationRevision = readonly(revision);
 // the queue in FIFO order: a Map iterates in insertion order
 const queue = new Map<string, QueuedResolve>();
 let active = 0;
+
+/** The successful result of an earlier resolve, if ready. This never starts or waits for a request. */
+export function peekAnnotation(resource: string): Readonly<AnnotationResource> | undefined {
+  const pending = cache.get(resource);
+  return pending && resolved.get(pending);
+}
 
 function runNext(): void {
   if (active >= MAX_CONCURRENT_RESOLVES) return;
@@ -98,7 +109,12 @@ export function resolveAnnotation(
       (value) => {
         // a resource whose web service failed is answered to its current callers but leaves the
         // cache, so that the next resolve asks again, like the backend which does not keep it
-        if (value.errors?.length && cache.get(resource) === created) cache.delete(resource);
+        if (value.errors?.length) {
+          if (cache.get(resource) === created) cache.delete(resource);
+        } else {
+          resolved.set(created, value);
+          revision.value += 1;
+        }
         return value;
       },
       (error: unknown) => {

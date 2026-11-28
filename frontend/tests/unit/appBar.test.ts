@@ -7,6 +7,8 @@ import { vTooltip } from "@/directives/tooltip";
 import { DOCS_URL } from "@/docs";
 import { router } from "@/router";
 import { useReportStore } from "@/stores/report";
+import { useTheme } from "@/theme";
+import { nextTick } from "vue";
 
 function mountBar() {
   return mount(AppBar, { global: { plugins: [router], directives: { tooltip: vTooltip } } });
@@ -15,6 +17,23 @@ function mountBar() {
 describe("AppBar", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  it("switches and remembers the shared explorer palette", async () => {
+    const { theme } = useTheme();
+    theme.value = "dark";
+    const wrapper = mountBar();
+    await nextTick();
+    const button = wrapper.get("[data-testid=theme-toggle]");
+    expect(button.attributes("aria-label")).toBe("Switch to light theme");
+    await button.trigger("click");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("sbml4humans.theme")).toBe("light");
+    expect(button.attributes("aria-label")).toBe("Switch to dark theme");
+    await button.trigger("click");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("sbml4humans.theme")).toBe("dark");
+    wrapper.unmount();
   });
 
   it("links to the documentation site next to the examples link", () => {

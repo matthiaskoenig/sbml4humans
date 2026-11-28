@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 
 import type { OdeEquation } from "@/api/types";
+import EquationOptions from "@/components/equations/EquationOptions.vue";
+import type { ExpandedEquation } from "@/parsing/reader";
+import { type ExpansionPosition, useEquationExpansion } from "@/report/equation-expansion";
+import { vEquationSymbols } from "@/report/equation-symbols";
+import type { ReportIndex } from "@/report/index";
 import { renderLatex } from "@/report/latex";
 
 /** An equation of the differential equations: its left hand side, `=` and its right hand side,
@@ -12,7 +17,73 @@ import { renderLatex } from "@/report/latex";
  * millisecond: a row renders when it comes near the visible part of its scroll, before that it
  * shows its LaTeX as quiet text of about its height. A row whose LaTeX is longer than
  * `MAX_LATEX_LENGTH` stays text until "render formula" renders it. */
-const props = defineProps<{ equation: OdeEquation; selected?: boolean; showOrigin?: boolean }>();
+const props = defineProps<{
+  equation: OdeEquation;
+  selected?: boolean;
+  showOrigin?: boolean;
+  compact?: boolean;
+  symbolIndex?: ReportIndex | null;
+  expansionTarget?: ExpansionPosition;
+  original?: OdeEquation;
+}>();
+const { choices, override, expandOne } = useEquationExpansion(() => props.symbolIndex ?? null);
+const customization = computed(() => override(props.expansionTarget));
+const effective = computed(() => ({ ...choices.value, ...customization.value }));
+const independent = computed(() => {
+  const section = props.expansionTarget?.section;
+  return (
+    !!customization.value &&
+    !!section &&
+    (effective.value[section] !== choices.value[section] ||
+      (section === "odes" &&
+        effective.value.odes &&
+        effective.value.reactions !== choices.value.reactions))
+  );
+});
+const variant = shallowRef<ExpandedEquation>();
+const status = ref<"pending" | "failed" | null>(null);
+
+watch(
+  [
+    independent,
+    () => effective.value.odes,
+    () => effective.value.reactions,
+    () => props.expansionTarget?.section,
+    () => props.expansionTarget?.position,
+    () => props.symbolIndex,
+  ],
+  async (_, __, onCleanup) => {
+    variant.value = undefined;
+    status.value = null;
+    const row = props.expansionTarget;
+    if (!independent.value || !row || !effective.value[row.section]) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    status.value = "pending";
+    try {
+      const result = await expandOne(row, effective.value, controller.signal);
+      if (controller.signal.aborted) return;
+      variant.value = result;
+      status.value = null;
+    } catch {
+      if (!controller.signal.aborted) status.value = "failed";
+    }
+  },
+  { immediate: true },
+);
+
+const displayed = computed(() => {
+  if (!independent.value || !props.original) return props.equation;
+  const lines = variant.value?.lines;
+  return lines ? { ...props.original, lines } : props.original;
+});
+const message = computed(() => {
+  if (status.value === "pending") return "Expanding equation…";
+  if (status.value === "failed") return "Could not expand this equation.";
+  if (independent.value && variant.value?.lines === null)
+    return "This equation exceeds the expansion limit and remains compact.";
+  return null;
+});
 
 const root = ref<HTMLElement | null>(null);
 const near = ref(typeof IntersectionObserver === "undefined");
@@ -38,14 +109,14 @@ onBeforeUnmount(() => observer?.disconnect());
 /** The right hand side: one line, or the lines aligned at their start, a line after the first
  * indented and beginning with its sign. */
 const rhs = computed(() => {
-  const lines = props.equation.lines;
+  const lines = displayed.value.lines;
   if (lines.length <= 1) return lines[0] ?? "";
-  return `\\begin{aligned}[t] &${lines.join(" \\\\ &\\quad ")}\\end{aligned}`;
+  return `\\begin{aligned}[t] &${lines.map((line) => `\\mathrm{${line}}`).join(" \\\\ &\\quad ")}\\end{aligned}`;
 });
 
 const lhsHtml = computed(() =>
   near.value
-    ? renderLatex(`\\displaystyle ${props.equation.lhs} =`, {
+    ? renderLatex(`\\displaystyle ${displayed.value.lhs} =`, {
         links: true,
         unlimited: unlimited.value,
       })
@@ -66,22 +137,38 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
 <template>
   <div
     ref="root"
-    class="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-x-2 px-4"
-    :class="selected ? 'bg-selected' : 'hover:bg-gray-50'"
+    class="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center"
+    :class="[
+      compact ? 'min-h-6 gap-x-1 px-1.5 text-xs leading-tight' : 'gap-x-2 px-4',
+      selected ? 'bg-selected selection-row' : 'hover:bg-gray-50',
+    ]"
     :data-equation-of="equation.variable ?? undefined"
     data-testid="equation-row"
   >
     <template v-if="rendered">
-      <!-- eslint-disable-next-line vue/no-v-html -->
-      <span class="text-right" data-testid="equation-lhs" v-html="lhsHtml" />
+      <!-- Keep invisible KaTeX positioning struts from intercepting the next row's links. -->
+      <!-- eslint-disable vue/no-v-html -->
+      <span
+        v-equation-symbols="symbolIndex"
+        class="text-right"
+        :class="{ 'overflow-clip py-1': compact }"
+        data-testid="equation-lhs"
+        v-html="lhsHtml"
+      />
       <!-- a scroll box clips both axes: its padding holds the fractions of KaTeX, which reach
       beyond the line box -->
-      <!-- eslint-disable-next-line vue/no-v-html -->
-      <span class="min-w-0 overflow-x-auto py-1.5" data-testid="equation-rhs" v-html="rhsHtml" />
+      <span
+        v-equation-symbols="symbolIndex"
+        class="min-w-0 overflow-x-auto"
+        :class="compact ? 'py-0.5' : 'py-1.5'"
+        data-testid="equation-rhs"
+        v-html="rhsHtml"
+      />
+      <!-- eslint-enable vue/no-v-html -->
     </template>
     <template v-else>
       <span class="truncate text-right font-mono text-xs text-gray-400">{{ equation.lhs }} =</span>
-      <span class="flex min-w-0 flex-col items-start gap-1">
+      <span class="flex min-w-0 flex-col items-start" :class="compact ? 'gap-0.5' : 'gap-1'">
         <span class="w-full truncate font-mono text-xs text-gray-400">{{ rhs }}</span>
         <button
           v-if="near && !unlimited"
@@ -94,11 +181,24 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
         </button>
       </span>
     </template>
-    <span
-      v-if="showOrigin"
-      class="rounded bg-gray-100 px-1.5 text-xs whitespace-nowrap text-gray-600"
-      data-testid="equation-origin"
-      >{{ origin }}</span
-    >
+    <div v-if="showOrigin || expansionTarget" class="flex min-w-0 items-center justify-end gap-1">
+      <span
+        v-if="showOrigin"
+        class="rounded bg-gray-100 whitespace-nowrap text-gray-600"
+        :class="compact ? 'px-1 text-[.625rem]' : 'px-1.5 text-xs'"
+        data-testid="equation-origin"
+        >{{ origin }}</span
+      >
+      <EquationOptions
+        v-if="expansionTarget"
+        :index="symbolIndex ?? null"
+        :sections="[expansionTarget.section]"
+        :row="expansionTarget"
+        icon-only
+      />
+    </div>
+    <p v-if="message" role="status" class="col-span-full px-1 text-xs text-gray-500">
+      {{ message }}
+    </p>
   </div>
 </template>

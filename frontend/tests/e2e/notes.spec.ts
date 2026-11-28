@@ -34,16 +34,20 @@ test("the notes of an element stay inside their box and keep only the allowed ma
   page,
 }) => {
   await page.goto("/");
+  const appBar = page.getByTestId("app-bar");
+  const appBarBackground = await page.evaluate<string>(
+    "getComputedStyle(document.querySelector('[data-testid=app-bar]')).backgroundColor",
+  );
   await page.getByTestId("home-tab-paste").click();
   await page.getByTestId("paste-input").fill(MODEL);
   await page.getByTestId("paste-submit").click();
   await expectReport(page);
 
   await page.getByTestId("bar-model").click();
-  const inspector = page.getByTestId("inspector");
-  await expect(inspector.getByTestId("inspector-type")).toHaveText("Model");
-
-  const notes = inspector.getByTestId("notes");
+  const details = page.getByTestId("workspace-panel-details");
+  await expect(details.getByTestId("inspector-type")).toHaveText("Model");
+  const notes = details.getByTestId("notes");
+  await notes.scrollIntoViewIfNeeded();
   await expect(notes).toBeVisible();
   const notesHtml = await notes.innerHTML();
   expect(notesHtml).not.toContain("<style");
@@ -51,8 +55,7 @@ test("the notes of an element stay inside their box and keep only the allowed ma
   expect(notesHtml).not.toContain("<input");
   expect(notesHtml).not.toContain("<button");
 
-  const appBar = page.getByTestId("app-bar");
-  await expect(appBar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(appBar).toHaveCSS("background-color", appBarBackground);
 
   // the element at the centre of the app bar is inside the app bar itself, so nothing painted by
   // the notes (such as the position:fixed element above) reaches that point; a single evaluate

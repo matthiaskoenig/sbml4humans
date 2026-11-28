@@ -6,7 +6,7 @@ import logging
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol, TypedDict, cast
 
 from sbml4humans.limits import ContentLimits, ContentTooLargeError
 
@@ -41,6 +41,7 @@ class NativeCore(Protocol):
         limits: dict[str, int],
         gzip: bool,
         source_entry: str | None,
+        include_expansion_plan: bool = False,
     ) -> tuple[bytes, list[str]]:
         """Construct and serialize a report directly into JSON or gzip."""
         ...
@@ -121,6 +122,10 @@ def _source_limits(limits: ContentLimits) -> dict[str, int]:
     }
 
 
+class _ReportExpansion(TypedDict, total=False):
+    include_expansion_plan: bool
+
+
 def validation_source(
     path: Path,
     limits: ContentLimits,
@@ -154,14 +159,19 @@ def report_json(
     source_entry: str | None = None,
 ) -> bytes:
     """Receive serialized Rust output and small diagnostics without decoding the report."""
+    core = _reader()
+    expansion: _ReportExpansion = {}
+    if getattr(core, "EQUATION_EXPANSION_CONTRACT", None) == "equation-expansion/1":
+        expansion["include_expansion_plan"] = True
     try:
-        content, diagnostics = _reader().report_path(
+        content, diagnostics = core.report_path(
             str(path),
             trusted=trusted,
             max_expanded_elements=budget,
             limits=_source_limits(limits),
             source_entry=source_entry,
             gzip=gzip,
+            **expansion,
         )
     except ValueError as error:
         if getattr(error, "kind", None) == "refused":

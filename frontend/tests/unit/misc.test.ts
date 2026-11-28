@@ -72,15 +72,15 @@ describe("misc components", () => {
 
   it("renders the three states of a boolean as three marks", () => {
     // true, false and an attribute the file does not set are three different statements, and
-    // `false` is a value: it reads as a cross and not as the dash of an unset attribute
+    // `false` is a value and uses a cross, with its own accessible name.
     const mark = (value: boolean | null | undefined) => mount(BooleanMark, { props: { value } });
     expect(mark(true).get("svg").attributes("aria-label")).toBe("true");
     expect(mark(false).get("svg").attributes("aria-label")).toBe("false");
-    expect(mark(false).text()).not.toBe("-");
     expect(mark(true).get("svg").html()).not.toBe(mark(false).get("svg").html());
     expect(mark(null).find("svg").exists()).toBe(false);
-    expect(mark(null).text()).toBe("-");
-    expect(mark(undefined).text()).toBe("-");
+    expect(mark(null).get('[role="img"]').attributes("aria-label")).toBe("Not set");
+    expect(mark(null).text()).toBe("∅");
+    expect(mark(undefined).text()).toBe("∅");
   });
 
   it("renders the sign of an input as the glyph of an influence graph", () => {
@@ -90,12 +90,21 @@ describe("misc components", () => {
     expect(sign("negative")).toBe("\u2212");
     expect(sign("dual")).toBe("\u00b1");
     expect(sign("unknown")).toBe("?");
-    expect(sign(null)).toBe("-");
+    expect(sign(null)).toBe("∅");
   });
 
-  it("renders missing values as a dash and rounds numbers", () => {
+  it("marks missing values accessibly while retaining zero and a literal dash", () => {
+    const missing = mount(ValueText, {
+      props: { value: null },
+      global: { directives: { tooltip } },
+    });
+    expect(missing.text()).toBe("∅");
+    expect(missing.get('[role="img"]').attributes("aria-label")).toBe("Not set");
     expect(
-      mount(ValueText, { props: { value: null }, global: { directives: { tooltip } } }).text(),
+      mount(ValueText, { props: { value: 0 }, global: { directives: { tooltip } } }).text(),
+    ).toBe("0");
+    expect(
+      mount(ValueText, { props: { value: "-" }, global: { directives: { tooltip } } }).text(),
     ).toBe("-");
     expect(
       mount(ValueText, {
@@ -142,7 +151,7 @@ describe("misc components", () => {
     expect(wrapper.find(".katex").exists()).toBe(true);
     expect(
       mount(MathView, { props: { math: null }, global: { directives: { tooltip } } }).text(),
-    ).toBe("-");
+    ).toBe("∅");
   });
 
   it("shows a formula longer than MAX_LATEX_LENGTH as truncated text and renders it on demand", async () => {
@@ -232,7 +241,7 @@ describe("misc components", () => {
       global: { directives: { tooltip } },
     });
     expect(placeholder.find("[data-testid=units]").exists()).toBe(false);
-    expect(placeholder.text()).toBe("-");
+    expect(placeholder.text()).toBe("∅");
     expect(
       mount(UnitsView, {
         props: { latex: "-", units: "mole" },
@@ -241,7 +250,7 @@ describe("misc components", () => {
     ).toBe("mole");
     expect(
       mount(UnitsView, { props: { latex: null }, global: { directives: { tooltip } } }).text(),
-    ).toBe("-");
+    ).toBe("∅");
   });
 
   it("links a pk the index knows and shows text otherwise", async () => {
@@ -279,7 +288,7 @@ describe("misc components", () => {
     expect(link.get("[data-testid=element-link]").text()).toBe(pkKey(rule.pk));
     expect(link.text()).not.toContain("/");
     // the name the report gives is set apart from an id the file writes
-    expect(link.get("[data-testid=report-name]").classes()).toContain("italic");
+    expect(link.get("[data-testid=report-name]").classes()).not.toContain("italic");
     const species = index.mainModel!.listOfSpecies![0]!;
     expect(
       mountWithIndex(ElementLink, { pk: species.pk }).find("[data-testid=report-name]").exists(),

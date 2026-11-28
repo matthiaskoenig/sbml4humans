@@ -26,7 +26,9 @@ const speciesPk = computed(() =>
   <AttributeRow :type="element.sbmlType" field="reaction"
     ><ElementLink :pk="parent?.reaction"
   /></AttributeRow>
-  <AttributeRow :type="element.sbmlType" field="role">{{ parent?.role ?? "-" }}</AttributeRow>
+  <AttributeRow :type="element.sbmlType" field="role"
+    ><ValueText :value="parent?.role"
+  /></AttributeRow>
   <AttributeRow :type="element.sbmlType" field="species"
     ><ElementLink :pk="speciesPk" :label="element.species"
   /></AttributeRow>

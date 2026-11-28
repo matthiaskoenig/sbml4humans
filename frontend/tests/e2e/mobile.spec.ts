@@ -216,7 +216,7 @@ test.describe("the help dialog of a phone", () => {
 
 test("the examples page of a phone stacks the heading and the filter", async ({ page }) => {
   await page.goto("/examples");
-  const heading = await page.getByRole("heading", { name: "Examples" }).boundingBox();
+  const heading = await page.getByRole("heading", { name: "Examples", exact: true }).boundingBox();
   const filter = await page.getByTestId("examples-filter").boundingBox();
   expect(filter!.y).toBeGreaterThan(heading!.y + heading!.height - 1);
   expect(filter!.width).toBeGreaterThan(page.viewportSize()!.width - 40);

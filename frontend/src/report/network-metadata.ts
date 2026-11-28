@@ -35,7 +35,7 @@ export function annotationLabel(resource: AnnotationResource): string | undefine
 
 /** Uses the report resolver, including its shared cache, concurrency limit and abort queue. */
 export function useNetworkMetadata(
-  nodes: ComputedRef<NetworkNode[]>,
+  nodesById: ComputedRef<ReadonlyMap<string, NetworkNode>>,
   targets: ComputedRef<string[]>,
 ) {
   const metadata = shallowRef(new Map<string, NetworkMetadata>());
@@ -45,9 +45,9 @@ export function useNetworkMetadata(
     metadata.value = new Map(metadata.value).set(id, value);
   };
   watch(
-    [nodes, targets],
+    [nodesById, targets],
     () => {
-      const byId = new Map(nodes.value.map((node) => [node.id, node]));
+      const byId = nodesById.value;
       const wanted = new Set(targets.value);
       const nextMetadata = new Map(metadata.value);
       for (const [id, value] of nextMetadata)
@@ -134,7 +134,7 @@ export function networkLabels(
   metadata: ReadonlyMap<string, NetworkMetadata>,
 ): string[] {
   return projection.nodes.map((node) =>
-    mode === "id"
+    node.collapsedCount || mode === "id"
       ? node.label!
       : mode === "annotation"
         ? resolvedNodeLabel(node, metadata) || node.name || node.label!

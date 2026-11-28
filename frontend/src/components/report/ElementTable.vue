@@ -13,13 +13,13 @@ import { elementLabel } from "@/report/label";
 import { rowWindow } from "@/report/rowWindow";
 import { sortRows, type SortState } from "@/report/sort";
 import { useReportView } from "@/report/view";
+import { useReadability } from "@/readability";
 
 /** A table with more rows renders only the rows in view. */
 const VIRTUAL_ROWS = 200;
-/** The height of a windowed row. The window places every row at `index * ROW_HEIGHT`, so
- * the row has to be exactly this high; a cell with a one line KaTeX fraction measures
- * 34 px, which leaves the 36 px of the row without clipping it. */
+/** Fixed heights keep the rendered rows and window offsets in agreement. */
 const ROW_HEIGHT = 36;
+const COMPACT_ROW_HEIGHT = 28;
 /** The rows a windowed table shows at once. */
 const VIEWPORT_ROWS = 15;
 /** The rows rendered above and below the viewport of a windowed table. */
@@ -38,8 +38,14 @@ const props = defineProps<{
   /** Every row of the type, which decides the optional columns; the rows of a search are a
    * part of it and would let a column come and go while a reader types. */
   allRows?: SbmlElement[];
+  /** Reveal the selected row when another report pane changes the selection. */
+  followSelection?: boolean;
+  /** Use the workspace pane's height as the scroll viewport. */
+  fillHeight?: boolean;
+  compact?: boolean;
 }>();
 const view = useReportView();
+const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
 const validation = useValidationIndex();
@@ -64,17 +70,33 @@ function sortValue(row: SbmlElement, field: string): unknown {
 
 const sorted = computed(() => sortRows(props.rows, sort.value, sortValue));
 const virtual = computed(() => props.rows.length > VIRTUAL_ROWS);
+const rowHeight = computed(() =>
+  Math.ceil(((props.compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT) * textScale.value) / 100),
+);
+const defaultViewportHeight = computed(() => rowHeight.value * VIEWPORT_ROWS);
 const selectedPk = computed(() => view.state.value.pk);
+const highlightedPk = computed(() => {
+  const pk = selectedPk.value;
+  return props.followSelection && pk ? (index.value?.holderOf(pk) ?? pk) : pk;
+});
+const positions = computed(() => new Map(sorted.value.map((row, position) => [row.pk, position])));
+const selectedPosition = computed(() => {
+  const pk = highlightedPk.value;
+  return props.followSelection && pk ? positions.value.get(pk) : undefined;
+});
 
 const scroller = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
+const headerHeight = ref(0);
+const measuredHeight = ref(0);
+const viewportHeight = computed(() => measuredHeight.value || defaultViewportHeight.value);
 let frame = 0;
 
-/** One update of the window per animation frame. */
 /** Whether the table is scrolled sideways, which is when its pinned column covers the others
  * and draws the line that says so. */
 const sideways = ref(false);
 
+/** One update of the window per animation frame. */
 function onScroll(): void {
   if (frame) return;
   frame = requestAnimationFrame(() => {
@@ -85,6 +107,27 @@ function onScroll(): void {
 }
 
 onBeforeUnmount(() => cancelAnimationFrame(frame));
+
+watch(
+  [scroller, () => props.fillHeight],
+  ([element, fillHeight], _previous, onCleanup) => {
+    measuredHeight.value = 0;
+    headerHeight.value = 0;
+    if (!element) return;
+    const header = element.querySelector("thead");
+    const measure = () => {
+      headerHeight.value = header?.offsetHeight ?? 0;
+      if (fillHeight) measuredHeight.value = Math.max(0, element.clientHeight - headerHeight.value);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    if (fillHeight) observer.observe(element);
+    if (header) observer.observe(header);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
+);
 
 /** The scroll position can drift when the table switches between windowed and short,
  * for example a search that thins the rows resets the scroll of the browser without a
@@ -103,8 +146,8 @@ const range = computed(() =>
     ? rowWindow(
         scrollTop.value,
         sorted.value.length,
-        ROW_HEIGHT,
-        ROW_HEIGHT * VIEWPORT_ROWS,
+        rowHeight.value,
+        viewportHeight.value,
         OVERSCAN,
       )
     : { start: 0, end: sorted.value.length, before: 0, after: 0 },
@@ -129,7 +172,17 @@ function sortable(column: ColumnDef): boolean {
 
 /** The tooltip of a header: the summary of the attribute of the column. */
 function headerTooltip(column: ColumnDef): string | undefined {
-  return attributeEntry(props.type, column.field)?.summary;
+  const summary = attributeEntry(props.type, column.field)?.summary;
+  return props.compact ? [column.header, summary].filter(Boolean).join(" · ") : summary;
+}
+
+/** Allow the narrow visual header to wrap at word boundaries in names such as initialAmount. */
+function columnLabel(column: ColumnDef): string {
+  if (!props.compact) return column.header;
+  return column.header.replace(
+    /([a-z\d])([A-Z])/g,
+    (_, end: string, start: string) => `${end} ${start.toLowerCase()}`,
+  );
 }
 
 /** The entry the help of a header opens, the attribute of its column. A column the glossary does
@@ -181,7 +234,7 @@ const rowElements = new Map<string, HTMLElement>();
  * short table's viewport is every row it renders. */
 const viewport = computed(() =>
   virtual.value
-    ? rowWindow(scrollTop.value, sorted.value.length, ROW_HEIGHT, ROW_HEIGHT * VIEWPORT_ROWS, 0)
+    ? rowWindow(scrollTop.value, sorted.value.length, rowHeight.value, viewportHeight.value, 0)
     : { start: 0, end: sorted.value.length, before: 0, after: 0 },
 );
 
@@ -192,7 +245,7 @@ const viewport = computed(() =>
 const tabbablePk = computed(() => {
   const inView = sorted.value.slice(viewport.value.start, viewport.value.end);
   const inViewPks = new Set(inView.map((row) => row.pk));
-  for (const pk of [activePk.value, selectedPk.value]) {
+  for (const pk of [activePk.value, highlightedPk.value]) {
     if (pk && inViewPks.has(pk)) return pk;
   }
   return inView[0]?.pk ?? null;
@@ -207,15 +260,25 @@ function setRowElement(pk: string, element: unknown): void {
  * render window (and so `rowElements`) with it before the caller awaits a tick. */
 function scrollIndexIntoView(index: number): void {
   if (!virtual.value || !scroller.value) return;
-  const viewportHeight = ROW_HEIGHT * VIEWPORT_ROWS;
-  const rowTop = index * ROW_HEIGHT;
-  const rowBottom = rowTop + ROW_HEIGHT;
+  const height = viewportHeight.value;
+  const rowTop = index * rowHeight.value;
+  const rowBottom = rowTop + rowHeight.value;
   const viewTop = scroller.value.scrollTop;
-  const viewBottom = viewTop + viewportHeight;
+  const viewBottom = viewTop + height;
   if (rowTop < viewTop) scroller.value.scrollTop = rowTop;
-  else if (rowBottom > viewBottom) scroller.value.scrollTop = rowBottom - viewportHeight;
+  else if (rowBottom > viewBottom) scroller.value.scrollTop = rowBottom - height;
   scrollTop.value = scroller.value.scrollTop;
 }
+
+watch(
+  [scroller, selectedPosition, highlightedPk, viewportHeight, rowHeight],
+  ([element, position, pk]) => {
+    if (!element || position === undefined || !pk) return;
+    if (virtual.value) scrollIndexIntoView(position);
+    else rowElements.get(pk)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  },
+  { flush: "post" },
+);
 
 async function onRowKeydown(event: KeyboardEvent, row: SbmlElement, index: number): Promise<void> {
   // keys on a link or another control inside the row are theirs
@@ -255,7 +318,14 @@ function pinned(column: ColumnDef, position: number): boolean {
  * window is more than half of a phone. */
 function widthStyle(column: ColumnDef, position: number): { width: string } | undefined {
   if (!column.width || (narrow.value && pinned(column, position))) return undefined;
+  if (props.compact) return { width: column.kind === "id" ? "8rem" : "10rem" };
   return { width: column.width };
+}
+
+function compactCellWidth(column: ColumnDef): string | undefined {
+  if (column.kind === "id") return "max-w-32 [&>span]:min-w-0";
+  if (column.field === "name") return "max-w-40 [&>span]:truncate";
+  return undefined;
 }
 
 const PINNED = "sticky -left-px";
@@ -272,19 +342,29 @@ const pinnedHeader = computed(
   <div
     ref="scroller"
     class="overflow-auto"
-    :style="virtual ? { height: `${ROW_HEIGHT * VIEWPORT_ROWS}px` } : undefined"
+    :class="{ 'h-full min-h-0': fillHeight }"
+    :style="{
+      height: virtual && !fillHeight ? `${defaultViewportHeight}px` : undefined,
+      scrollPaddingTop: `${headerHeight}px`,
+    }"
     :data-testid="`table-${type}`"
     @scroll.passive="onScroll"
   >
-    <table class="w-full border-collapse text-sm">
-      <thead class="sticky top-0 z-10 bg-gray-50">
+    <table class="w-full border-collapse" :class="compact ? 'text-xs' : 'text-sm'">
+      <thead class="workspace-section-header sticky top-0 z-10 bg-gray-50">
         <tr class="border-b border-gray-200">
           <th
             v-for="(column, i) in columns"
             :key="column.field"
             scope="col"
-            class="group/th px-3 py-2 text-left font-medium whitespace-nowrap text-gray-600 select-none"
-            :class="[{ 'cursor-pointer': sortable(column) }, pinned(column, i) ? pinnedHeader : '']"
+            class="group/th text-left font-medium text-gray-600 select-none"
+            :class="[
+              compact
+                ? 'px-1.5 py-1 text-[0.6875rem] leading-tight'
+                : 'px-3 py-2 whitespace-nowrap',
+              { 'cursor-pointer': sortable(column) },
+              pinned(column, i) ? pinnedHeader : '',
+            ]"
             :style="widthStyle(column, i)"
             :aria-sort="ariaSort(column)"
             :aria-label="column.header"
@@ -297,42 +377,43 @@ const pinnedHeader = computed(
             <!-- the row of the header is as wide as the name and the arrows, so that the help
             below stands after them wherever the column is wider than its header; in the last
             column it is the whole cell, so that the help ends at the edge of the table -->
-            <div class="relative flex w-fit items-center gap-1 group-last/th:w-full">
+            <div
+              class="relative flex items-center gap-1"
+              :class="compact ? 'pr-3.5' : 'w-fit group-last/th:w-full'"
+            >
               <button
                 v-if="sortable(column)"
                 v-tooltip.bottom="headerTooltip(column)"
                 type="button"
+                :aria-label="compact ? column.header : undefined"
                 class="flex cursor-pointer items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-link"
                 data-testid="sort-button"
               >
-                <span>{{ column.header }}</span>
+                <span :class="{ 'line-clamp-2 max-w-[15ch] text-left': compact }">{{
+                  columnLabel(column)
+                }}</span>
                 <component
                   :is="sortIcon(column)"
-                  class="-mx-px size-3.5 text-gray-400"
+                  class="-mx-px shrink-0 text-gray-400"
+                  :class="compact ? 'size-3' : 'size-3.5'"
                   :stroke-width="SORT_ICON_STROKE"
                 />
               </button>
               <span
                 v-else
                 v-tooltip.bottom="headerTooltip(column)"
-                class="flex items-center gap-1"
-                >{{ column.header }}</span
+                :class="compact ? 'line-clamp-2 max-w-[15ch]' : 'flex items-center gap-1'"
+                >{{ columnLabel(column) }}</span
               >
-              <!-- the help costs the column no width: it is out of the flow, a step after the
-              name of the column, in the 12 px of padding which part that name from the name of
-              the next column, so that it covers neither of them and a dense table is as wide as
-              it is without it. In the last column it stands at the edge of the cell instead, one
-              step further left, since a step beyond it would be a step beyond the table, which
-              would make the table scroll. It is shown when the cell is hovered or carries the
-              focus, and always where there is no pointer which could hover it; the hit area
-              around it is the square a finger needs, and it reaches to the left, over the cell,
-              and never past the icon -->
+              <!-- In focused tables the icon sits in the column's padding. In compact tables
+              the header reserves its place so it cannot cover the wrapped label. -->
               <HelpButton
                 v-if="helpKey(column)"
                 :help-key="helpKey(column)!"
                 :label="column.header"
                 size="sm"
-                class="absolute top-1/2 left-full ml-1 -translate-y-1/2 opacity-0 before:absolute before:-inset-y-1 before:right-0 before:-left-2 group-last/th:ml-0 group-focus-within/th:opacity-100 group-hover/th:opacity-100 pointer-coarse:opacity-100"
+                class="absolute top-1/2 -translate-y-1/2 opacity-0 before:absolute before:-inset-y-1 before:right-0 before:-left-2 group-focus-within/th:opacity-100 group-hover/th:opacity-100 pointer-coarse:opacity-100"
+                :class="compact ? 'right-0' : 'left-full ml-1 group-last/th:ml-0'"
               />
             </div>
           </th>
@@ -347,13 +428,12 @@ const pinnedHeader = computed(
           :key="row.pk"
           :ref="(element) => setRowElement(row.pk, element)"
           :data-pk="row.pk"
-          :aria-selected="row.pk === selectedPk"
+          :aria-selected="row.pk === highlightedPk"
           :tabindex="row.pk === tabbablePk ? 0 : -1"
           class="cursor-pointer border-b border-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
-          :class="[
-            row.pk === selectedPk ? 'bg-selected' : 'bg-white hover:bg-gray-50',
-            { 'scroll-mt-10': virtual },
-          ]"
+          :class="
+            row.pk === highlightedPk ? 'bg-selected selection-row' : 'bg-white hover:bg-gray-50'
+          "
           @click="onRowClick($event, row)"
           @keydown="onRowKeydown($event, row, range.start + i)"
           @focus="activePk = row.pk"
@@ -363,18 +443,27 @@ const pinnedHeader = computed(
           <td
             v-for="(column, j) in columns"
             :key="column.field"
-            class="px-3 align-top whitespace-nowrap"
+            class="whitespace-nowrap"
             :class="[
-              virtual ? 'py-0' : 'py-1.5 max-md:py-2.5',
+              compact ? 'px-1.5 align-middle' : 'px-3 align-top',
+              virtual || compact ? 'py-0' : 'py-1.5 max-md:py-2.5',
               pinned(column, j) ? pinnedCell : '',
             ]"
             :style="widthStyle(column, j)"
+            :title="
+              compact && (column.field === 'id' || column.field === 'name')
+                ? (row[column.field] ?? undefined)
+                : undefined
+            "
           >
             <div
-              v-if="virtual"
-              class="flex items-center overflow-hidden"
-              :style="{ height: `${ROW_HEIGHT - 1}px` }"
-              data-testid="virtual-cell"
+              v-if="virtual || compact"
+              class="flex items-center"
+              :class="[virtual ? 'overflow-hidden' : '', compact ? compactCellWidth(column) : '']"
+              :style="
+                virtual ? { height: `${rowHeight - 1}px` } : { minHeight: `${rowHeight - 1}px` }
+              "
+              :data-testid="virtual ? 'virtual-cell' : undefined"
             >
               <ElementCell :row="row" :column="column" :issue-slot="issueSlot" />
             </div>

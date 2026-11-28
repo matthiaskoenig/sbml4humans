@@ -145,7 +145,7 @@ describe("useReportView", () => {
     wrapper.unmount();
   });
 
-  it("switches the view and keeps the selection, a search shows the tables", async () => {
+  it("keeps the selection when switching views and preserves the focused view while searching", async () => {
     const pk = "BIOMD0000000012/Species:PX";
     await router.push({ path: "/examples/BIOMD0000000012", query: { pk } });
     const wrapper = mount(Probe, { global: { plugins: [router] } });
@@ -155,15 +155,51 @@ describe("useReportView", () => {
     expect(router.currentRoute.value.query.pk).toBe(pk);
 
     await view.setSearch("laci");
-    expect(router.currentRoute.value.query.view).toBeUndefined();
+    expect(router.currentRoute.value.query.view).toBe("equations");
     expect(router.currentRoute.value.query.q).toBe("laci");
+    expect(router.currentRoute.value.query.pk).toBe(pk);
 
-    await view.setView("equations");
     await view.setSearch("");
     expect(router.currentRoute.value.query.view).toBe("equations");
 
     await view.setView("tables");
+    expect(router.currentRoute.value.query.view).toBe("tables");
+
+    await view.setView("dashboard");
     expect(router.currentRoute.value.query.view).toBeUndefined();
+    expect(router.currentRoute.value.query.pk).toBe(pk);
+    wrapper.unmount();
+  });
+
+  it("keeps the source and selection while searching and changing projection and code in the dashboard", async () => {
+    const path = "/report";
+    const local = "token1";
+    const pk = "m/Species:a";
+    await router.push({ path, query: { local, pk } });
+    const wrapper = mount(Probe, { global: { plugins: [router] } });
+
+    await view.setSearch("glucose");
+    await view.setNetwork("kinetic");
+    await view.setCode("python");
+
+    expect(view.state.value.view).toBe("dashboard");
+    expect(router.currentRoute.value.query).toEqual({
+      local,
+      pk,
+      q: "glucose",
+      network: "kinetic",
+      code: "python",
+    });
+
+    await view.setView("network");
+    await view.setNetwork("all");
+    expect(router.currentRoute.value.query).toEqual({
+      local,
+      pk,
+      q: "glucose",
+      view: "network",
+      network: "all",
+    });
     wrapper.unmount();
   });
 });

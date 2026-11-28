@@ -6,7 +6,9 @@ A report is created from a model you provide. The home page offers three ways to
 
 The home page has a tab for each input: "Upload", "URL" and "Paste".
 
-![The home page, on the Upload tab, with the URL and Paste tabs next to it](images/home-inputs.png)
+Start with **Explore the Repressilator** to open a small gene regulation model immediately, then **Browse examples** for other models. Upload, URL and Paste accept your own SBML or COMBINE archives.
+
+![The home page with the Repressilator shortcut, example browsing, and Upload, URL and Paste tabs](images/home-inputs.png)
 
 **Upload** takes a file from your computer. Drop it onto the dashed area or use "Choose a file" and pick it in the file dialog, which offers the extensions `.xml`, `.sbml`, `.gz`, `.omex` and `.zip`. The report opens as soon as it is created.
 
@@ -18,33 +20,35 @@ The home page has a tab for each input: "Upload", "URL" and "Paste".
 
 The reader recognises three kinds of input by their content, rather than by the name of the file:
 
-| input | what it is |
-| --- | --- |
-| SBML | an SBML XML file |
-| gzipped SBML | the same file compressed with gzip, which is how large models are usually shipped |
+| input           | what it is                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| SBML            | an SBML XML file                                                                                                                  |
+| gzipped SBML    | the same file compressed with gzip, which is how large models are usually shipped                                                 |
 | COMBINE archive | a zip file with a manifest, usually with the extension `.omex`, holding one or more SBML files next to the other files of a study |
 
 An SBML file is read as a single [document](reference/sbmldocument.md) with one [model](reference/model.md) in it. A COMBINE archive is read entry by entry: the report holds one report per SBML entry of the archive, and the context bar of the report switches between them, as [Reading a report](report.md#archives-and-models) describes. A file which is not an archive is read the same way; [COMBINE archives](sbml.md#combine-archives) says why. An archive is also what lets the report follow a model of the comp package into the other files it is built from: an external model definition is resolved against the other entries of its archive and never fetched, as [Models of other documents](report.md#models-of-other-documents) describes.
 
 ## The examples
 
-The examples page lists the models the backend ships with, with a filter above the list which searches the id, the name and the description of an example. A card shows the id of the example, a name, a description and badges. For a model the name is the name of the model, the description is the first lines of its notes and the badges are the packages the file declares. For one of the four COMBINE archives the name is the file name without its extension, the description says how many SBML entries the archive holds and names them as long as the names stay short, and the single badge says `OMEX`.
+The examples page groups **PBPK**, **Tissue**, **BioModels**, and **SBML examples**. Use the category navigation, search and package filter to narrow the collection. Cards lead with readable model names, retain their full identifiers, and show the declared packages. The OMEX badge describes an archive, while package badges describe its SBML documents. **Core only** and **Packages unknown** distinguish verified models without extensions from models whose packages have not been checked.
+
+Published research models include links to their repository, project or publication, and release. **Open model** checks the latest stable release and opens its uploaded OMEX archive, or a registered model file at the release tag. Choose a file when a release provides several. The report keeps the resolved version URL, so its validation and exports refer to the same source. A cached release is marked and offers a file choice when GitHub cannot be checked. Bundled examples stay usable while the separate repository catalog loads or is unavailable.
 
 ![The examples page, with a filter above a grid of example cards](images/examples.png)
 
-The examples are of seven kinds:
+The bundled examples include:
 
 - small models which each show one feature of SBML and are named after it, among them `algebraic_rule`, `notes`, `species`, `unit_definitions` and `distrib_uncertainties`
 - small models written for the documentation, one per part of the data model which no published model of this list contains: `constraint_event`, a model of Level 3 Version 2 with a [constraint](reference/constraint.md) and its message, an [event](reference/event.md) whose trigger, priority and delay each carry an identifier, and a kinetic law with the list of [local parameters](reference/localparameter.md) of Level 3, which the curated models of Level 2 write in another list; `comp_deletion`, with the [deletions](reference/deletion.md), the [replacements](reference/replacedelement.md) and the chain of [references](reference/sbaseref.md) which reach into a submodel of a submodel; `fbc_bounds_v1` and `fbc_constraints_v3`, the [flux bound](reference/fluxbound.md) objects of fbc Version 1 and the [user defined constraints](reference/userdefinedconstraint.md) of Version 3; `qual_example`, a gene regulatory switch written with a logical and a Petri net [transition](reference/transition.md); `distrib_spans`, whose measurements are [intervals](reference/uncertspan.md) and distributions; and `list_of`, whose [lists](reference/listof.md) carry notes, an annotation, an SBO term, an id and a name of their own, one of them an empty list of rules with a note which says why
 - published models, for example the repressilator, a model of hepatic glucose metabolism, and the physiologically based models of indocyanine green, dextromethorphan and sparteine, which use the comp package to build a body out of organ models
 - published logical models which use the qual package, written by [TabularQual](https://github.com/sys-bio/TabularQual): `Faure2006`, the Boolean model of the mammalian cell cycle, in which every [input](reference/input.md) of a [transition](reference/transition.md) carries its sign, and `ThieffryThomas1995_multivalue`, the decision between lysis and lysogeny of the phage lambda, whose [qualitative species](reference/qualitativespecies.md) have up to four levels
-- constraint based reconstructions which use the fbc package: the core model of *E. coli* and Recon3D, the human reconstruction, which is large enough to show what a report does with tens of thousands of elements
+- constraint based reconstructions which use the fbc package: the core model of _E. coli_ and Recon3D, the human reconstruction, which is large enough to show what a report does with tens of thousands of elements
 - the first curated models of [BioModels](https://www.ebi.ac.uk/biomodels/), each read from its COMBINE archive
 - four COMBINE archives, among them `CompModels`, which holds several SBML entries and is the example to look at when you want to see how an archive is shown
 
 The kinds overlap: the repressilator is listed twice, once as the published model `BIOMD0000000012 (BIOMD0000000012_urn.xml)`, whose annotations are written as MIRIAM URNs, and once as the curated BioModels entry `BIOMD0000000012`, read from its archive.
 
-The id of an example which is a model is the id of the model with the name of its file behind it, for example `icg_body (icg_body.xml)`; a model of BioModels keeps its accession, for example `BIOMD0000000012`; an archive is named by its file without the extension, for example `CompModels`. An example opens at the address `/examples/<id>`, so a report of an example can be linked and bookmarked.
+The id of an example which is a model is the id of the model with the name of its file behind it, for example `icg_body (icg_body.xml)`; a model of BioModels keeps its accession, for example `BIOMD0000000012`; an archive is named by its file without the extension, for example `CompModels`. A bundled example opens at the address `/examples/<id>`, so a report of an example can be linked and bookmarked.
 
 ## Sharing a report
 
@@ -72,3 +76,5 @@ The application shows what went wrong instead of an empty report. The message co
 The public service sends the message alone, the traceback of the failure stays in the log of its backend. A report which was opened from python with `sbml4humans.show` runs its backend on your own machine, there "Show details" below the message opens the full traceback, which is worth reading when the message alone does not say enough, and worth including when you report a problem.
 
 Warnings of libsbml do not stop a report. A model which libsbml reads despite its errors is shown, with the elements it could read.
+
+On **Examples**, select **BioModels** to search the live public repository. Search terms can match names, descriptions, publications and annotations. Preview a result before opening its SBML file or archive; curated and non-curated filters and paging help explore larger result sets.

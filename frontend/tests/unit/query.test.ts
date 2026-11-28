@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest";
 import { parseQuery, toQuery } from "@/report/query";
 
 describe("view state query", () => {
+  it("round trips an opt-in filter without enabling it for ordinary search", () => {
+    const active = parseQuery({ q: "PX", filter: "1" });
+    expect(active.filter).toBe(true);
+    expect(toQuery(active)).toEqual({ q: "PX", filter: "1" });
+    expect(parseQuery({ q: "PX" }).filter).toBeUndefined();
+    expect(parseQuery({ filter: "0" }).filter).toBeUndefined();
+  });
   it("round trips network view and selection without an equations code tab", () => {
     const state = parseQuery({ view: "network", pk: "model/Species:S", entry: "model.xml" });
     expect(state.view).toBe("network");
@@ -17,7 +24,7 @@ describe("view state query", () => {
     const state = parseQuery({ view: "network", network: "all", pk: "p" });
     expect(state.network).toBe("all");
     expect(
-      parseQuery(toQuery({ ...state, view: "tables" }) as Record<string, string>).network,
+      parseQuery(toQuery({ ...state, view: "dashboard" }) as Record<string, string>).network,
     ).toBe("all");
     expect(parseQuery({ view: "network", network: "invalid" }).network).toBeUndefined();
   });
@@ -29,7 +36,7 @@ describe("view state query", () => {
       q: "",
       types: null,
       help: null,
-      view: "tables",
+      view: "dashboard",
       code: null,
     });
   });
@@ -70,9 +77,11 @@ describe("view state query", () => {
     expect(parseQuery({ help: "" }).help).toBeNull();
   });
 
-  it("shows the tables for a view which is not the equations", () => {
-    expect(parseQuery({ view: "nope" }).view).toBe("tables");
-    expect(parseQuery({ view: "tables" }).view).toBe("tables");
+  it("falls back to the dashboard for an unrecognized view and keeps explicit tables", () => {
+    expect(parseQuery({ view: "nope" }).view).toBe("dashboard");
+    const tables = parseQuery({ view: "tables" });
+    expect(tables.view).toBe("tables");
+    expect(toQuery(tables)).toEqual({ view: "tables" });
   });
 
   it("writes only the non default values", () => {
@@ -84,7 +93,7 @@ describe("view state query", () => {
         q: "",
         types: null,
         help: null,
-        view: "tables",
+        view: "dashboard",
         code: null,
       }),
     ).toEqual({});
@@ -128,8 +137,11 @@ describe("view state query", () => {
     expect(parseQuery({ view: "equations", code: "cobol" }).code).toBeNull();
   });
 
-  it("keeps the code only with the equations", () => {
-    expect(toQuery({ ...parseQuery({ code: "r" }), view: "tables" })).not.toHaveProperty("code");
+  it("keeps code tabs in the dashboard and equations views", () => {
+    const dashboard = parseQuery({ code: "r", pk: "m/Species:S", network: "kinetic" });
+    expect(dashboard).toMatchObject({ view: "dashboard", code: "r" });
+    expect(toQuery(dashboard)).toEqual({ code: "r", pk: "m/Species:S", network: "kinetic" });
+    expect(toQuery({ ...dashboard, view: "tables" })).not.toHaveProperty("code");
     expect(toQuery(parseQuery({ view: "equations", code: "r" }))).toMatchObject({
       view: "equations",
       code: "r",

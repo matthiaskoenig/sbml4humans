@@ -42,18 +42,49 @@ const GO: AnnotationResource = {
 config.global.plugins = [router];
 config.global.directives = { tooltip: vTooltip };
 
-function card(info: AnnotationResource | null, state: AnnotationCardState = "resolved") {
+function card(
+  info: AnnotationResource | null,
+  state: AnnotationCardState = "resolved",
+  compact = false,
+) {
   return mount(AnnotationCard, {
     props: {
       resource: info?.resource ?? "https://identifiers.org/GO:0006096",
       qualifier: "BQB_IS",
       info,
       state,
+      compact,
     },
   });
 }
 
 describe("AnnotationCard", () => {
+  it("shows a linked compact summary and reveals complete metadata on demand", async () => {
+    const wrapper = card(GO, "resolved", true);
+    const toggle = wrapper.get("[data-testid=annotation-metadata-toggle]");
+    expect(wrapper.get("[data-testid=annotation-label]").text()).toBe(GO.ontology!.label);
+    expect(wrapper.get("[data-testid=annotation-collection]").text()).toBe(GO.collection!.prefix);
+    expect(wrapper.get("[data-testid=annotation-identifier]").attributes("href")).toBe(GO.url);
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    const description = wrapper.get("[data-testid=annotation-description]");
+    expect(description.text()).toBe(GO.ontology!.description);
+    const synonyms = wrapper.get("[data-testid=annotation-synonyms]");
+    expect(synonyms.isVisible()).toBe(true);
+    expect(synonyms.findAll("[data-testid=annotation-synonym]")).toHaveLength(5);
+
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    const panel = wrapper.get<HTMLElement>(`#${toggle.attributes("aria-controls")}`);
+    expect(panel.find("[data-testid=annotation-description]").exists()).toBe(false);
+    expect(panel.get("[data-testid=annotation-iri]").attributes("href")).toBe(GO.ontology!.iri);
+    expect(panel.find("[data-testid=annotation-providers] a").exists()).toBe(true);
+    await toggle.trigger("click");
+    expect(panel.element.hidden).toBe(true);
+    expect(description.isVisible()).toBe(true);
+    await toggle.trigger("click");
+    expect(wrapper.get("[data-testid=annotation-description]").element).toBe(description.element);
+  });
+
   it("shows the head, the term and the providers of an ontology resource", () => {
     const wrapper = card(GO);
     expect(wrapper.get("[data-testid=annotation-qualifier]").text()).toBe("BQB_IS");
@@ -82,8 +113,8 @@ describe("AnnotationCard", () => {
     expect(wrapper.find("[data-testid=annotation-pattern-warning]").exists()).toBe(false);
   });
 
-  it("shows five synonyms before a show all", async () => {
-    const wrapper = card(GO);
+  it.each([false, true])("shows five synonyms before show all, compact: %s", async (compact) => {
+    const wrapper = card(GO, "resolved", compact);
     const synonyms = wrapper.get("[data-testid=annotation-synonyms]");
     expect(synonyms.findAll("[data-testid=annotation-synonym]")).toHaveLength(5);
     await synonyms.get("[data-testid=show-all]").trigger("click");
@@ -149,6 +180,28 @@ describe("AnnotationCard", () => {
     ]) {
       expect(uniprot.text()).toContain(text);
     }
+  });
+
+  it("shows a compact protein function without opening metadata", () => {
+    const wrapper = card(
+      {
+        ...GO,
+        ontology: null,
+        providers: [],
+        uniprot: {
+          entry: null,
+          name: null,
+          organism: null,
+          genes: [],
+          length: null,
+          function: "Oxygen transport.",
+        },
+      },
+      "resolved",
+      true,
+    );
+    expect(wrapper.get("[data-testid=annotation-description]").text()).toBe("Oxygen transport.");
+    expect(wrapper.find("[data-testid=annotation-metadata-toggle]").exists()).toBe(false);
   });
 
   it("warns of a pattern mismatch and of the warnings and errors of the resource", () => {

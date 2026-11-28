@@ -5,8 +5,10 @@
     "chunkSizeLimit.ts",
     "vitest.config.ts",
     "playwright.config.ts",
+    "playwright.expansion.config.ts",
     "playwright.network.config.ts",
     "tests/e2e/**/*",
+    "tests/preview/**/*",
     "src/types/annotation.ts"
   ],
   "compilerOptions": {

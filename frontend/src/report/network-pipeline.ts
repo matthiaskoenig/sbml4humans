@@ -9,7 +9,15 @@ import {
   type NetworkKind,
   type NetworkProjection,
 } from "@/report/network";
-import { nodeColors, color, relationStyle } from "@/report/network-style";
+import { nodeColors, participationStyle, relationStyle } from "@/report/network-style";
+import {
+  collapseNetwork,
+  networkGroups,
+  networkHierarchy,
+  networkNeighborhood,
+  type NetworkGroup,
+  type NetworkNeighborhood,
+} from "@/report/network-scope";
 
 export type Palette = Pick<
   Scene,
@@ -21,6 +29,8 @@ export interface NetworkRequest {
   kind: NetworkKind;
   biological: boolean;
   spacing: number;
+  neighborhood?: NetworkNeighborhood;
+  collapsed?: string[];
 }
 export interface PreparedNetwork {
   projection: Omit<NetworkProjection, "nodes"> & {
@@ -28,6 +38,43 @@ export interface PreparedNetwork {
   };
   scene: Scene;
   dark: Palette;
+  groups: NetworkGroup[];
+  limited: boolean;
+  totals: { objects: number; links: number };
+}
+
+const PARTICIPATION = new Set([
+  "reactant",
+  "product",
+  "modifier",
+  "activator",
+  "inhibitor",
+  "input",
+  "output",
+]);
+
+function darkPalette(projection: NetworkProjection, scene: Scene, kind: NetworkKind): Palette {
+  const colors = new Float32Array(scene.colors.length),
+    strokeColors = new Float32Array(scene.strokeColors.length),
+    linkColors = new Float32Array(scene.linkColors.length);
+  projection.nodes.forEach((node, i) => {
+    const palette = nodeColors(
+      node.sbmlType,
+      node.element?.sbmlType === "Reaction" && node.element.reversible === true,
+      "dark",
+      node.element?.sbo,
+    );
+    colors.set(palette.color, i * 4);
+    strokeColors.set(palette.strokeColor, i * 4);
+  });
+  projection.edges.forEach((edge, i) => {
+    const ink =
+      kind !== "all" && PARTICIPATION.has(edge.kind) && edge.entityId === undefined
+        ? participationStyle(edge.kind, "dark").color
+        : relationStyle(edge.kind, "dark").color;
+    linkColors.set(ink, i * 4);
+  });
+  return { colors, strokeColors, linkColors, background: "#17212b", foreground: "#eeeeee" };
 }
 
 const OMIT = new Set([
@@ -120,6 +167,9 @@ export class NetworkPipeline {
     projection: NetworkProjection;
     scene: Scene;
     dark: Palette;
+    hierarchy: ReturnType<typeof networkHierarchy>;
+    groups: NetworkGroup[];
+    byId: Map<string, number>;
   } | null = null;
   private positions = new Map<string, Float32Array>();
   constructor(input: NetworkInput) {
@@ -141,48 +191,18 @@ export class NetworkPipeline {
       const model = index.models.find((model) => model.pk === request.model) ?? null;
       const projection = buildNetwork(index, model, request.kind, "light");
       const scene = networkScene(projection, "light");
-      const colors = new Float32Array(scene.colors.length),
-        strokeColors = new Float32Array(scene.strokeColors.length);
-      projection.nodes.forEach((node, i) => {
-        const palette = nodeColors(
-          node.sbmlType,
-          node.element?.sbmlType === "Reaction" && node.element.reversible === true,
-          "dark",
-        );
-        colors.set(palette.color, i * 4);
-        strokeColors.set(palette.strokeColor, i * 4);
-      });
-      const linkColors = new Float32Array(scene.linkColors.length);
-      projection.edges.forEach((edge, i) => {
-        const participation = [
-          "reactant",
-          "product",
-          "modifier",
-          "activator",
-          "inhibitor",
-          "input",
-          "output",
-        ].includes(edge.kind);
-        const ink =
-          request.kind !== "all" && participation && edge.entityId === undefined
-            ? edge.kind === "inhibitor"
-              ? color("#cc2222")
-              : edge.kind === "activator"
-                ? color("#006600")
-                : edge.kind === "modifier"
-                  ? color("#3333ff")
-                  : color("#dbe3eb")
-            : relationStyle(edge.kind, "dark").color;
-        linkColors.set(ink, i * 4);
-      });
+      const hierarchy = networkHierarchy(projection);
       this.cached = {
         key,
         projection,
         scene,
-        dark: { colors, strokeColors, linkColors, background: "#17212b", foreground: "#eeeeee" },
+        dark: darkPalette(projection, scene, request.kind),
+        hierarchy,
+        groups: networkGroups(hierarchy),
+        byId: new Map(scene.ids.map((id, i) => [id, i])),
       };
     }
-    const { projection, scene, dark } = this.cached;
+    const { projection, scene, dark, hierarchy, groups, byId } = this.cached;
     const layoutKey = `${key}:${request.biological}:${request.spacing}`;
     let positions = this.positions.get(layoutKey);
     if (!positions) {
@@ -201,18 +221,49 @@ export class NetworkPipeline {
         this.positions.delete(this.positions.keys().next().value!);
       if (positions.byteLength <= 32 * 1024 * 1024) this.positions.set(layoutKey, positions);
     }
+    let drawn = projection;
+    let drawnScene = { ...scene, positions };
+    let drawnDark = dark;
+    let limited = false;
+    if (request.neighborhood) {
+      const scoped = networkNeighborhood(projection, request.neighborhood);
+      drawn = scoped.projection;
+      limited = scoped.limited;
+    }
+    if (drawn !== projection || request.collapsed?.length) {
+      const points = new Map<string, [number, number]>();
+      for (const node of drawn.nodes) {
+        const i = byId.get(node.id)! * 2;
+        points.set(node.id, [positions[i]!, positions[i + 1]!]);
+      }
+      if (request.collapsed?.length)
+        drawn = collapseNetwork(drawn, hierarchy, new Set(request.collapsed), points);
+      if (drawn !== projection) {
+        drawnScene = networkScene(drawn, "light");
+        drawn.nodes.forEach((node, i) =>
+          drawnScene.positions.set(
+            node.collapsedCount ? [node.x, node.y] : (points.get(node.id) ?? [node.x, node.y]),
+            i * 2,
+          ),
+        );
+        drawnDark = darkPalette(drawn, drawnScene, request.kind);
+      }
+    }
     return {
       projection: {
-        ...projection,
-        nodes: projection.nodes.map((node) => {
+        ...drawn,
+        nodes: drawn.nodes.map((node) => {
           const wire: Partial<typeof node> = { ...node };
           delete wire.index;
           delete wire.element;
           return wire as PreparedNetwork["projection"]["nodes"][number];
         }),
       },
-      scene: { ...scene, positions },
-      dark,
+      scene: drawnScene,
+      dark: drawnDark,
+      groups,
+      limited,
+      totals: { objects: projection.nodes.length, links: projection.edges.length },
     };
   }
 }

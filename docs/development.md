@@ -4,6 +4,8 @@ The reusable network renderer is the local `@graphvis/viewer` package in `fronte
 
 The SBML parser is maintained in [sbml4humans-core](https://github.com/matthiaskoenig/sbml4humans-core). `parser-source.json` pins its reviewed revision. The generated runtime package in `frontend/vendor/sbml4humans-core` contains import-free WebAssembly and the worker loaders; `SOURCE.json` records every artifact hash and the application schema hash. Normal frontend builds need no Rust compiler. `python3 scripts/build_parser.py --check` checks the committed package; `--verify-build` rebuilds it from the pinned revision and compares every artifact, while `--wasm` updates the package when the pin changes. Rebuilding requires Rust 1.100.0 with `wasm32-unknown-unknown` installed and Node 24.
 
+For local evaluation of an unreleased parser, set `SBML4HUMANS_CORE_PREVIEW` to a separately generated runtime package directory when starting Vite. The override covers the SDK, worker and WASM together and leaves the reviewed pin and committed artifacts unchanged. Use a separately built backend with its matching native manifest and report schema. Unset the override for normal pinned builds; an evaluation package is not a published dependency update.
+
 The browser uses this source pipeline for selected files and pasted content, with a worker per load and a shared compiled module. Cancellation terminates the worker and stale loads cannot replace a newer report. Validation and ODE file exports keep their existing backend paths and original source. Archives resolve external definitions only within their supplied entries.
 
 The backend always uses its privately bundled Rust runtime. Platform wheels contain the ABI3 extension; source and editable builds compile the exact pin. The application verifies its source identity and capabilities before serving models. There is no Python parser or validation fallback. See [Native runtime](native-runtime.md) for build requirements, artifact reuse, CPU controls, provenance and the source-update workflow.
@@ -19,18 +21,18 @@ cd sbml4humans
 
 ## Repository layout
 
-| path | content |
-| --- | --- |
-| `frontend/` | the Vue 3 application (Vite, TypeScript, Pinia, Vue Router, Tailwind CSS, Lucide icons) |
-| `backend/` | the FastAPI server, typed API contracts and native-runtime packaging |
-| `glossary/` | the glossary the reference pages of the documentation and the explanations of the application are generated from |
-| `docs/`, `zensical.toml` | the pages and the configuration of the documentation site |
-| `release-notes/` | one file per version, the body of its GitHub release and a section of the generated [release notes](release-notes.md) page |
-| `nginx/` | the proxy configuration of sbml4humans.de |
-| `Dockerfile`, `docker-compose-*.yml` | the containers of the backend, the frontend and the proxy |
-| `deploy.sh`, `docker-purge.sh`, `deploy.md` | the deployment of sbml4humans.de on its server |
-| `CITATION.cff` | how to cite SBML4Humans, the same citation as the README |
-| `LICENSE`, `backend/LICENSE` | the MIT license, and the copy of it which the wheel and the sdist of the package ship; a test keeps the two identical |
+| path                                        | content                                                                                                                    |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/`                                 | the Vue 3 application (Vite, TypeScript, Pinia, Vue Router, Tailwind CSS, Lucide icons)                                    |
+| `backend/`                                  | the FastAPI server, typed API contracts and native-runtime packaging                                                       |
+| `glossary/`                                 | the glossary the reference pages of the documentation and the explanations of the application are generated from           |
+| `docs/`, `zensical.toml`                    | the pages and the configuration of the documentation site                                                                  |
+| `release-notes/`                            | one file per version, the body of its GitHub release and a section of the generated [release notes](release-notes.md) page |
+| `nginx/`                                    | the proxy configuration of sbml4humans.de                                                                                  |
+| `Dockerfile`, `docker-compose-*.yml`        | the containers of the backend, the frontend and the proxy                                                                  |
+| `deploy.sh`, `docker-purge.sh`, `deploy.md` | the deployment of sbml4humans.de on its server                                                                             |
+| `CITATION.cff`                              | how to cite SBML4Humans, the same citation as the README                                                                   |
+| `LICENSE`, `backend/LICENSE`                | the MIT license, and the copy of it which the wheel and the sdist of the package ship; a test keeps the two identical      |
 
 ## Frontend and backend with docker compose
 
@@ -90,6 +92,10 @@ npm run dev
 ```
 
 The development server runs on <http://localhost:3456> and talks to the backend api on port 1444 (`frontend/.env.development`).
+
+`ReportPage.vue` uses `ExplorerWorkspace.vue` when the `view` query is omitted on desktop. The top row holds the network and inspector, and the lower row holds the table and equations. The panels share the `pk` selection managed by `report/view.ts`, and selection opens the inspector. `WorkspacePanel` provides the heading target for the controls of each embedded view. `SplitPane` persists the column widths and a shared top row height. The dashboard mounts one compact table type, windows long tables to the panel height and pages long equation sections. `ModelMathPanel` uses generated equations or the model's declared constraint-based or qualitative structure. The shared theme in `theme.ts` defaults to dark and persists the app bar toggle.
+
+`SearchBox.vue` uses `report/global-search.ts` to search elements and equations across report entries and include validation findings from the current entry. Searches run in cancellable batches and the popup limits the number of rendered matches. A result updates the route selection and passes the exact equation location to a view when available. The app bar menu and `view=network`, `view=tables` and `view=equations` expose the focused layouts.
 
 Linting, type checks, unit and end to end tests run from the `frontend` directory, the same checks run as GitHub Actions on every pull request:
 
@@ -200,15 +206,15 @@ Work happens on short lived branches off `develop`, which GitHub deletes after t
 
 A pull request can only be merged once the required checks are green:
 
-| check      | workflow    | content                                                                                     |
-| ---------- | ----------- | ------------------------------------------------------------------------------------------- |
-| `test`     | `ci-cd.yml` | `pytest` of the backend on Python 3.14                                                      |
-| `schema`   | `ci-cd.yml` | the committed JSON schema of the report is current                                          |
+| check      | workflow    | content                                                                                                                          |
+| ---------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `test`     | `ci-cd.yml` | `pytest` of the backend on Python 3.14                                                                                           |
+| `schema`   | `ci-cd.yml` | the committed JSON schema of the report is current                                                                               |
 | `frontend` | `ci-cd.yml` | the generated types are current, lint, type check, unit tests and the build of the frontend, which fails on a chunk above 500 kB |
-| `e2e`      | `ci-cd.yml` | the Playwright end to end tests against the backend                                         |
-| `ruff`     | `ci-cd.yml` | `ruff check` and `ruff format --check` of the backend                                       |
-| `ty`       | `ci-cd.yml` | `ty check` of the backend                                                                   |
-| `docs`     | `ci-cd.yml` | the generated reference is current and the documentation site builds                       |
+| `e2e`      | `ci-cd.yml` | the Playwright end to end tests against the backend                                                                              |
+| `ruff`     | `ci-cd.yml` | `ruff check` and `ruff format --check` of the backend                                                                            |
+| `ty`       | `ci-cd.yml` | `ty check` of the backend                                                                                                        |
+| `docs`     | `ci-cd.yml` | the generated reference is current and the documentation site builds                                                             |
 
 The same workflow builds the exact native runtime once, verifies the browser SDK, and shares that artifact with backend, browser, documentation and package jobs. Additional `parser` and `package` jobs check the production container and installed platform wheel. Schema and type checks install only their tooling and do not compile a runtime. See [Native runtime](native-runtime.md) for source-build caching and resource controls.
 
@@ -225,11 +231,11 @@ Further rules of a pull request:
 
 The protection is implemented with [repository rulesets](https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), which are part of the repository in `.github/rulesets/`, so a change to a policy is reviewed like any other change:
 
-| ruleset        | applies to | rules                                                                                                                                                                                                                                 |
-| -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `develop.json` | `develop`  | pull request required, the checks above, resolved conversations, linear history, no force push, no deletion. **No bypass, for anybody.**                                                                                         |
+| ruleset        | applies to | rules                                                                                                                                                                                                                                                                             |
+| -------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `develop.json` | `develop`  | pull request required, the checks above, resolved conversations, linear history, no force push, no deletion. **No bypass, for anybody.**                                                                                                                                          |
 | `main.json`    | `main`     | no force push, no deletion, no bypass. The fast-forward of the release workflow needs none, only a force push would be rejected. `main` follows `develop`, whose history carries merge commits from before merge commits were disabled, so `main` cannot require a linear history |
-| `tags.json`    | all tags   | a tag cannot be deleted or moved, so a release tag keeps pointing at what was released                                                                                                                                               |
+| `tags.json`    | all tags   | a tag cannot be deleted or moved, so a release tag keeps pointing at what was released                                                                                                                                                                                            |
 
 Changing a policy means changing the json and applying it:
 
@@ -249,14 +255,14 @@ The version of SBML4Humans is the version of the backend package in `backend/sbm
 4. push the branch, open the pull request against `develop` and merge it once the checks are green
 5. tag the merged commit on `develop` and push the tag:
 
-    ```bash
-    git switch develop
-    git pull
-    git tag x.y.z
-    git push origin x.y.z
-    ```
+   ```bash
+   git switch develop
+   git pull
+   git tag x.y.z
+   git push origin x.y.z
+   ```
 
-    This starts the `CI/CD` workflow, which runs the checks, creates the [GitHub release](https://github.com/matthiaskoenig/sbml4humans/releases) from `release-notes/x.y.z.md`, fast-forwards `main` to the tagged commit and publishes the package to [PyPI](https://pypi.org/project/sbml4humans/). Check the version before pushing, a tag cannot be moved or deleted afterwards.
+   This starts the `CI/CD` workflow, which runs the checks, creates the [GitHub release](https://github.com/matthiaskoenig/sbml4humans/releases) from `release-notes/x.y.z.md`, fast-forwards `main` to the tagged commit and publishes the package to [PyPI](https://pypi.org/project/sbml4humans/). Check the version before pushing, a tag cannot be moved or deleted afterwards.
 
 The package on PyPI is the wheel and the sdist which the `package` job builds on every pull request, with the frontend built into them, and which it installs into a fresh environment to open a report with. The `publish` job uploads them by [trusted publishing](https://docs.pypi.org/trusted-publishers/), which needs no token and is set up once: the project `sbml4humans` on PyPI names the repository `matthiaskoenig/sbml4humans`, the workflow `ci-cd.yml` and the environment `pypi` as its publisher (for the first release as a [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)), and the repository has an environment `pypi`. The job runs next to the GitHub release, so a failed upload leaves the release and `main` as they are and can be run again.
 

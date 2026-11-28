@@ -17,7 +17,7 @@ SBML4Humans provides that layer: an interactive and reactive report of an SBML m
 
 A report carries the data model of the file: SBML Levels 1, 2 and 3, and the four Level 3 packages comp, fbc, qual and distrib with the objects and the references they add. The submodels, ports, deletions and replacements of a hierarchical model, the objectives, gene products and gene associations of a constraint based one, the qualitative species and transitions of a logical model and the uncertainties of a measured value are elements of the report like the species and the reactions of the core, each with its attributes, its annotations and its place in the graph of references.
 
-[![The report of the repressilator model, with the type bar, the element tables and the inspector of a selected species](docs/images/report-overview.png)](docs/images/report-overview.png)
+[![The repressilator workspace with a species selected in the network, element table and equations](docs/images/report-overview.png)](docs/images/report-overview.png)
 
 Use it at [sbml4humans.de](https://sbml4humans.de) with a file, a url or pasted SBML, or with one of the example models which ship with it.
 

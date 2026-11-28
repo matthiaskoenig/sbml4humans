@@ -1,0 +1,298 @@
+[
+  {
+    "id": "aliskiren-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "aliskiren_model.omex": "290031b36f4a74a065c66ed46f5485f6445f069dfb260f48ae3ddabc773b17a1"
+    }
+  },
+  {
+    "id": "apixaban-model",
+    "models": 4,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "apixaban_model.omex": "7ca50402f429fb81b4f51eed51303303dfb93de3125d5e4320612888bbd0edbf"
+    }
+  },
+  {
+    "id": "canagliflozin-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "canagliflozin_model.omex": "606806976d6a92033b1b713abe91ab2d6d38ec2cbe9d6b53d0cf6aef71972ef5"
+    }
+  },
+  {
+    "id": "captopril-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "captopril_model.omex": "510cd63543a404780bb6ae90f751bfed0a1e240b3f32d34824aa7c0f750a0518"
+    }
+  },
+  {
+    "id": "chlorzoxazone-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "chlorzoxazone_model.omex": "fdff942306720516c8c2c350e3d95730bb09ed113e51df90d4f1e402d8be5fbd"
+    }
+  },
+  {
+    "id": "dapagliflozin-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "dapagliflozin_model.omex": "bb2b9c1fb9e68a780788ca24614231f438cc637589fe9a322f853eb4a84c20c6"
+    }
+  },
+  {
+    "id": "dextromethorphan-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "dextromethorphan_model.omex": "1c8316a1da2851ccd288c4ce07ee96ecb4de43b42cf8e435dcf0b52680f227ef"
+    }
+  },
+  {
+    "id": "dulaglutide-model",
+    "models": 1,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "dulaglutide_model.omex": "6b662472419779986f267f1465dccd06a91d384de603ee01c74b03a5c584f44b"
+    }
+  },
+  {
+    "id": "edoxaban-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "edoxaban_model.omex": "67eccda7c64636e90c485147eb2079d98f77dc88eca8ea2b903ce7597496cad2"
+    }
+  },
+  {
+    "id": "empagliflozin-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "empagliflozin_model.omex": "f4b35a55d1239ceb509c531f174a9cc511b5d8838e3332f76709ca73495a9dba"
+    }
+  },
+  {
+    "id": "enalapril-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "enalapril_model.omex": "080bd8941404ceeca61b7f63c489c3484d10030eba4c05a2d6ca747a504d001a"
+    }
+  },
+  {
+    "id": "glimepiride-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "glimepiride_model.omex": "e3cf453ac540a744cfb3bb75eb03e422672e8662c7ed3d720fad2e0ff0f6f33f"
+    }
+  },
+  {
+    "id": "hctz-model",
+    "models": 3,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "hctz_model.omex": "3e69a0c2da261ca3d61db4f9f0cc235d86b25791d4a56497503fef407d3380f7"
+    }
+  },
+  {
+    "id": "icg-model",
+    "models": 3,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "icg_model.omex": "7cb392f01c35cba78d5622f243aaaa8199e81e99c10500b52fa744e6d1183e41"
+    }
+  },
+  {
+    "id": "losartan-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "losartan_model.omex": "070740546a59a6639deeb2da81a621874e84f94ff487aa7c07e92f25247cb413"
+    }
+  },
+  {
+    "id": "metoprolol-model",
+    "models": 4,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "metoprolol_model.omex": "9d479815450c77d9ee5276bc2c4eba4bf6098ade969c1f1d0ec2a7807398fccf"
+    }
+  },
+  {
+    "id": "omeprazole-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "omeprazole_model.omex": "ac20effeafe1923ecae47ca047cbb4ca09f71e51447be87e408946cd701330ff"
+    }
+  },
+  {
+    "id": "pravastatin-model",
+    "models": 9,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "pravastatin_model.omex": "32393cc356a05bdcc8c911dbe584de3c2b2d3e6d65ba60005c48849141f22154"
+    }
+  },
+  {
+    "id": "rapamycin-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "rapamycin_model.omex": "87e1e4f241bca239378bb5e7ba2d8c715312664d061b656d33674ad6c3adcfbc"
+    }
+  },
+  {
+    "id": "rivaroxaban-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "rivaroxaban_model.omex": "ff55e12c2a3743a94a2520e825bdb245b0178c880915af3338d68ed1be3467c7"
+    }
+  },
+  {
+    "id": "simvastatin-model",
+    "models": 8,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "simvastatin_model.omex": "606945cd9594f0e4b50120b4c7502d35258c226297b8f81bc2ae2b450767a787"
+    }
+  },
+  {
+    "id": "sorafenib-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "sorafenib_model.omex": "121f23ffaa00f86fd17d9e0eff6f84e02be118f7df9b971a84b65b85de8de7c7"
+    }
+  },
+  {
+    "id": "talinolol-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "talinolol_model.omex": "7f0ca6a74026ad9085c3fdf89ac213c50cf6f7583763c0ba3f27d476a4a7987e"
+    }
+  },
+  {
+    "id": "tirzepatide-model",
+    "models": 5,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "tirzepatide_model.omex": "cc796f16eb77401ce9e96d1df5f6425f45437ac980530b2bf1fbd378337c53a3"
+    }
+  },
+  {
+    "id": "pancreas-model",
+    "models": 1,
+    "packages": [
+      "comp",
+      "fbc"
+    ],
+    "sha256": {
+      "pancreas_deepa.xml": "e5c055548c0f50b25ae82072f054fa2213637c7f47aaa2bcbd6a594110aaf33b"
+    }
+  },
+  {
+    "id": "spt-model",
+    "models": 6,
+    "packages": [
+      "comp",
+      "distrib"
+    ],
+    "sha256": {
+      "spt_model.omex": "d818a90a5ceaff0d68a3af5980523d9b11b255044a7454c7a054e5f116acbb75"
+    }
+  },
+  {
+    "id": "iri-model",
+    "models": 2,
+    "packages": [
+      "comp"
+    ],
+    "sha256": {
+      "iri_model.omex": "06595f51145e0d20bea728437c021311fef917b1885efebcf0e9c35d8486857c"
+    }
+  }
+]

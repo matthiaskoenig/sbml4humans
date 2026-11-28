@@ -13,6 +13,12 @@ import { loadFixture, loadValidationFixture } from "./fixtures";
 
 vi.mock("@/parsing/reader", () => ({ readSource: vi.fn() }));
 
+// Network drawing and its browser APIs are covered by the network tests.
+vi.mock("@/components/network/NetworkView.vue", () => ({
+  __esModule: true,
+  default: { render: () => null },
+}));
+
 vi.mock("@/api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
   return {
@@ -91,9 +97,12 @@ describe("ReportPage", () => {
     await flushPromises();
     const page = wrapper;
     expect(page.find("[data-testid=report-page]").exists()).toBe(true);
+    expect(page.find("[data-testid=explorer-workspace]").exists()).toBe(true);
+    await page.get("select[data-testid=workspace-table-type]").setValue("Parameter");
     expect(page.find("[data-testid=validation-pending]").exists()).toBe(true);
     expect(page.find("[data-testid=validation-errors]").exists()).toBe(false);
     expect(page.find("[data-testid=bar-issue-model]").exists()).toBe(false);
+    expect(page.find("[data-testid=row-issue]").exists()).toBe(false);
     answer(loadValidationFixture("validation"));
     await flushPromises();
     expect(page.find("[data-testid=validation-pending]").exists()).toBe(false);
@@ -179,12 +188,12 @@ describe("ReportPage", () => {
     expect(page.find("[data-testid=no-report]").exists()).toBe(false);
   });
 
-  it("opens the inspector at the right of the tables and carries the footer", async () => {
+  it("opens the inspector at the right of focused tables and carries the footer", async () => {
     vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadContent("<sbml/>");
     const pk = store.indexFor(store.defaultEntry!)!.mainModel!.pk;
-    const page = await mountReport({ pk });
+    const page = await mountReport({ pk, view: "tables" });
 
     const reportPage = page.get("[data-testid=report-page]");
     expect(reportPage.find("[data-testid=type-bar]").exists()).toBe(true);
@@ -200,12 +209,12 @@ describe("ReportPage", () => {
     expect(split.contains(footer.element)).toBe(false);
   });
 
-  it("opens with the model in the inspector, which a reader can close", async () => {
+  it("opens focused tables with the model in the inspector, which a reader can close", async () => {
     vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadContent("<sbml/>");
     const model = store.indexFor(store.defaultEntry!)!.mainModel!;
-    const page = await mountReport();
+    const page = await mountReport({ view: "tables" });
 
     expect(router.currentRoute.value.query.pk).toBe(model.pk);
     expect(page.get("[data-testid=inspector-type]").text()).toBe("Model");
@@ -223,7 +232,7 @@ describe("ReportPage", () => {
     const store = useReportStore();
     await store.loadContent("<sbml/>");
     const index = store.indexFor(store.defaultEntry!)!;
-    const page = await mountReport();
+    const page = await mountReport({ view: "tables" });
 
     const link = (type: string) =>
       page.find(`[data-testid=section-${type}] [data-testid=section-list] a`);
@@ -244,13 +253,13 @@ describe("ReportPage", () => {
     expect(page.get("[data-testid=inspector-type]").text()).toBe("ListOf");
   });
 
-  it("keeps the element a url names", async () => {
+  it("opens the inspector for the element a focused tables URL names", async () => {
     vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadContent("<sbml/>");
     const index = store.indexFor(store.defaultEntry!)!;
     const species = index.byType(index.mainModel!.id!).get("Species")![0]!;
-    const page = await mountReport({ pk: species.pk });
+    const page = await mountReport({ pk: species.pk, view: "tables" });
 
     expect(router.currentRoute.value.query.pk).toBe(species.pk);
     expect(page.get("[data-testid=inspector-type]").text()).toBe("Species");

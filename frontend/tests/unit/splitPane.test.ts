@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { nextTick } from "vue";
+import { defineComponent, h, nextTick, ref } from "vue";
 
 import SplitPane from "@/components/layout/SplitPane.vue";
 
@@ -28,6 +28,40 @@ describe("SplitPane", () => {
 
   afterEach(() => {
     Element.prototype.getBoundingClientRect = measure;
+  });
+
+  it("keeps row dividers aligned when either column changes the shared height", async () => {
+    measureAs(600, 600);
+    const height = ref(240);
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            "div",
+            ["left", "right"].map((storageKey) =>
+              h(SplitPane, {
+                direction: "vertical",
+                storageKey,
+                initial: 240,
+                modelValue: height.value,
+                "onUpdate:modelValue": (value: number) => {
+                  height.value = value;
+                },
+              }),
+            ),
+          ),
+      }),
+    );
+    await nextTick();
+    const handles = wrapper.findAll("[data-testid=split-handle]");
+    await handles[0]!.trigger("keydown", { key: "ArrowDown" });
+    expect(handles.map((handle) => handle.attributes("aria-valuenow"))).toEqual(["256", "256"]);
+    await handles[1]!.trigger("keydown", { key: "ArrowUp" });
+    expect(handles.map((handle) => handle.attributes("aria-valuenow"))).toEqual(["240", "240"]);
+    height.value = 320;
+    await nextTick();
+    expect(handles.map((handle) => handle.attributes("aria-valuenow"))).toEqual(["320", "320"]);
+    wrapper.unmount();
   });
 
   it("keeps a size stored on a wider window inside the container", async () => {
@@ -102,6 +136,40 @@ describe("SplitPane", () => {
       expect(wrapper.get(`[data-testid=${other}]`).element.parentElement?.className).toContain(
         "flex-1",
       );
+      wrapper.unmount();
+    },
+  );
+
+  it.each([
+    ["vertical", "first", "height"],
+    ["horizontal", "second", "width"],
+  ] as const)(
+    "keeps the sized pane mounted when the %s split collapses the %s pane to a header",
+    async (direction, sizedPane, dimension) => {
+      localStorage.setItem(KEY, "312");
+      const wrapper = mount(SplitPane, {
+        props: { direction, storageKey: "test", initial: 240, sizedPane, collapsedSize: 28 },
+        slots: {
+          first: "<canvas data-testid='first' />",
+          second: "<canvas data-testid='second' />",
+        },
+      });
+      const slot = `[data-testid=${sizedPane}]`;
+      const child = wrapper.get(slot).element;
+      const pane = child.parentElement!;
+      expect(pane.style[dimension]).toBe("312px");
+
+      await wrapper.setProps({ collapsed: true });
+      expect(wrapper.get(slot).element).toBe(child);
+      expect(pane.style[dimension]).toBe("28px");
+      expect(wrapper.find("[data-testid=split-handle]").exists()).toBe(false);
+      expect(localStorage.getItem(KEY)).toBe("312");
+
+      await wrapper.setProps({ collapsed: false });
+      expect(wrapper.get(slot).element).toBe(child);
+      expect(pane.style[dimension]).toBe("312px");
+      expect(wrapper.get("[data-testid=split-handle]").attributes("aria-valuenow")).toBe("312");
+      wrapper.unmount();
     },
   );
 });

@@ -415,7 +415,7 @@ describe("report store", () => {
       filename: "m.py",
       text: "x = 1",
     });
-    expect(client.getExampleOde).toHaveBeenCalledWith("BIOMD0000000012", "python");
+    expect(client.getExampleOde).toHaveBeenCalledWith("BIOMD0000000012", "python", "./model.xml");
 
     vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     vi.mocked(client.postContentOde).mockResolvedValue({
@@ -433,22 +433,26 @@ describe("report store", () => {
 
   it("fetches the code of a format once per entry, again after a failure", async () => {
     const store = useReportStore();
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("repressilator"));
-    vi.mocked(client.getExampleOde).mockResolvedValue({
-      filename: "m.jl",
-      blob: new Blob(["f() = 1"]),
-    });
-    await store.loadExample("BIOMD0000000012");
-    await store.odeCode("julia", "./model.xml");
-    await store.odeCode("julia", "./model.xml");
-    expect(client.getExampleOde).toHaveBeenCalledTimes(1);
-    await store.odeCode("r", "./model.xml");
+    const comp = "./models/omex_comp.xml";
+    const minimal = "./models/omex_minimal.xml";
+    vi.mocked(client.getExample).mockResolvedValue(loadFixture("comp_models"));
+    vi.mocked(client.getExampleOde).mockImplementation(async (_, format, location) => ({
+      filename: `${format}.txt`,
+      blob: new Blob([location ?? "default"]),
+    }));
+    await store.loadExample("CompModels");
+    expect((await store.odeCode("julia", comp)).text).toBe(comp);
+    expect((await store.odeCode("julia", minimal)).text).toBe(minimal);
+    expect((await store.odeCode("julia", comp)).text).toBe(comp);
     expect(client.getExampleOde).toHaveBeenCalledTimes(2);
+    expect(client.getExampleOde).toHaveBeenNthCalledWith(1, "CompModels", "julia", comp);
+    expect(client.getExampleOde).toHaveBeenNthCalledWith(2, "CompModels", "julia", minimal);
+    await store.odeCode("r", comp);
 
     vi.mocked(client.getExampleOde).mockRejectedValueOnce(new client.ApiError("algebraic rule"));
-    await expect(store.odeCode("latex", "./model.xml")).rejects.toThrow("algebraic rule");
-    await store.odeCode("latex", "./model.xml");
-    expect(client.getExampleOde).toHaveBeenCalledTimes(4);
+    await expect(store.odeCode("latex", minimal)).rejects.toThrow("algebraic rule");
+    await store.odeCode("latex", minimal);
+    expect(client.getExampleOde).toHaveBeenCalledTimes(5);
   });
   it("aborts a superseded local parse and publishes only the new response", async () => {
     const first = deferred<ReturnType<typeof loadFixture>>();

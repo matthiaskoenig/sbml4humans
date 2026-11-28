@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import type { SbmlType } from "@/api/types";
 import HelpLabel from "@/components/help/HelpLabel.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import ShowAllButton from "@/components/misc/ShowAllButton.vue";
 import ValueText from "@/components/misc/ValueText.vue";
 import { attributeEntry, attributeKey, attributeLabel } from "@/report/glossary";
@@ -67,7 +68,7 @@ const { shown, hiddenCount, showAll } = useLimitedList(() => props.rows);
 </script>
 
 <template>
-  <p v-if="rows.length === 0" class="text-gray-400">-</p>
+  <MissingValue v-if="rows.length === 0" />
   <template v-else>
     <!-- a table of four columns of identifiers is wider than the pane of the inspector on a
     narrow screen, and it scrolls there instead of being cut off at the edge of the pane -->
@@ -77,7 +78,7 @@ const { shown, hiddenCount, showAll } = useLimitedList(() => props.rows);
           <col v-for="column in headed" :key="column.key" :style="width(column)" />
           <col />
         </colgroup>
-        <thead>
+        <thead class="workspace-section-header">
           <tr class="border-b border-gray-200 text-left text-gray-500">
             <th v-for="column in headed" :key="column.key" class="py-1 pr-3 font-medium">
               <HelpLabel :help-key="helpKey(column)" :tooltip="tooltip(column)">{{

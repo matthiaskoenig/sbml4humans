@@ -78,6 +78,21 @@ describe("SBML network projections", () => {
     expect(JSON.stringify(model)).toBe(original);
   });
 
+  it("distinguishes explicit molecular classes and gives regulatory edges their own markers", () => {
+    const index = new ReportIndex(loadReport("repressilator"));
+    const graph = buildNetwork(index, index.mainModel!, "base", "dark");
+    const protein = graph.nodes.find((node) => node.element?.id === "PX")!;
+    const rna = graph.nodes.find((node) => node.element?.id === "X")!;
+    expect(protein.shape).toBe(5);
+    expect(rna.shape).toBe(3);
+    expect(protein.color).not.toEqual(rna.color);
+    const inhibition = graph.edges.find((edge) => edge.kind === "inhibitor")!;
+    const activation = graph.edges.find((edge) => edge.kind === "activator")!;
+    expect(inhibition.endMarker).toBe("bar");
+    expect(activation.endMarker).toBe("diamond");
+    expect(inhibition.color).not.toEqual(activation.color);
+  });
+
   it("preserves participant keys and coefficients in an FBC model", () => {
     const index = new ReportIndex(loadReport("fbc_example"));
     const model = index.mainModel!;

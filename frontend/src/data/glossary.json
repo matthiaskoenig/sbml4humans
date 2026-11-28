@@ -1640,6 +1640,10 @@
       "label": "equation",
       "summary": "the reaction written as a chemical equation"
     },
+    "equationInspection": {
+      "label": "equation inspection",
+      "summary": "inspect a linked symbol's source identity, declared quantities and defining equations"
+    },
     "equations": {
       "label": "equations",
       "summary": "the model as its system of ordinary differential equations"
@@ -1656,6 +1660,10 @@
       "label": "model kind",
       "summary": "whether a model is the model of the document or a model definition"
     },
+    "modelOverview": {
+      "label": "model overview",
+      "summary": "summarize the active model's declared controls and available mathematical coverage"
+    },
     "network": {
       "label": "Network",
       "summary": "the objects of the model and their relationships in an interactive graph"
@@ -1665,7 +1673,7 @@
       "summary": "the document, all its models and reported objects, and their relationships"
     },
     "network-base": {
-      "label": "Reactions",
+      "label": "Species-Reactions",
       "summary": "species and reactions with reactant, product and modifier relationships"
     },
     "network-biological-layout": {
@@ -1691,6 +1699,14 @@
     "network-label-name": {
       "label": "Names",
       "summary": "the names stated in SBML, falling back to the identifiers of the report"
+    },
+    "networkHierarchy": {
+      "label": "network hierarchy",
+      "summary": "collapse declared compartments and model structure into reversible groups"
+    },
+    "networkNeighborhood": {
+      "label": "network neighborhood",
+      "summary": "focus the graph on declared participation or mathematical references around the selected object"
     },
     "number": {
       "label": "number",
@@ -1736,6 +1752,10 @@
       "label": "sbml type",
       "summary": "the kind of element, which decides how the report shows it"
     },
+    "searchScopes": {
+      "label": "search scopes",
+      "summary": "combine model content search with explicit element type, compartment and model scopes"
+    },
     "tables": {
       "label": "tables",
       "summary": "the elements of the model in one table per type"
@@ -1776,13 +1796,29 @@
       "label": "category",
       "summary": "which check of libsbml found the issue"
     },
+    "validationEquationGuidance": {
+      "label": "equation diagnostic guidance",
+      "summary": "review rules and reactions that determine the same variables to investigate the model's equation balance"
+    },
+    "validationMathGuidance": {
+      "label": "expression diagnostic guidance",
+      "summary": "review the indicated expression and its diagnostic to check how the mathematical expression is declared"
+    },
     "validationRule": {
       "label": "rule",
       "summary": "the number of the validation rule of libsbml"
     },
+    "validationSboGuidance": {
+      "label": "SBO diagnostic guidance",
+      "summary": "compare the declared SBO term with those allowed for this element to investigate its semantic annotation"
+    },
     "validationSeverity": {
       "label": "severity",
       "summary": "whether an issue is an error, a warning or a note"
+    },
+    "validationUnitGuidance": {
+      "label": "unit diagnostic guidance",
+      "summary": "a missing unit declaration can prevent checking dimensional consistency, so review the units named in the diagnostic"
     }
   },
   "rules": {

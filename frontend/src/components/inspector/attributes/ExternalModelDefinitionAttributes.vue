@@ -4,6 +4,7 @@ import { computed } from "vue";
 import type { ExternalModelDefinition } from "@/api/types";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import ValueText from "@/components/misc/ValueText.vue";
 import { RESOLUTION_STATUS_LABELS } from "@/data/resolutionStatus";
 import { useReportIndex } from "@/report/context";
@@ -60,7 +61,7 @@ const entryIndex = computed(() => {
       mark
       data-testid="resolution-model"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="resolution.md5Matches">
     <span v-if="resolution?.md5Matches === true" data-testid="resolution-md5"
@@ -72,6 +73,6 @@ const entryIndex = computed(() => {
       data-testid="resolution-md5"
       >does not match the document</span
     >
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
 </template>

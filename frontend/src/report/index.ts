@@ -59,6 +59,8 @@ export type OdeSection = "odes" | "reactions" | "assignments" | "functions" | "i
 /** An equation of the differential equations with the section it stands in. */
 export interface EquationOf {
   section: OdeSection;
+  /** The original row, or the parent event's row for an event assignment. */
+  position: number;
   equation: OdeEquation;
 }
 
@@ -186,8 +188,8 @@ export class ReportIndex {
     if (this.equationIndex === null) {
       const index = new Map<string, EquationOf[]>();
       const system = this.odeSystem;
-      const add = (section: OdeSection, equation: OdeEquation): void => {
-        if (equation.variable) push(index, equation.variable, { section, equation });
+      const add = (section: OdeSection, equation: OdeEquation, position: number): void => {
+        if (equation.variable) push(index, equation.variable, { section, equation, position });
       };
       if (system) {
         for (const section of [
@@ -197,10 +199,11 @@ export class ReportIndex {
           "functions",
           "initial",
         ] as const) {
-          for (const equation of system[section] ?? []) add(section, equation);
+          for (const [position, equation] of (system[section] ?? []).entries())
+            add(section, equation, position);
         }
-        for (const event of system.events ?? []) {
-          for (const equation of event.assignments ?? []) add("events", equation);
+        for (const [position, event] of (system.events ?? []).entries()) {
+          for (const equation of event.assignments ?? []) add("events", equation, position);
         }
       }
       this.equationIndex = index;

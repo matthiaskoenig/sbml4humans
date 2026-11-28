@@ -134,3 +134,66 @@ export interface ExampleMetaData {
   description: string | null;
   packages: string[];
 }
+
+export interface ExampleReleaseAsset {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface ExampleRelease {
+  releaseTag: string;
+  releaseUrl: string;
+  publishedAt: string | null;
+  assets: ExampleReleaseAsset[];
+  stale?: boolean;
+}
+
+export interface ExampleRepository {
+  id: string;
+  repository: string;
+  category: "pbpk" | "tissue";
+  title: string;
+  summary: string | null;
+  website: string | null;
+  /** null means unindexed; an empty array means verified Core-only SBML. */
+  packages: string[] | null;
+  release: ExampleRelease | null;
+}
+
+export type BioModelsCuration = "all" | "curated" | "non-curated";
+
+export interface BioModelsHit {
+  id: string;
+  name: string;
+  format: string | null;
+  url: string;
+}
+
+export interface BioModelsResults {
+  total: number;
+  offset: number;
+  pageSize: number;
+  models: BioModelsHit[];
+}
+
+export interface BioModelsFile {
+  name: string;
+  format: "SBML" | "OMEX";
+  url: string;
+  size: number | null;
+}
+
+export interface BioModelsDetail extends BioModelsHit {
+  description: string | null;
+  curation: Exclude<BioModelsCuration, "all"> | null;
+  formatVersion: string | null;
+  publication: {
+    title: string | null;
+    journal: string | null;
+    year: number | null;
+    url: string | null;
+  } | null;
+  annotations: { resource: string; accession: string; name: string | null }[];
+  files: BioModelsFile[];
+}

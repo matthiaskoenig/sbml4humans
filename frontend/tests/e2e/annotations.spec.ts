@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReport } from "./helpers";
+import { expectReport, focusTables } from "./helpers";
 
 import type { AnnotationResource } from "../../src/types/annotation";
 
@@ -94,6 +94,10 @@ const RESOURCES = [GO, CHEBI, UNIPROT];
 test("the inspector shows a card for each resource of an annotation", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (message) => {
+    // Chromium reports synchronous GPU picking diagnostics when software WebGL is active.
+    // Keep application warnings and errors while excluding this browser-driver diagnostic.
+    if (message.text().startsWith("[.WebGL-") && message.text().includes("GL Driver Message"))
+      return;
     if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
@@ -118,6 +122,7 @@ test("the inspector shows a card for each resource of an annotation", async ({ p
   await page.getByTestId("paste-input").fill(ANNOTATED_MODEL);
   await page.getByTestId("paste-submit").click();
   await expectReport(page);
+  await focusTables(page);
   await page.getByTestId("table-Species").locator("tbody tr[data-pk]").first().click();
 
   const inspector = page.getByTestId("inspector");
@@ -152,4 +157,20 @@ test("the inspector shows a card for each resource of an annotation", async ({ p
   await expect(identifier).toHaveAttribute("href", GO.url);
 
   expect(problems).toEqual([]);
+
+  await page.getByTestId("view-dashboard").click();
+  const compactCards = page.getByTestId("workspace-panel-details").getByTestId("annotation-card");
+  await expect(compactCards).toHaveCount(3);
+  await expect(compactCards.nth(0).getByTestId("annotation-identifier")).toHaveText("GO:0006096");
+  await expect(compactCards.nth(1).getByTestId("annotation-identifier")).toHaveText("P69905");
+  const compactGo = compactCards.first();
+  await expect(compactGo.getByTestId("annotation-description")).toBeVisible();
+  await expect(compactGo.getByTestId("annotation-metadata-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  const compactSynonyms = compactGo.getByTestId("annotation-synonyms");
+  await expect(compactSynonyms.getByTestId("annotation-synonym")).toHaveCount(5);
+  await compactSynonyms.getByTestId("show-all").click();
+  await expect(compactSynonyms.getByTestId("annotation-synonym")).toHaveCount(7);
 });

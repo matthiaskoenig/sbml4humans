@@ -12,6 +12,7 @@ import {
   getExample,
   getExampleValidation,
   getExamples,
+  getExampleRelease,
   getLocalValidation,
   getUploadValidation,
   getUrlValidation,
@@ -56,6 +57,19 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       `${import.meta.env.VITE_API_URL}/examples/icg_body%20(icg_body.xml)`,
     );
+  });
+
+  it("preserves an actionable release lookup failure from the catalog", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ detail: "No stable model release is available." }, 404)),
+    );
+    await expect(getExampleRelease("model")).rejects.toMatchObject({
+      message: "No stable model release is available.",
+      status: 404,
+    });
   });
 
   it("throws ApiError for the error contract", async () => {

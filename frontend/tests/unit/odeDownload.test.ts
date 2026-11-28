@@ -39,6 +39,15 @@ describe("the downloads of the ODE system", () => {
     expect(await file.blob.text()).toBe("def f_dxdt(): ...");
   });
 
+  it("encodes the requested location of a bundled archive entry", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(fileResponse("x", "m.py"));
+    vi.stubGlobal("fetch", fetchMock);
+    await getExampleOde("icg_model", "python", "./models/liver model.xml");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${API}/ode/examples/icg_model?format=python&location=.%2Fmodels%2Fliver+model.xml`,
+    );
+  });
+
   it("sends the source and the location of every other kind of report", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(fileResponse("x", "m.md")));
     vi.stubGlobal("fetch", fetchMock);

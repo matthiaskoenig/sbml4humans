@@ -96,6 +96,14 @@
       "package": "core",
       "docs": "reference/concepts/#equation"
     },
+    "concepts/equationInspection": {
+      "kind": "concept",
+      "label": "equation inspection",
+      "summary": "inspect a linked symbol's source identity, declared quantities and defining equations",
+      "description": "A linked equation symbol identifies an object that the report has resolved. Its inspection card shows the source identifier, name, available units and declared initial conditions, together with links to its defining equations and the objects referenced by them. A dependency path follows these resolved references without merging objects that happen to have similar names.\n\nAn equation can override the expansion defaults for its own original source position. Expanding a reaction rate or assignment rule changes its presentation, while copying or downloading code continues to use the original export.",
+      "package": "core",
+      "docs": "reference/concepts/#equation-inspection"
+    },
     "concepts/equations": {
       "kind": "concept",
       "label": "equations",
@@ -128,11 +136,19 @@
       "package": "core",
       "docs": "reference/concepts/#model-kind"
     },
+    "concepts/modelOverview": {
+      "kind": "concept",
+      "label": "model overview",
+      "summary": "summarize the active model's declared controls and available mathematical coverage",
+      "description": "The overview describes the active model and archive entry. Its model kind, quantities controlled by differential equations, assignment rules and events, declared constants, and rule and event counts are derived from the report's actual objects. The generated equations belong to the entry's main model; another model definition is not assigned the main model's state count.\n\nMissing reaction kinetics are reported only where kinetic interpretation is relevant. A constraint-based or qualitative model is not diagnosed as missing kinetic laws solely because it has none. Unsupported constructs and equation failures remain visible so that a partial mathematical representation is not mistaken for the whole model.",
+      "package": "core",
+      "docs": "reference/concepts/#model-overview"
+    },
     "concepts/network": {
       "kind": "concept",
       "label": "Network",
       "summary": "the objects of the model and their relationships in an interactive graph",
-      "description": "The network view draws the objects of the current model and their relationships. Selecting an object or a link opens the same inspector used by the tables. The graph is derived from the report without reading the SBML again. The model selector chooses the model or model definition to draw.\n\nThe reaction projection shows species, reactions, qualitative species and transitions. The kinetic projection adds parameters, kinetic laws and mathematical dependencies. The complete projection shows the document, every model, reported objects and archive boundary references. Layout and Render geometry is not yet available through the report contract.",
+      "description": "The network view draws the objects of the current model and their relationships. Selecting an object or a link opens the same inspector used by the tables. The graph is derived from the report without reading the SBML again. The model selector chooses the model or model definition to draw.\n\nThe reaction projection shows species, reactions, qualitative species and transitions. The kinetic projection adds parameters, kinetic laws and mathematical dependencies. The complete projection shows the document, every model, reported objects and archive boundary references. Layout and Render geometry is not yet available through the report contract.\n\nThe explorer uses straight edges with terminal markers for relationship roles. Cofactor splitting creates one visual copy per relationship, with every copy linked to the same SBML object. Nodes and Edges tables expose the projection's typed data, and visual mappings encode these values as colors, sizes and widths without changing the SBML model.",
       "package": "core",
       "docs": "reference/concepts/#network"
     },
@@ -146,11 +162,11 @@
     },
     "concepts/network-base": {
       "kind": "concept",
-      "label": "Reactions",
+      "label": "Species-Reactions",
       "summary": "species and reactions with reactant, product and modifier relationships",
       "description": "Species and qualitative species are circles. Reactions and qualitative transitions are squares. Reactant links run from a species to a reaction, product links from a reaction to a species, and modifier links from a species to the reaction it influences. An unresolved participant reference is reported instead of being matched by its name.",
       "package": "core",
-      "docs": "reference/concepts/#reactions"
+      "docs": "reference/concepts/#species-reactions"
     },
     "concepts/network-biological-layout": {
       "kind": "concept",
@@ -199,6 +215,22 @@
       "description": "The graph uses the name an object states in SBML when it has one, and its report identifier otherwise. Labels are placed in the visible viewport without covering other glyphs or labels; selected and hovered objects have priority.",
       "package": "core",
       "docs": "reference/concepts/#names"
+    },
+    "concepts/networkHierarchy": {
+      "kind": "concept",
+      "label": "network hierarchy",
+      "summary": "collapse declared compartments and model structure into reversible groups",
+      "description": "Groups use the compartment references and model ownership that the report has resolved from SBML. A collapsed group represents its source owner and the number of displayed members it contains. Connections between groups summarize existing source links and remain display aggregates rather than new biological reactions.\n\nComp model definitions and the submodel instances that reference them retain their distinct identities. A tissue prefix in an identifier is not evidence of containment or a substitute for a declared reference. Expanding a group restores its members; the source model and equations are unchanged.",
+      "package": "core",
+      "docs": "reference/concepts/#network-hierarchy"
+    },
+    "concepts/networkNeighborhood": {
+      "kind": "concept",
+      "label": "network neighborhood",
+      "summary": "focus the graph on declared participation or mathematical references around the selected object",
+      "description": "A neighborhood is a view of relationships already declared by the model. The selected species can be followed to reactions that produce, consume or modify it, and a mathematical object can be followed along the references of its expression. The direction and the selected number of steps determine which related objects are shown.\n\nFocusing a neighborhood changes the displayed graph, not the SBML model, the source equations or the identity of its objects. Resetting the focus restores the wider projection. Search filtering can narrow the displayed neighborhood further.",
+      "package": "core",
+      "docs": "reference/concepts/#network-neighborhood"
     },
     "concepts/number": {
       "kind": "concept",
@@ -288,6 +320,14 @@
       "package": "core",
       "docs": "reference/concepts/#sbml-type"
     },
+    "concepts/searchScopes": {
+      "kind": "concept",
+      "label": "search scopes",
+      "summary": "combine model content search with explicit element type, compartment and model scopes",
+      "description": "The search recognizes `type:`, `compartment:` and `model:` terms at token boundaries. Scope values can be quoted when their names contain spaces. Multiple scope terms and ordinary search text are combined so that a result satisfies each requested restriction.\n\nAuthored identifiers are resolved exactly. Type labels and authored display names can be matched without letter case when no exact identifier takes precedence. Compartment and model membership come from resolved SBML references and ownership. URLs and unrecognized prefixes remain ordinary search text. Filter all views applies the matching content to tables, equations and the graph; ordinary search remains available without enabling that mode.",
+      "package": "core",
+      "docs": "reference/concepts/#search-scopes"
+    },
     "concepts/tables": {
       "kind": "concept",
       "label": "tables",
@@ -368,6 +408,22 @@
       "package": "core",
       "docs": "reference/concepts/#category"
     },
+    "concepts/validationEquationGuidance": {
+      "kind": "concept",
+      "label": "equation diagnostic guidance",
+      "summary": "review rules and reactions that determine the same variables to investigate the model's equation balance",
+      "description": "Follow the validator's diagnostic to the affected objects and compare the equations that control each variable. The application offers source and equation navigation where those objects have an exact representation. It does not repair the system or infer its numerical solvability from a graph view.",
+      "package": "core",
+      "docs": "reference/concepts/#equation-diagnostic-guidance"
+    },
+    "concepts/validationMathGuidance": {
+      "kind": "concept",
+      "label": "expression diagnostic guidance",
+      "summary": "review the indicated expression and its diagnostic to check how the mathematical expression is declared",
+      "description": "Inspect the original expression and the canonical specification rule named by the validator. A generated equation can help investigate the finding, but the original source remains the evidence for how the expression was declared.",
+      "package": "core",
+      "docs": "reference/concepts/#expression-diagnostic-guidance"
+    },
     "concepts/validationRule": {
       "kind": "concept",
       "label": "rule",
@@ -376,6 +432,14 @@
       "package": "core",
       "docs": "reference/concepts/#rule"
     },
+    "concepts/validationSboGuidance": {
+      "kind": "concept",
+      "label": "SBO diagnostic guidance",
+      "summary": "compare the declared SBO term with those allowed for this element to investigate its semantic annotation",
+      "description": "Read the canonical diagnostic and specification rule, then inspect the affected object's semantic annotation. This guidance does not supply a replacement SBO term or change the source model.",
+      "package": "core",
+      "docs": "reference/concepts/#sbo-diagnostic-guidance"
+    },
     "concepts/validationSeverity": {
       "kind": "concept",
       "label": "severity",
@@ -383,6 +447,14 @@
       "description": "- `error`: the document breaks a rule the specification requires; a tool may refuse or misread it.\n- `warning`: the document follows the rules, but something is likely not what was meant, such as a quantity without units.\n- `info`: a note of libsbml, which usually needs no change.",
       "package": "core",
       "docs": "reference/concepts/#severity"
+    },
+    "concepts/validationUnitGuidance": {
+      "kind": "concept",
+      "label": "unit diagnostic guidance",
+      "summary": "a missing unit declaration can prevent checking dimensional consistency, so review the units named in the diagnostic",
+      "description": "This guidance suggests how to investigate a unit diagnostic; it does not replace the validator's message or the specification rule. Inspect the affected object and its expression, including the units of referenced quantities. Missing declarations and an inconsistent combination of declared units are different findings, and a missing declaration alone does not establish that the numerical formula is wrong.",
+      "package": "core",
+      "docs": "reference/concepts/#unit-diagnostic-guidance"
     },
     "datatypes/Association": {
       "kind": "datatype",

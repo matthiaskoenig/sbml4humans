@@ -18,7 +18,7 @@ const tooltip = computed(() =>
 <template>
   <span
     v-tooltip.bottom="tooltip"
-    class="inline-flex shrink-0 items-center justify-center rounded-sm text-gray-800"
+    class="inline-flex shrink-0 items-center justify-center rounded-sm text-slate-950"
     :class="size === 'sm' ? 'size-4' : 'size-6'"
     :style="{ backgroundColor: info.color }"
     role="img"

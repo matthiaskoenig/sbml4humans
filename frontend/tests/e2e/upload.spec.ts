@@ -27,7 +27,7 @@ test("the report of an upload keeps its id while it is read and after a reload",
     requested.push(new URL(route.request().url()).pathname);
     await route.fulfill({ json: VALIDATION });
   });
-  await page.goto("/report?upload=upload1");
+  await page.goto("/report?upload=upload1&view=tables");
   await expectReport(page);
   await expect(page.getByTestId("validation-pending")).toHaveCount(0);
   await expect(page.getByTestId("validation-failed")).toHaveCount(0);

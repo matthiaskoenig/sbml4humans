@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReport } from "./helpers";
+import { expectReport, focusTables } from "./helpers";
 
 /** An assignment rule whose math sums TERM_COUNT `<ci>` terms: the backend turns it into 11,090
  * characters of LaTeX, well past MAX_LATEX_LENGTH, so the assignment rule table must show it as
@@ -46,6 +46,7 @@ test("an assignment rule whose latex is too long to render shows text instead of
   await page.getByTestId("paste-input").fill(MODEL);
   await page.getByTestId("paste-submit").click();
   await expectReport(page);
+  await focusTables(page);
 
   const table = page.getByTestId("table-AssignmentRule");
   const row = table.locator("tbody tr[data-pk]").first();

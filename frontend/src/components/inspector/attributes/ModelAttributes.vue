@@ -3,6 +3,7 @@ import type { Model } from "@/api/types";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import BooleanMark from "@/components/misc/BooleanMark.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import UnitsLink from "@/components/misc/UnitsLink.vue";
 import ValueText from "@/components/misc/ValueText.vue";
 import { useReportIndex } from "@/report/context";
@@ -53,6 +54,6 @@ const resolve = (id: string | null | undefined) =>
       <ValueText :value="element.conversionFactor.value" double />
       <ValueText :value="element.conversionFactor.units" />
     </template>
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
 </template>

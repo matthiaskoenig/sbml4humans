@@ -69,7 +69,7 @@ from typing import Annotated, Any, BinaryIO
 
 from anyio import CapacityLimiter, create_task_group, to_thread
 from anyio.lowlevel import RunVar
-from fastapi import Depends, FastAPI, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -88,7 +88,29 @@ from sbml4humans.annotations import (
     ChebiQuery,
     resource_cache,
 )
+from sbml4humans.biomodels import (
+    MAX_OFFSET as BIOMODELS_MAX_OFFSET,
+)
+from sbml4humans.biomodels import (
+    MAX_QUERY_LENGTH as BIOMODELS_MAX_QUERY_LENGTH,
+)
+from sbml4humans.biomodels import (
+    BioModelsDetail,
+    BioModelsNotFound,
+    BioModelsQueryError,
+    BioModelsResults,
+    BioModelsUnavailable,
+    CurationFilter,
+    biomodels,
+)
 from sbml4humans.download import download
+from sbml4humans.example_catalog import (
+    CatalogRelease,
+    CatalogResponse,
+    CatalogUnavailable,
+    NoCatalogRelease,
+    example_catalog,
+)
 from sbml4humans.examples import (
     ExampleMetaData,
     load_examples,
@@ -455,6 +477,51 @@ def examples() -> dict[str, list[dict[str, Any]]]:
             for example in load_examples().values()
         ]
     }
+
+
+@api.get("/api/example-catalog", tags=["examples"])
+async def registered_examples() -> CatalogResponse:
+    """List registered model repositories with their last known releases."""
+    return example_catalog().list()
+
+
+@api.get("/api/example-catalog/{repo_id}/latest", tags=["examples"])
+async def latest_example_release(repo_id: str) -> CatalogRelease:
+    """Find the COMBINE archives of a registered repository's latest release."""
+    try:
+        return await example_catalog().latest(repo_id)
+    except NoCatalogRelease as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except CatalogUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@api.get("/api/biomodels/search", tags=["examples"])
+async def search_biomodels(
+    q: Annotated[str, Query(min_length=1, max_length=BIOMODELS_MAX_QUERY_LENGTH)],
+    offset: Annotated[int, Query(ge=0, le=BIOMODELS_MAX_OFFSET)] = 0,
+    curation: CurationFilter = "all",
+) -> BioModelsResults:
+    """Search the public BioModels index."""
+    try:
+        return await biomodels.search(q, offset, curation)
+    except BioModelsQueryError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except BioModelsUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@api.get("/api/biomodels/{model_id}", tags=["examples"])
+async def biomodels_model(model_id: str) -> BioModelsDetail:
+    """Read a public model's metadata and identify its downloadable model files."""
+    try:
+        return await biomodels.detail(model_id)
+    except BioModelsQueryError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except BioModelsNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except BioModelsUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 async def report_response(request: Request, packed: bytes) -> Response:
@@ -1034,9 +1101,11 @@ def ode_response(ode: OdeFile) -> Response:
     tags=["ode"],
     response_class=PlainTextResponse,
 )
-async def ode_of_example(example_id: str, format: str, request: Request) -> Response:
+async def ode_of_example(
+    example_id: str, format: str, request: Request, location: str | None = None
+) -> Response:
     """The ODE system of an example in a format of sbmlsim-core, as a file."""
-    key = json.dumps([example_id, format])
+    key = json.dumps([example_id, format, location])
     result = example_odes.peek(key)
     if result is None:
         result = await run_report(request, example_odes, key, work="ode system")
@@ -1045,11 +1114,11 @@ async def ode_of_example(example_id: str, format: str, request: Request) -> Resp
 
 def _build_example_ode(key: str) -> OdeFile:
     """Export one immutable example through the bounded native worker."""
-    example_id, fmt = json.loads(key)
+    example_id, fmt, location = json.loads(key)
     example = load_examples().get(example_id)
     if example is None:
         raise ExampleNotFoundError(example_id)
-    return ode_for_example(example, fmt)
+    return ode_for_example(example, fmt, location)
 
 
 example_odes = CachedWork(

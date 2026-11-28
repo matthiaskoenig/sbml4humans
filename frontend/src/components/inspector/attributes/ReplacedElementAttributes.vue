@@ -4,6 +4,7 @@ import { computed } from "vue";
 import type { ReplacedElement } from "@/api/types";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { useReportIndex } from "@/report/context";
 import { referenceTarget } from "@/report/comp";
 
@@ -33,7 +34,7 @@ const target = computed(() =>
       :entry="target?.entry"
       :label="element.portRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="idRef">
     <ElementLink
@@ -42,7 +43,7 @@ const target = computed(() =>
       :entry="target?.entry"
       :label="element.idRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="unitRef">
     <ElementLink
@@ -51,7 +52,7 @@ const target = computed(() =>
       :entry="target?.entry"
       :label="element.unitRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="metaIdRef">
     <ElementLink
@@ -60,7 +61,7 @@ const target = computed(() =>
       :entry="target?.entry"
       :label="element.metaIdRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="deletion">
     <ElementLink
@@ -68,7 +69,7 @@ const target = computed(() =>
       :pk="index?.resolve(element.pk, 'deletion', element.deletion)"
       :label="element.deletion"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="conversionFactor">
     <ElementLink
@@ -78,6 +79,6 @@ const target = computed(() =>
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="sbaseRef">
     <ElementLink v-if="element.sbaseRef" :pk="element.sbaseRef.pk" mark />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
 </template>

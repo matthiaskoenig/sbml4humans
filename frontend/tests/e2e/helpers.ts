@@ -14,10 +14,27 @@ export async function expectReport(page: Page, timeout = 30_000): Promise<void> 
   await expect(page.getByTestId("report-page")).toBeVisible({ timeout });
 }
 
-/** Open the report of an example and wait for the tables (`expectReport`). */
+/** Open the focused tables of an example and wait for the report. */
 export async function openExample(page: Page, id: string, timeout = 30_000): Promise<void> {
-  await page.goto(`/examples/${encodeURIComponent(id)}`);
+  await page.goto(`/examples/${encodeURIComponent(id)}?view=tables`);
   await expectReport(page, timeout);
+}
+
+/** Switch to a focused view without reloading a locally parsed report. */
+export async function focusView(
+  page: Page,
+  kind: "network" | "tables" | "equations",
+): Promise<void> {
+  const control = page.getByTestId(`view-${kind}`);
+  if (!(await control.isVisible())) await page.getByTestId("app-bar-menu").click();
+  await expect(control).toBeVisible();
+  await control.click();
+  await expect.poll(() => query(page, "view")).toBe(kind);
+}
+
+export async function focusTables(page: Page): Promise<void> {
+  await focusView(page, "tables");
+  await expect(page.getByTestId("tables")).toBeVisible();
 }
 
 /** Paste SBML on the home page and wait for its report (`expectReport`). */
@@ -62,10 +79,18 @@ export function fanOut(depth: number, n: number): string {
 
 /** Search the report and wait until the search is applied. The search box applies what is typed
  * after a short pause, and the tables shrink to the matches then: a click in that pause lands on
- * the row which the shrinking tables move under the pointer. */
-export async function search(page: Page, text: string): Promise<void> {
-  await page.getByTestId("search-input").fill(text);
+ * the row which the shrinking tables move under the pointer. Callers which are testing the
+ * filtered view can close the suggestions before interacting with it. */
+export async function search(
+  page: Page,
+  text: string,
+  options: { dismissSuggestions?: boolean } = {},
+): Promise<void> {
+  const input = page.getByTestId("search-input");
+  await input.fill(text);
   await expect.poll(() => query(page, "q")).toBe(text);
+  if (options.dismissSuggestions && (await page.getByTestId("global-search-results").isVisible()))
+    await input.press("Escape");
 }
 
 export function query(page: Page, key: string): string | null {

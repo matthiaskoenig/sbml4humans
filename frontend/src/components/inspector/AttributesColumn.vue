@@ -7,13 +7,22 @@ import NestedTable from "@/components/inspector/NestedTable.vue";
 import UncertMeasureTable from "@/components/inspector/UncertMeasureTable.vue";
 import { ATTRIBUTE_COMPONENTS } from "@/components/inspector/attributes";
 import ElementLink from "@/components/misc/ElementLink.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import ValueText from "@/components/misc/ValueText.vue";
 import { referenceName, referenceTarget } from "@/report/comp";
 import { useReportIndex } from "@/report/context";
 import { isHttpUrl } from "@/report/text";
 
-const props = defineProps<{ element: SBase }>();
+const props = defineProps<{ element: SBase; compact?: boolean }>();
 const index = useReportIndex();
+
+const visibleLists = computed(() =>
+  (props.element.lists ?? []).filter(
+    (list) =>
+      props.element.sbmlType !== "Reaction" ||
+      !["listOfReactants", "listOfProducts", "listOfModifiers"].includes(list.element),
+  ),
+);
 
 const component = computed(() =>
   props.element.sbmlType ? ATTRIBUTE_COMPONENTS[props.element.sbmlType] : null,
@@ -79,11 +88,22 @@ const replacedElements = computed(() =>
   <!-- the two columns of every row: the labels, as wide as the longest of them and never more
   than half of the pane, and the values with the rest -->
   <dl
-    class="grid grid-cols-[fit-content(50%)_minmax(0,1fr)] gap-x-3"
+    class="grid grid-cols-[fit-content(50%)_minmax(0,1fr)]"
+    :class="
+      compact
+        ? 'gap-x-2 [&>[data-testid=attribute-row]>dt]:text-xs [&>[data-testid=attribute-row]]:gap-x-2 [&>[data-testid=attribute-row]]:py-0.5 [&>[data-testid=attribute-row]]:text-[0.8125rem] [&>[data-testid=attribute-row]]:leading-4'
+        : 'gap-x-3'
+    "
     data-testid="attributes-column"
   >
+    <AttributeRow :type="element.sbmlType" field="id"
+      ><ValueText :value="element.id" mono
+    /></AttributeRow>
+    <AttributeRow :type="element.sbmlType" field="name"
+      ><ValueText :value="element.name"
+    /></AttributeRow>
     <AttributeRow :type="element.sbmlType" field="metaId"
-      ><ValueText :value="element.metaId" mono
+      ><ValueText :value="element.metaId"
     /></AttributeRow>
     <AttributeRow :type="element.sbmlType" field="sbo">
       <a
@@ -94,7 +114,7 @@ const replacedElements = computed(() =>
         class="font-mono text-link hover:underline"
         >{{ element.sbo }}</a
       >
-      <span v-else class="text-gray-400">-</span>
+      <MissingValue v-else />
     </AttributeRow>
     <template v-if="element.comp">
       <AttributeRow v-if="replacedBy" :type="element.sbmlType" field="comp.replacedBy">
@@ -129,10 +149,10 @@ const replacedElements = computed(() =>
     <component :is="component" v-if="component" :element="element" />
     <!-- a list which states something of its own is an element, and its owner is where a reader
     finds it: the empty list of rules of a model has no table which could name it -->
-    <AttributeRow v-if="element.lists?.length" :type="element.sbmlType" field="lists">
+    <AttributeRow v-if="visibleLists.length" :type="element.sbmlType" field="lists">
       <div class="flex flex-wrap gap-1" data-testid="lists">
         <ElementLink
-          v-for="list in element.lists"
+          v-for="list in visibleLists"
           :key="list.pk"
           :pk="list.pk"
           mark
@@ -157,7 +177,7 @@ const replacedElements = computed(() =>
             >{{ row.uri }}</a
           >
           <span v-else-if="row.uri" class="break-words">{{ row.uri }}</span>
-          <span v-else class="text-gray-400">-</span>
+          <MissingValue v-else />
         </template>
       </NestedTable>
     </AttributeRow>

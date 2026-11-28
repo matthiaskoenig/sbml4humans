@@ -8,7 +8,10 @@ import { DOCS_URL } from "@/docs";
 /** The report page is a full height workspace and puts the footer under its split, where the
  * padding which lifts the footer off the content of a scrolling page would take height from the
  * tables and the inspector. The dense footer carries the same text in the same order. */
-const props = withDefaults(defineProps<{ dense?: boolean }>(), { dense: false });
+const props = withDefaults(defineProps<{ dense?: boolean; compact?: boolean }>(), {
+  dense: false,
+  compact: false,
+});
 
 /** The concept DOI of the archive on Zenodo, which always resolves to the newest release. */
 const DOI_URL = "https://doi.org/10.5281/zenodo.22827237";
@@ -30,7 +33,27 @@ const release = computed(() => releaseUrl(APP_VERSION));
     :class="props.dense ? 'shrink-0 bg-white px-4' : 'mt-auto pt-8'"
     data-testid="app-footer"
   >
-    <div class="border-t border-gray-200" :class="props.dense ? 'py-2' : 'pt-6'">
+    <div
+      v-if="compact"
+      class="flex h-7 items-center justify-between gap-3 border-t border-gray-200"
+      data-testid="workspace-footer"
+    >
+      <span class="truncate"
+        >SBML4Humans
+        <a :href="release" class="text-link" data-testid="footer-release">{{ APP_VERSION }}</a
+        ><template v-if="APP_COMMIT">
+          ·
+          <a :href="commit" class="text-link" data-testid="footer-commit">{{
+            shortCommit
+          }}</a></template
+        ></span
+      >
+      <span class="truncate"
+        >© Matthias König · <a :href="REPOSITORY_URL" class="hover:text-link">GitHub</a> ·
+        <a :href="DOI_URL" class="hover:text-link">Cite</a></span
+      >
+    </div>
+    <div v-else class="border-t border-gray-200" :class="props.dense ? 'py-2' : 'pt-6'">
       <p>
         SBML4Humans
         <a :href="release" class="text-link hover:underline" data-testid="footer-release">{{

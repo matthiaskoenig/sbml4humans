@@ -13,7 +13,7 @@ export function color(hex: string, alpha = 1): Color {
   ];
 }
 
-/** The same SBML classes used by the report, with distinct shapes and restrained colours. */
+/** Shape conventions from cy3sbml, with colors shared across the workspace's SBML types. */
 const STYLES: Record<
   string,
   { shape: number; size: number; fill: string; stroke: string; priority: number }
@@ -21,22 +21,22 @@ const STYLES: Record<
   SBMLDocument: { shape: 5, size: 38, fill: "#dae9e7", stroke: "#315d5a", priority: 25 },
   Model: { shape: 5, size: 34, fill: "#bde4dc", stroke: "#26776c", priority: 30 },
   ExternalModelDefinition: { shape: 5, size: 28, fill: "#e4e5ef", stroke: "#666391", priority: 20 },
-  Species: { shape: 0, size: 26, fill: "#f4f8fa", stroke: "#365c70", priority: 90 },
-  QualitativeSpecies: { shape: 0, size: 26, fill: "#f4f8fa", stroke: "#365c70", priority: 90 },
-  Reaction: { shape: 1, size: 14, fill: "#294b60", stroke: "#1e3847", priority: 70 },
-  Transition: { shape: 1, size: 17, fill: "#294b60", stroke: "#1e3847", priority: 70 },
-  Compartment: { shape: 5, size: 30, fill: "#e0efdc", stroke: "#5b8050", priority: 45 },
-  Parameter: { shape: 3, size: 20, fill: "#dfecfa", stroke: "#487db5", priority: 45 },
-  LocalParameter: { shape: 3, size: 17, fill: "#e9f0fa", stroke: "#6a8caf", priority: 30 },
+  Species: { shape: 0, size: 26, fill: "#dbead8", stroke: "#4b7853", priority: 90 },
+  QualitativeSpecies: { shape: 0, size: 26, fill: "#e4e9e1", stroke: "#657763", priority: 90 },
+  Reaction: { shape: 1, size: 18, fill: "#91c3dc", stroke: "#2c5571", priority: 70 },
+  Transition: { shape: 1, size: 18, fill: "#d3c3e6", stroke: "#674e84", priority: 70 },
+  Compartment: { shape: 5, size: 30, fill: "#d3e8f0", stroke: "#4b7892", priority: 45 },
+  Parameter: { shape: 3, size: 20, fill: "#fad8ad", stroke: "#925021", priority: 45 },
+  LocalParameter: { shape: 3, size: 17, fill: "#fbe3c5", stroke: "#895426", priority: 30 },
   KineticLaw: { shape: 1, size: 21, fill: "#d9edf2", stroke: "#4d8997", priority: 50 },
   FunctionDefinition: { shape: 3, size: 23, fill: "#e7e0f2", stroke: "#8263a5", priority: 45 },
   AssignmentRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
   RateRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
   AlgebraicRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
   InitialAssignment: { shape: 3, size: 21, fill: "#f5ead9", stroke: "#aa7d3c", priority: 35 },
-  Event: { shape: 2, size: 27, fill: "#f3dedc", stroke: "#a6655b", priority: 50 },
+  Event: { shape: 5, size: 27, fill: "#ffe1a0", stroke: "#8b541e", priority: 50 },
   Constraint: { shape: 4, size: 24, fill: "#f3e4d9", stroke: "#a47146", priority: 35 },
-  GeneProduct: { shape: 4, size: 24, fill: "#e6e0ef", stroke: "#806696", priority: 55 },
+  GeneProduct: { shape: 2, size: 24, fill: "#f8c7ad", stroke: "#a95430", priority: 55 },
   UnitDefinition: { shape: 5, size: 20, fill: "#e8ecef", stroke: "#78838c", priority: 20 },
   SpeciesReference: { shape: 0, size: 11, fill: "#e8edf0", stroke: "#8b9aa4", priority: 10 },
   ModifierSpeciesReference: {
@@ -49,13 +49,34 @@ const STYLES: Record<
   ListOf: { shape: 1, size: 12, fill: "#edf0f2", stroke: "#98a3ab", priority: 5 },
 };
 
-/** Theme colors depend only on SBML type and reversibility, never topology. */
-export function nodeColors(type: string, reversible: boolean, theme: NetworkTheme) {
-  const style = STYLES[type] ?? { fill: "#e6e2ed", stroke: "#8a789e" };
-  const dark = theme === "dark";
+/** Explicit SBO terms distinguish molecular species without guessing from their labels. */
+const MOLECULES: Record<string, { shape: number; fill: string; stroke: string; dark: string }> = {
+  "SBO:0000247": { shape: 0, fill: "#e6efd8", stroke: "#51773e", dark: "#638b49" }, // simple chemical
+  "SBO:0000250": { shape: 3, fill: "#dcebd2", stroke: "#497446", dark: "#5b8b52" }, // RNA
+  "SBO:0000252": { shape: 5, fill: "#d0eee3", stroke: "#3b7964", dark: "#4f9279" }, // protein
+};
+
+export function nodeColors(
+  type: string,
+  reversible: boolean,
+  theme: NetworkTheme,
+  sbo?: string | null,
+) {
+  const molecule = type === "Species" && sbo ? MOLECULES[sbo] : undefined;
+  const style = molecule ?? STYLES[type] ?? { fill: "#e6e2ed", stroke: "#8a789e" };
+  if (type === "Reaction")
+    return theme === "dark"
+      ? {
+          color: color(reversible ? "#587d92" : "#4b91ba"),
+          strokeColor: color(reversible ? "#b5cfdd" : "#bbebff"),
+        }
+      : {
+          color: color(reversible ? "#a8c2cf" : style.fill),
+          strokeColor: color(style.stroke),
+        };
   return {
-    color: color(reversible ? (dark ? "#679fa7" : "#4e7e84") : dark ? style.stroke : style.fill),
-    strokeColor: color(dark ? style.fill : style.stroke),
+    color: color(theme === "dark" ? (molecule?.dark ?? style.stroke) : style.fill),
+    strokeColor: color(theme === "dark" ? style.fill : style.stroke),
   };
 }
 
@@ -104,6 +125,8 @@ export function visualNode(
     pk: element.pk,
     entry: index.location,
     model: index.modelIdOf(element.pk),
+    modelPk: owner,
+    compartment,
     element: actual,
     index,
     inspectable: index.has(element.pk),
@@ -114,11 +137,28 @@ export function visualNode(
     external,
     x: 0,
     y: 0,
-    shape: style.shape,
+    shape:
+      (type === "Species" && actual?.sbo ? MOLECULES[actual.sbo]?.shape : undefined) ?? style.shape,
     size: style.size,
     labelPriority: style.priority,
-    ...nodeColors(type, reversible, theme),
+    ...nodeColors(type, reversible, theme, actual?.sbo),
     strokeWidth: reversible ? 2.2 : 1.5,
+  };
+}
+
+const MODIFIER_INKS: Record<string, [string, string]> = {
+  inhibitor: ["#b43342", "#ff8892"],
+  activator: ["#277044", "#8ad69a"],
+  modifier: ["#285baf", "#95b9fb"],
+};
+const REACTION_INKS = ["#465b69", "#b8cbd8"] as const;
+
+export function participationStyle(kind: string, theme: NetworkTheme) {
+  const modifier = MODIFIER_INKS[kind];
+  return {
+    color: color((modifier ?? REACTION_INKS)[theme === "dark" ? 1 : 0]),
+    width: modifier ? 1.5 : 1.6,
+    style: modifier ? 1 : 0,
   };
 }
 
