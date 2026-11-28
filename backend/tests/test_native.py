@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -25,11 +26,13 @@ SOURCES = REFERENCE["sources"]
 
 
 def normalized(response: BaseModel) -> dict:
-    """Ignore only request identity and elapsed time in an independent report."""
+    """Compare original report fields separately from the new optional expansion plan."""
     value = json.loads(response.model_dump_json(by_alias=True))
     value["uid"] = ""
     for entry in value["reports"].values():
         entry["debug"]["jsonReportTime"] = ""
+        if system := entry["report"]["odeSystem"]:
+            system.pop("expansionPlan", None)
     return value
 
 
@@ -62,7 +65,7 @@ def test_every_ode_format_matches_the_independent_reference(expected: dict) -> N
     # The dependency pin advances the generator banner; keep all other bytes
     # checked against the independently captured fixture.
     expected_content = expected["content"].replace(
-        "sbmlsim-core 0.36.0", "sbmlsim-core 0.39.0", 1
+        "sbmlsim-core 0.36.0", "sbmlsim-core 0.45.2", 1
     )
     assert actual.content == expected_content
 
@@ -184,6 +187,28 @@ def test_equation_expansion_is_requested_only_from_a_matching_runtime(
         assert options["include_expansion_plan"] is True
     else:
         assert "include_expansion_plan" not in options
+
+
+def test_pinned_runtime_supplies_a_source_linked_expansion_plan() -> None:
+    """Native reports carry the same source identities used by the browser expansion worker."""
+    assert (
+        getattr(native._reader(), "EQUATION_EXPANSION_CONTRACT", None)
+        == "equation-expansion/1"
+    )
+    response = report.report_for_path(
+        RESOURCES_DIR / "examples/linear_chain.xml", trusted=True
+    )
+    for entry in response.reports.values():
+        system = entry.report.ode_system
+        assert system is not None and system.expansion_plan is not None
+        plan = json.loads(system.expansion_plan)
+        assert len(plan["odes"]) == len(system.odes)
+        assert len(plan["reactions"]) == len(system.reactions)
+        assert plan["symbols"]
+        for markup in plan["symbols"].values():
+            symbol = re.search(r"\\htmlData\{pk=([^}]+)\}", markup)
+            assert symbol is not None
+            assert symbol.group(1) in entry.report.link_graph.nodes
 
 
 def test_api_imports_no_python_sbml_engines() -> None:

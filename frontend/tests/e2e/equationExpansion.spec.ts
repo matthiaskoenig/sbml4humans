@@ -127,7 +127,7 @@ test("composes both expansions for pasted SBML and keeps leaf symbols selectable
   ).toBeVisible();
 });
 
-test("keeps expansion choices through selection with equations only in the lower panel", async ({
+test("keeps expansion choices through selection with one shared equations panel", async ({
   page,
 }) => {
   await paste(
