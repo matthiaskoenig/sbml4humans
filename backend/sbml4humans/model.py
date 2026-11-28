@@ -1047,6 +1047,10 @@ class OdeSystem(ReportModel):
     initial: list[OdeEquation] = Field(default_factory=list)
     events: list[OdeEvent] = Field(default_factory=list)
     unsupported: list[OdeUnsupported] = Field(default_factory=list)
+    expansion_plan: str | None = Field(
+        default=None,
+        description="A bounded expansion plan for the linked equations, null if it exceeds the size limit.",
+    )
 
 
 class Report(ReportModel):
