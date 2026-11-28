@@ -8,7 +8,7 @@ the report of a local file in the browser:
     show("model.xml")
 """
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 from sbml4humans.viewer import show, stop
 

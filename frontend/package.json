@@ -1,6 +1,6 @@
 {
   "name": "sbml4humans",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "author": "Matthias K\u00f6nig <konigmatt@googlemail.com> (https://livermetabolism.com)",
