@@ -242,7 +242,7 @@ export const useReportStore = defineStore("report", () => {
       { kind: "example", id, name: id },
       (signal) => getExample(id, signal),
       (signal) => getExampleValidation(id, signal),
-      (format) => getExampleOde(id, format),
+      (format, location) => getExampleOde(id, format, location),
     );
   const loadUrl = (url: string) =>
     load(

@@ -1,4 +1,5 @@
 import type { HighlighterCore, LanguageRegistration } from "shiki/core";
+import type { ThemedTokenWithVariants } from "shiki/types";
 
 import type { OdeFormat } from "@/api/client";
 
@@ -16,8 +17,6 @@ const LANGUAGES: Record<OdeFormat, string> = {
   typst: "typst",
   markdown: "markdown",
 };
-
-const THEME = "github-light";
 
 let highlighter: Promise<HighlighterCore> | null = null;
 
@@ -40,7 +39,7 @@ function load(): Promise<HighlighterCore> {
       import("shiki/engine/javascript"),
     ]);
     return createHighlighterCore({
-      themes: [import("shiki/themes/github-light.mjs")],
+      themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
       langs: await Promise.all([
         grammar(import("tm-grammars/grammars/python.json")),
         grammar(import("tm-grammars/grammars/julia.json")),
@@ -60,9 +59,14 @@ function load(): Promise<HighlighterCore> {
   return highlighter;
 }
 
-/** The code as highlighted HTML, a `<pre>` of Shiki, which escapes the code; `null` for a code
- * above `HIGHLIGHT_LIMIT`, which the view shows as text. */
-export async function highlight(code: string, format: OdeFormat): Promise<string | null> {
+/** Theme-independent rows with both palettes, or plain text above the highlighting budget. */
+export async function highlight(
+  code: string,
+  format: OdeFormat,
+): Promise<ThemedTokenWithVariants[][] | null> {
   if (code.length > HIGHLIGHT_LIMIT) return null;
-  return (await load()).codeToHtml(code, { lang: LANGUAGES[format], theme: THEME });
+  return (await load()).codeToTokensWithThemes(code, {
+    lang: LANGUAGES[format],
+    themes: { light: "github-light", dark: "github-dark" },
+  });
 }

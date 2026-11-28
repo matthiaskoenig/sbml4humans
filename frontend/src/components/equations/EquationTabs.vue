@@ -3,13 +3,14 @@ import { nextTick, ref } from "vue";
 
 import type { OdeFormat } from "@/api/client";
 import { tabId } from "@/components/equations/tabId";
+import SelectInput from "@/components/input/SelectInput.vue";
 
 /** The tabs of the equations: the math, typeset by KaTeX, and the code of each format of
  * sbmlsim-core. `null` is the math. The arrow keys, Home and End move between the tabs and select the
  * tab they move to, as a tablist of WAI-ARIA does; every tab controls the panel `panel`, the
  * element of the view which shows the math or the code, whose label is the selected tab
  * (`tabId`). */
-const props = defineProps<{ code: OdeFormat | null; panel: string }>();
+const props = defineProps<{ code: OdeFormat | null; panel: string; compact?: boolean }>();
 const emit = defineEmits<{ select: [code: OdeFormat | null] }>();
 
 /** The tabs in their order, the formats by the name of their language or markup. */
@@ -43,7 +44,22 @@ async function onKeydown(event: KeyboardEvent, index: number): Promise<void> {
 </script>
 
 <template>
+  <div v-if="compact" class="ml-auto min-w-0" data-testid="equations-tabs">
+    <SelectInput
+      :id="tabId(code)"
+      :model-value="code ?? 'math'"
+      :options="TABS.map((tab) => ({ value: tab.code ?? 'math', label: tab.name }))"
+      size="xs"
+      aria-label="Equation format"
+      :aria-controls="panel"
+      data-testid="equations-format"
+      @update:model-value="
+        (value: string) => emit('select', value === 'math' ? null : (value as OdeFormat))
+      "
+    />
+  </div>
   <div
+    v-else
     class="flex flex-wrap items-center text-xs"
     role="tablist"
     aria-label="Equations"

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openExample, query } from "./helpers";
+import { openExample, query, search } from "./helpers";
 
 // `list_of.xml` is the example of the lists which state something of their own: the model owns
 // a `listOfSpecies` with an id, an SBO term, notes and an annotation, a `listOfUnitDefinitions`
@@ -73,13 +73,15 @@ test.describe("list_of", () => {
     await expect(inspector.getByTestId("notes")).toContainText("the list is empty on purpose");
   });
 
-  test("lists the list of a reaction in the inspector of the reaction", async ({ page }) => {
+  test("finds annotated participant lists through search without cluttering reaction attributes", async ({
+    page,
+  }) => {
     await page.getByTestId("table-Reaction").locator('tbody tr[data-pk$="Reaction:J0"]').click();
     const inspector = page.getByTestId("inspector");
     await expect(inspector.getByTestId("inspector-type")).toHaveText("Reaction");
-    const lists = inspector.getByTestId("lists").getByTestId("element-link");
-    await expect(lists).toHaveText(["J0.listOfReactants"]);
-    await lists.first().click();
+    await expect(inspector.getByTestId("lists")).toHaveCount(0);
+    await search(page, "J0.listOfReactants");
+    await page.getByTestId("global-search-result").filter({ hasText: "ListOf" }).first().click();
     await expect(inspector.getByTestId("inspector-type")).toHaveText("ListOf");
     await expect(inspector.getByTestId("inspector-name")).toHaveText("what J0 consumes");
   });

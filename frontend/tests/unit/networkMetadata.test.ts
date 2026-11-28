@@ -38,7 +38,7 @@ function setup(index = new ReportIndex(loadReport("repressilator"))) {
       defineComponent({
         setup() {
           result = useNetworkMetadata(
-            computed(() => projection.value.nodes),
+            computed(() => new Map(projection.value.nodes.map((node) => [node.id, node]))),
             computed(() => targets.value),
           );
           return () => null;

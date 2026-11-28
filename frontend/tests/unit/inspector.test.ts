@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
-import { ref } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { defineComponent, h, provide, ref } from "vue";
 
 import type {
   Constraint,
@@ -30,6 +30,7 @@ import QualitativeSpeciesAttributes from "@/components/inspector/attributes/Qual
 import SubmodelAttributes from "@/components/inspector/attributes/SubmodelAttributes.vue";
 import TransitionAttributes from "@/components/inspector/attributes/TransitionAttributes.vue";
 import UncertaintyAttributes from "@/components/inspector/attributes/UncertaintyAttributes.vue";
+import { PanelNavigationKey } from "@/components/layout/panelNavigation";
 import { ELEMENT_TYPES, DOCUMENT_TYPES, NESTED_TYPES } from "@/data/sbmlTypes";
 import { vTooltip } from "@/directives/tooltip";
 import { ReportIndexKey, ValidationFailureKey, ValidationIndexKey } from "@/report/context";
@@ -231,7 +232,7 @@ describe("inspector", () => {
     const packages = wrapper
       .findAll("[data-testid=attribute-row]")
       .find((row) => row.find("dt").text() === "packages")!;
-    expect(packages.find("dd").text()).toBe("-");
+    expect(packages.find("dd").text()).toBe("∅");
   });
 
   it("lists every package of a document with its version", () => {
@@ -259,11 +260,19 @@ describe("inspector", () => {
     const trigger = constraintEvent.mainModel!.listOfEvents![0]!.trigger!;
     const wrapper = mountWith(AttributesColumn, { element: trigger }, constraintEvent);
     const labels = wrapper.findAll("[data-testid=attribute-row] dt").map((dt) => dt.text());
-    expect(labels).toEqual(["metaid", "sboTerm", "math", "initialValue", "persistent"]);
+    expect(labels).toEqual([
+      "id",
+      "name",
+      "metaid",
+      "sboTerm",
+      "math",
+      "initialValue",
+      "persistent",
+    ]);
     const rows = wrapper.findAll("[data-testid=attribute-row]");
     // initial value is false, persistent is true: the check mark is the mark of a true flag
-    expect(rows[3]!.find("[aria-label=true]").exists()).toBe(false);
-    expect(rows[4]!.find("[aria-label=true]").exists()).toBe(true);
+    expect(rows[5]!.find("[aria-label=true]").exists()).toBe(false);
+    expect(rows[6]!.find("[aria-label=true]").exists()).toBe(true);
   });
 
   it("renders the message of a constraint as the xhtml it is", () => {
@@ -285,7 +294,7 @@ describe("inspector", () => {
         .find((r) => r.find("dt").text() === "formula")!
         .find("dd")
         .text(),
-    ).not.toBe("-");
+    ).not.toBe("∅");
     const units = rows.find((r) => r.find("dt").text() === "listOfUnits")!;
     expect(units.findAll("thead th").map((th) => th.text())).toEqual([
       "kind",
@@ -300,33 +309,30 @@ describe("inspector", () => {
     ]);
   });
 
-  it("lists the reactants of a reaction with links to the species reference and the species", async () => {
+  it("keeps reaction details compact without reactant and product lists", () => {
     const reaction = repressilator.mainModel!.listOfReactions!.find(
-      (r) => r.listOfReactants!.length > 0,
-    ) as Reaction;
+      (row) => row.listOfReactants!.length > 0,
+    )!;
     const wrapper = mountWith(AttributesColumn, { element: reaction }, repressilator);
-    const pks = wrapper.findAll("[data-testid=element-link]").map((l) => l.attributes("data-pk"));
-    expect(pks).toContain(reaction.listOfReactants![0]!.pk);
-    const reactant = reaction.listOfReactants![0]!;
-    expect(pks).toContain(repressilator.resolve(reactant.pk, "reactant", reactant.species));
-    // the reference carries no id: its row names it as every link does, as the name the report
-    // gives it and not as the id of its species
-    const table = wrapper
-      .findAll("[data-testid=attribute-row]")
-      .find((row) => row.find("dt").text() === "listOfReactants")!;
-    const name = table.get("tbody tr td [data-testid=report-name]");
-    expect(name.text()).toBe(`${reaction.id}.${reactant.species}`);
+    const labels = wrapper
+      .findAll('[data-testid="attribute-row"]')
+      .map((row) => row.get("dt").text());
+    expect(labels).not.toContain("listOfReactants");
+    expect(labels).not.toContain("listOfProducts");
+    expect(labels).toContain("equation");
+    expect(labels).not.toContain("kineticLaw");
+    expect(labels).not.toContain("listOfModifiers");
+    expect(
+      wrapper
+        .findAll('[data-testid="attribute-row"]')
+        .find((row) => row.get("dt").text() === "equation")!
+        .get("dd")
+        .text(),
+    ).toBe(reaction.equation.trim());
   });
 
   it("names a nested element in its row as every link to it names it", () => {
-    // a kinetic law, a trigger and an association without an id were a generic word in their
-    // row, which repeated the label of the row and differed from the link
-    const reaction = constraintEvent.mainModel!.listOfReactions!.find((r) => r.id === "R1")!;
-    const rows = mountWith(AttributesColumn, { element: reaction }, constraintEvent)
-      .findAll("[data-testid=attribute-row]")
-      .filter((r) => r.find("dd [data-testid=element-link]").exists())
-      .map((r) => [r.find("dt").text(), r.find("dd [data-testid=element-link]").text()]);
-    expect(rows).toContainEqual(["kineticLaw", "R1.kineticLaw"]);
+    // Nested associations and objective terms retain their source-linked names.
     const v2 = fbcConstraints.mainModel!.listOfReactions!.find((r) => r.id === "v2")!;
     const association = mountWith(AttributesColumn, { element: v2 }, fbcConstraints)
       .findAll("[data-testid=attribute-row]")
@@ -352,7 +358,7 @@ describe("inspector", () => {
       .find((r) => r.find("dt").text() === "timeConversionFactor")!;
     // the label of every row is a link into the glossary, so the value alone is what is asked
     expect(row.find("dd a").exists()).toBe(false);
-    expect(row.find("dd").text()).toBe("-");
+    expect(row.find("dd").text()).toBe("∅");
   });
 
   it("links the submodel of a replacement and the element inside it which it replaces", () => {
@@ -952,7 +958,7 @@ describe("inspector", () => {
     const initial = wrapper
       .findAll("[data-testid=attribute-row]")
       .find((r) => r.get("dt").text() === "initialLevel")!;
-    expect(initial.get("dd").text()).toBe("-");
+    expect(initial.get("dd").text()).toBe("∅");
   });
 
   it("shows the function terms of a transition as its transition table", async () => {
@@ -1096,6 +1102,119 @@ describe("inspector", () => {
     expect(wrapper.find("[data-testid=inspector-type-link]").exists()).toBe(false);
   });
 
+  describe("compact inspector", () => {
+    it("moves selection and XML controls to the Details heading without section navigation", async () => {
+      const species = repressilator.mainModel!.listOfSpecies!.find(({ id }) => id === "PX")!;
+      await router.push({ path: "/examples/BIOMD0000000012", query: { pk: species.pk } });
+      const open = vi.fn();
+      const shell = defineComponent({
+        setup() {
+          const target = ref<HTMLElement | null>(null);
+          provide(PanelNavigationKey, { target, open });
+          return () =>
+            h("div", [
+              h("header", { ref: target, "data-testid": "details-heading" }),
+              h(InspectorPanel, { pk: species.pk, compact: true }),
+            ]);
+        },
+      });
+      const wrapper = mountWith(shell, {}, repressilator);
+      await flushPromises();
+      const header = wrapper.get("[data-testid=details-heading]");
+      expect(header.get("[data-testid=workspace-selection]").text()).toBe(species.id);
+      expect(header.get("[data-testid=inspector-type]").text()).toBe("Species");
+      expect(wrapper.get("[data-testid=inspector]").find("header").exists()).toBe(false);
+      expect(header.find("select").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=links-column]").exists()).toBe(false);
+      const attributes = wrapper.get("[data-testid=attributes-column]");
+      await header.get("[data-testid=inspector-xml-toggle]").trigger("click");
+      expect(wrapper.find("[data-testid=xml-view]").exists()).toBe(true);
+      await header.get("[data-testid=inspector-xml-toggle]").trigger("click");
+      expect(wrapper.find("[data-testid=xml-view]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=attributes-column]").element).toBe(attributes.element);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(router.currentRoute.value.query.pk).toBe(species.pk);
+      await header.get("[data-testid=workspace-clear]").trigger("click");
+      await flushPromises();
+      expect(router.currentRoute.value.query.pk).toBeUndefined();
+      wrapper.unmount();
+    });
+
+    it("keeps attributes visible without a heading or collapse control", async () => {
+      const species = repressilator.mainModel!.listOfSpecies!.find(({ id }) => id === "PX")!;
+      await router.push({ path: "/examples/BIOMD0000000012", query: { pk: species.pk } });
+      const wrapper = mountWith(InspectorPanel, { pk: species.pk, compact: true }, repressilator);
+      const attributes = wrapper.get("[data-testid=attributes-column]");
+      const rows = attributes.findAll("[data-testid=attribute-row]");
+      expect(
+        rows
+          .find((row) => row.get("dt").text() === "id")!
+          .get("dd")
+          .text(),
+      ).toBe(species.id);
+      expect(
+        rows
+          .find((row) => row.get("dt").text() === "name")!
+          .get("dd")
+          .text(),
+      ).toBe(species.name);
+      expect(wrapper.find("[data-testid=inspector-toggle-attributes]").exists()).toBe(false);
+      expect(
+        wrapper.get("[data-testid=inspector-section-attributes]").find("header").exists(),
+      ).toBe(false);
+      expect(wrapper.find("[data-testid=equation-block]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=links-column]").exists()).toBe(false);
+      expect(
+        wrapper
+          .findAll("[data-testid^=inspector-section-]")
+          .map((group) => group.attributes("data-testid")),
+      ).toEqual(["inspector-section-attributes", "inspector-section-annotations"]);
+      const annotations = wrapper.get("[data-testid=inspector-section-annotations]");
+      expect(annotations.find("header").exists()).toBe(false);
+      expect(annotations.find("[data-testid=cvterm]").exists()).toBe(true);
+      expect(wrapper.find("[data-testid=inspector-toggle-annotations]").exists()).toBe(false);
+      expect(attributes.isVisible()).toBe(true);
+      expect(router.currentRoute.value.query.pk).toBe(species.pk);
+      wrapper.unmount();
+    });
+
+    it("shows notes directly and retains the XML control", async () => {
+      const model = listOf.mainModel!;
+      const wrapper = mountWith(InspectorPanel, { pk: model.pk, compact: true }, listOf);
+      const annotations = wrapper.get("[data-testid=inspector-section-annotations]");
+      expect(annotations.find("header").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=notes-section]").text()).toBeTruthy();
+
+      const xml = wrapper.get("[data-testid=inspector-xml-toggle]");
+      await xml.trigger("click");
+      expect(xml.attributes("aria-pressed")).toBe("true");
+      expect(wrapper.find("[data-testid=xml-view]").exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it("keeps document validation visible and preserves its filters through XML inspection", async () => {
+      const index = new ReportIndex(loadReport("validation"));
+      const validation = new ValidationIndex(index, loadValidation("validation"));
+      const pk = index.document.pk;
+      await router.push({ path: "/report", query: { pk } });
+      const wrapper = mountWith(InspectorPanel, { pk, compact: true }, index, validation);
+      const section = wrapper.get("[data-testid=inspector-section-validation]");
+      expect(section.find("header").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=inspector-toggle-validation]").exists()).toBe(false);
+      expect(section.isVisible()).toBe(true);
+      const filter = wrapper.get<HTMLInputElement>("[data-testid=validation-filter-warning]");
+      await filter.setValue(false);
+      const xml = wrapper.get("[data-testid=inspector-xml-toggle]");
+      await xml.trigger("click");
+      await xml.trigger("click");
+      expect(section.isVisible()).toBe(true);
+      expect(filter.element.checked).toBe(false);
+      expect(wrapper.findAll("[data-testid=validation-group]")).toHaveLength(1);
+      expect(router.currentRoute.value.query.pk).toBe(pk);
+      wrapper.unmount();
+    });
+  });
+
   describe("the lists which state something of their own", () => {
     const model = listOf.mainModel!;
     const reaction = model.listOfReactions![0]!;
@@ -1114,15 +1233,15 @@ describe("inspector", () => {
       await router.push("/examples/list_of");
       // the empty list of rules has no table, so the model is where a reader finds it
       expect(listsRow(model)).toEqual(["listOfUnitDefinitions", "metabolites", "listOfRules"]);
-      expect(listsRow(reaction)).toEqual(["J0.listOfReactants"]);
+      expect(listsRow(reaction)).toBeNull();
       expect(listsRow(unitDefinition)).toEqual(["per_second.listOfUnits"]);
     });
 
     it("links a list by its pk with the mark of its type", async () => {
       await router.push("/examples/list_of");
-      const wrapper = mountWith(AttributesColumn, { element: reaction }, listOf);
+      const wrapper = mountWith(AttributesColumn, { element: unitDefinition }, listOf);
       const link = wrapper.get("[data-testid=lists] [data-testid=element-link]");
-      expect(link.attributes("data-pk")).toBe(reaction.lists![0]!.pk);
+      expect(link.attributes("data-pk")).toBe(unitDefinition.lists![0]!.pk);
       expect(link.get("[data-testid=type-mark]").attributes("aria-label")).toBe("ListOf");
       // the list has no id, the name the report gives it is set apart from one
       expect(link.find("[data-testid=report-name]").exists()).toBe(true);
@@ -1209,20 +1328,11 @@ describe("inspector", () => {
   });
 
   it("gives the columns of the tables one element shows in a row the same widths", () => {
-    // the reactants and the products of a reaction, and the inputs and the outputs of a
-    // transition, each sized their columns on their own, so that "species" jumped between two
-    // tables stacked under each other
+    // Repeated transition and measure tables align their shared columns.
     const widths = (wrapper: ReturnType<typeof mountWith>) =>
       wrapper
         .findAll("[data-testid=nested-table]")
         .map((table) => table.findAll("col").map((col) => col.attributes("style") ?? ""));
-    const reaction = constraintEvent.mainModel!.listOfReactions!.find((r) => r.id === "R1")!;
-    const [reactants, products] = widths(
-      mountWith(ReactionAttributes, { element: reaction }, constraintEvent),
-    );
-    expect(reactants!.slice(0, 3).every((style) => style.includes("width"))).toBe(true);
-    expect(reactants).toEqual(products);
-
     const transition = qual.mainModel!.listOfTransitions!.find((t) => t.id === "tr_G")!;
     const [inputs, outputs] = widths(
       mountWith(TransitionAttributes, { element: transition }, qual),
@@ -1379,7 +1489,7 @@ describe("inspector", () => {
     const mountIssues = (pk: string, issues: ValidationIndex = validation) =>
       mountWith(InspectorPanel, { pk }, issues.report, issues);
 
-    it("shows the issues of an element above its attributes", () => {
+    it("shows the issues of an element below its attributes", () => {
       const wrapper = mountIssues(k1);
       const block = wrapper.get("[data-testid=inspector-validation]");
       const items = block.findAll("[data-testid=validation-issue]");
@@ -1391,13 +1501,10 @@ describe("inspector", () => {
         expect(item!.text()).toContain(issue.shortMessage);
         expect(item!.find("[data-testid=severity-warning]").exists()).toBe(true);
       }
-      expect(block.get("[data-testid=help-label]").text()).toBe("validation");
-      expect(helpKeyOf(block.get("[data-testid=help-label]").attributes("href"))).toBe(
-        "concepts/validation",
-      );
-      // the block comes before the attributes
+      expect(block.find("h3").exists()).toBe(false);
+      // Findings follow the always-visible source attributes.
       const body = wrapper.get("[data-testid=inspector-body]").html();
-      expect(body.indexOf("inspector-validation")).toBeLessThan(body.indexOf("attributes-column"));
+      expect(body.indexOf("attributes-column")).toBeLessThan(body.indexOf("inspector-validation"));
     });
 
     it("lists the issues of the kinetic law of a reaction, named by it, in the reaction", () => {

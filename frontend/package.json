@@ -22,6 +22,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:expansion": "playwright test --config playwright.expansion.config.ts",
     "test:network": "playwright test --config playwright.network.config.ts",
     "parser:check": "python3 ../scripts/build_parser.py --check",
     "parser:build": "python3 ../scripts/build_parser.py --wasm"

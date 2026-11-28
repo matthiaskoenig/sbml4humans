@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { openExample } from "./helpers";
+import { openExample, query } from "./helpers";
 
 // `comp_deletion.xml` is the example of the composition machinery of comp: the deletions of a
 // submodel, the replacements of an element with their conversion factor and their deletion, a
@@ -47,7 +47,7 @@ test.describe("comp_deletion", () => {
       .getByTestId("links-deletion")
       .getByTestId("element-link")
       .click();
-    await expect(page).toHaveURL(/pk=cell\/Parameter:k$/);
+    await expect.poll(() => query(page, "pk")).toBe("cell/Parameter:k");
   });
 
   test("walks from a species over its replacement to the species it replaces", async ({ page }) => {
@@ -74,7 +74,7 @@ test.describe("comp_deletion", () => {
       .getByTestId("element-link")
       .nth(1)
       .click();
-    await expect(page).toHaveURL(/pk=cell\/Species:glc$/);
+    await expect.poll(() => query(page, "pk")).toBe("cell/Species:glc");
     await expect(inspector.getByTestId("inspector-name")).toHaveText("glucose of the cell");
   });
 
@@ -97,7 +97,7 @@ test.describe("comp_deletion", () => {
       .getByTestId("element-link")
       .nth(1)
       .click();
-    await expect(page).toHaveURL(/pk=cell\/Compartment:c$/);
+    await expect.poll(() => query(page, "pk")).toBe("cell/Compartment:c");
   });
 
   test("follows a deletion into the document of an external model definition", async ({ page }) => {

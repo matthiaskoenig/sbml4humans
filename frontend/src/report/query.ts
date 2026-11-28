@@ -14,12 +14,13 @@ export interface ViewState {
   pk: string | null;
   /** Search text. */
   q: string;
+  /** Also hide unrelated math and dim the graph, preserving a query during exploration. */
+  filter?: boolean;
   /** Visible element types, null = all. */
   types: ElementType[] | null;
   /** Key of the glossary entry the help dialog shows, null = dialog closed. */
   help: string | null;
-  /** What the report page shows next to the inspector: the element tables or the
-   * differential equations of the model. */
+  /** The coordinated workspace or a focused view of the report. */
   view: ReportViewKind;
   /** The network projection, omitted for the reaction graph. */
   network?: NetworkKind;
@@ -28,7 +29,7 @@ export interface ViewState {
 }
 
 /** The views of the report page. */
-export type ReportViewKind = "tables" | "equations" | "network";
+export type ReportViewKind = "dashboard" | "tables" | "equations" | "network";
 export type NetworkKind = "base" | "kinetic" | "all";
 
 function first(value: LocationQueryValue | LocationQueryValue[] | undefined): string | null {
@@ -44,6 +45,7 @@ export function parseQuery(query: LocationQuery): ViewState {
     model: first(query.model),
     pk: first(query.pk),
     q: first(query.q) ?? "",
+    ...(first(query.filter) === "1" ? { filter: true } : {}),
     types: types === null ? null : types.split(",").filter(isElementType),
     help: first(query.help),
     view:
@@ -51,7 +53,9 @@ export function parseQuery(query: LocationQuery): ViewState {
         ? "network"
         : first(query.view) === "equations"
           ? "equations"
-          : "tables",
+          : first(query.view) === "tables"
+            ? "tables"
+            : "dashboard",
     code: isOdeFormat(first(query.code) ?? "") ? (first(query.code) as OdeFormat) : null,
     ...(network === "kinetic" || network === "all" ? { network } : {}),
   };
@@ -63,11 +67,13 @@ export function toQuery(state: ViewState): LocationQueryRaw {
   if (state.model) query.model = state.model;
   if (state.pk) query.pk = state.pk;
   if (state.q) query.q = state.q;
+  if (state.filter) query.filter = "1";
   if (state.types !== null) query.types = state.types.join(",");
   if (state.help) query.help = state.help;
-  if (state.view !== "tables") query.view = state.view;
+  if (state.view !== "dashboard") query.view = state.view;
   if (state.network && state.network !== "base") query.network = state.network;
   // the code is a tab of the equations
-  if (state.view === "equations" && state.code) query.code = state.code;
+  if ((state.view === "equations" || state.view === "dashboard") && state.code)
+    query.code = state.code;
   return query;
 }

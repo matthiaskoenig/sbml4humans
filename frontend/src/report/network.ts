@@ -4,7 +4,7 @@ import type { EdgeKind, Model, SBase } from "@/api/types";
 import type { ReportIndex } from "@/report/index";
 import type { NetworkKind } from "@/report/query";
 import { completeNetwork } from "@/report/network-complete";
-import { visualNode, color, relationStyle } from "@/report/network-style";
+import { visualNode, participationStyle, relationStyle } from "@/report/network-style";
 
 export type { NetworkKind } from "@/report/query";
 export type NetworkTheme = "light" | "dark";
@@ -15,16 +15,22 @@ export interface NetworkNode extends VisualNode {
   name: string;
   entry: string | null;
   model: string | null;
+  modelPk: string | null;
+  compartment: string | null;
   element?: SBase;
   index: ReportIndex;
   inspectable: boolean;
   group: string;
   external: boolean;
+  collapsedCount?: number;
+  groupedMembers?: { pk: string; entry: string | null }[];
+  cofactorClone?: boolean;
 }
 export interface NetworkEdge extends VisualEdge {
   kind: string;
   stoichiometry?: number | string | null;
   external?: boolean;
+  members?: { id: string; entityId: string }[];
 }
 export interface NetworkProjection {
   scope: string;
@@ -56,6 +62,25 @@ const KINETIC_TYPES = new Set([
   "FunctionTerm",
   "DefaultTerm",
 ]);
+
+/** The smallest projection appropriate for an authored selection; a worker may still resolve no edge. */
+export function projectionForSelection(
+  index: ReportIndex,
+  model: Model | null,
+  pk: string,
+): NetworkKind {
+  const item = index.get(pk);
+  if (!item || !model || index.nodes.get(pk)?.model !== model.pk) return "all";
+  const type = item.sbmlType ?? "";
+  if (
+    BASE_TYPES.has(type) ||
+    ["SpeciesReference", "ModifierSpeciesReference", "Input", "Output"].includes(type)
+  )
+    return "base";
+  if (KINETIC_TYPES.has(type) || index.referencedBy(pk).some((edge) => edge.kind === "math"))
+    return "kinetic";
+  return "all";
+}
 
 function uniqueIds(elements: { id?: string | null; pk: string }[]): Map<string, string | null> {
   const ids = new Map<string, string | null>();
@@ -116,7 +141,6 @@ export function buildNetwork(
         }
       }
   }
-  const ink = color(theme === "dark" ? "#dbe3eb" : "#333333");
   {
     const species = uniqueIds(model.listOfSpecies ?? []);
     const qualitative = uniqueIds(model.listOfQualitativeSpecies ?? []);
@@ -154,16 +178,7 @@ export function buildNetwork(
             source: role === "product" ? reaction.pk : target,
             target: role === "product" ? target : reaction.pk,
             kind: relation,
-            color:
-              relation === "inhibitor"
-                ? color("#cc2222")
-                : relation === "activator"
-                  ? color("#006600")
-                  : modifier
-                    ? color("#3333ff")
-                    : ink,
-            width: 1.4,
-            style: modifier ? 1 : 0,
+            ...participationStyle(relation, theme),
             arrow: false,
             startMarker: role === "reactant" && reaction.reversible ? "triangle" : "none",
             endMarker:
@@ -194,7 +209,7 @@ export function buildNetwork(
               source: role === "output" ? transition.pk : target,
               target: role === "output" ? target : transition.pk,
               kind: role,
-              color: ink,
+              ...participationStyle(role, theme),
               arrow: true,
             });
         }

@@ -98,6 +98,7 @@ test("the feedback of an uploaded file names neither the file nor its elements",
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles(REPRESSILATOR_FILE);
   await expectReport(page);
+  await page.getByTestId("bar-model").click();
   await expect(page).toHaveURL(/pk=/);
   const href = (await page.getByTestId("app-bar-feedback").getAttribute("href"))!;
   const body = new URL(href).searchParams.get("body")!;

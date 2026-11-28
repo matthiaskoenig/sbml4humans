@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-import { expectReport, REPRESSILATOR_FILE, serveModel } from "./helpers";
+import { expectReport, query, REPRESSILATOR_FILE, serveModel } from "./helpers";
 
 let model: { url: string; close: () => Promise<void> };
 
@@ -16,10 +16,13 @@ test.afterAll(async () => {
 test("uploads a file", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles(REPRESSILATOR_FILE);
-  // the report opens with its model selected, which the url says
-  await expect(page).toHaveURL(/\/report\?pk=BIOMD0000000012\/Model:BIOMD0000000012$/);
   await expectReport(page);
+  await expect(page).toHaveURL(/\/report$/);
+  await expect(page.getByTestId("explorer-workspace")).toBeVisible();
+  await expect(page.getByTestId("inspector")).toHaveCount(0);
   await expect(page.getByTestId("bar-model")).toContainText("BIOMD0000000012");
+  await page.getByTestId("bar-model").click();
+  await expect.poll(() => query(page, "pk")).toBe("BIOMD0000000012/Model:BIOMD0000000012");
   await expect(page.getByTestId("inspector-type")).toHaveText("Model");
   await page.reload();
   await expect(page.getByTestId("no-report")).toBeVisible();

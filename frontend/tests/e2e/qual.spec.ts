@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { openExample } from "./helpers";
+import { openExample, query } from "./helpers";
 
 // A qualitative model: the levels of its species, the influences of its transitions with the
 // sign of each of them, and the function terms as the transition table they are.
@@ -40,7 +40,9 @@ test.describe("qual", () => {
     await expect(attribute(page, "maxLevel")).toContainText("2");
     // the input of the system carries no initial level at all
     await row(page, "QualitativeSpecies:S").click();
-    await expect(attribute(page, "initialLevel")).toContainText("-");
+    await expect(attribute(page, "initialLevel").getByRole("img", { name: "Not set" })).toHaveText(
+      "∅",
+    );
     await expect(attribute(page, "constant")).toBeVisible();
   });
 
@@ -73,7 +75,7 @@ test.describe("qual", () => {
     await expect(inspector.getByTestId("inspector-type")).toHaveText("Input");
     await expect(attribute(page, "transitionEffect")).toContainText("none");
     await attribute(page, "qualitativeSpecies").getByTestId("element-link").click();
-    await expect(page).toHaveURL(/pk=qual_example\/QualitativeSpecies:S$/);
+    await expect.poll(() => query(page, "pk")).toBe("qual_example/QualitativeSpecies:S");
     // the species says which transitions read it, which is the influence graph backwards
     await expect(
       inspector.getByTestId("links-referenced-by").getByTestId("links-input"),

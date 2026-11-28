@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-import { expectReport, openExample, search } from "./helpers";
+import { expectReport, focusTables, openExample, search } from "./helpers";
 
 /** The cells of the nested tables of the inspector whose content covers more than one line. */
 function wrappedCells(column: Locator): Promise<string[]> {
@@ -50,22 +50,31 @@ test("the landing page shows the logo in the app bar and in the heading", async 
   await expect(page.getByTestId("app-bar")).toHaveJSProperty("offsetHeight", 48);
 });
 
-test("the nested tables of a reaction keep an identifier on one line", async ({ page }) => {
+test("reaction attributes retain the equation without nested participant tables", async ({
+  page,
+}) => {
   await openExample(page, "e_coli_core (e_coli_core.xml.gz)");
-  await search(page, "R_PFK");
+  await search(page, "R_PFK", { dismissSuggestions: true });
   await page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first().click();
   await expect(page.getByTestId("inspector-id")).toHaveText("R_PFK");
 
   const column = page.getByTestId("attributes-column");
-  // the reactants and the products of the reaction, with the ids of a genome scale model
-  await expect(column.getByTestId("nested-table")).toHaveCount(2);
-  await expect(column.getByTestId("nested-table").first()).toContainText("M_atp_c");
+  await expect(column.getByTestId("nested-table")).toHaveCount(0);
+  await expect(column.getByTestId("attribute-row").filter({ hasText: "equation" })).toContainText(
+    "M_atp_c",
+  );
+  await expect(
+    column.getByTestId("attribute-row").filter({ hasText: "listOfReactants" }),
+  ).toHaveCount(0);
+  await expect(
+    column.getByTestId("attribute-row").filter({ hasText: "listOfProducts" }),
+  ).toHaveCount(0);
   expect(await wrappedCells(column)).toEqual([]);
 });
 
 test("the reactants of the repressilator keep an identifier on one line", async ({ page }) => {
   await openExample(page, "BIOMD0000000012");
-  await search(page, "Reaction1");
+  await search(page, "Reaction1", { dismissSuggestions: true });
   await page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first().click();
   await expect(page.getByTestId("inspector-id")).toHaveText("Reaction1");
   expect(await wrappedCells(page.getByTestId("attributes-column"))).toEqual([]);
@@ -113,15 +122,11 @@ test("the local parameters of a kinetic law keep an identifier on one line", asy
   await page.getByTestId("paste-input").fill(LOCAL_PARAMETERS_MODEL);
   await page.getByTestId("paste-submit").click();
   await expectReport(page);
+  await focusTables(page);
 
   // the kinetic law of the reaction, whose local parameters are a nested table of their own
   await page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first().click();
-  await page
-    .getByTestId("attribute-row")
-    .filter({ hasText: "kineticLaw" })
-    .getByTestId("element-link")
-    .first()
-    .click();
+  await page.getByTestId("links-kineticLaw").getByTestId("element-link").first().click();
   await expect(page.getByTestId("inspector-type")).toHaveText("KineticLaw");
   const column = page.getByTestId("attributes-column");
   await expect(column.getByTestId("nested-table")).toContainText("Km_glucose_cytosol");
@@ -130,7 +135,7 @@ test("the local parameters of a kinetic law keep an identifier on one line", asy
 
 test("every label of the inspector fits its column", async ({ page }) => {
   await openExample(page, "e_coli_core (e_coli_core.xml.gz)");
-  await search(page, "R_BIOMASS_Ecoli_core_w_GAM");
+  await search(page, "R_BIOMASS_Ecoli_core_w_GAM", { dismissSuggestions: true });
   await page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first().click();
   const column = page.getByTestId("attributes-column");
   // `fbc:geneProductAssociation` is the longest label of a row which has its value next to it
@@ -203,7 +208,7 @@ test("the header of the inspector keeps a long type on one line at a laptop widt
   const layout = async (width: number) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(
-      "/examples/fbc_constraints_v3%20(fbc_constraints_v3.xml)?pk=fbc_constraints_v3/UserDefinedConstraintComponent:ratio_v1",
+      "/examples/fbc_constraints_v3%20(fbc_constraints_v3.xml)?view=tables&pk=fbc_constraints_v3/UserDefinedConstraintComponent:ratio_v1",
     );
     const header = page.getByTestId("inspector-header");
     await expect(header.getByTestId("inspector-type")).toHaveText("UserDefinedConstraintComponent");
@@ -243,7 +248,7 @@ test("the sections of the inspector are as high as what they hold in a tall wind
   // gaps as high as the sections below their content
   await page.setViewportSize({ width: 1440, height: 1800 });
   await page.goto(
-    "/examples/constraint_event%20(constraint_event.xml)?pk=constraint_event/Species:S2",
+    "/examples/constraint_event%20(constraint_event.xml)?view=tables&pk=constraint_event/Species:S2",
   );
   const body = page.getByTestId("inspector-body");
   await expect(body.getByTestId("attributes-column")).toBeVisible();
@@ -260,17 +265,20 @@ test("the sections of the inspector are as high as what they hold in a tall wind
   for (const gap of gaps) expect(gap).toBeLessThanOrEqual(8);
 });
 
-test("the attributes of the inspector carry their heading in the three columns as well", async ({
+test("attributes stay visible without a heading in the wide focused inspector", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.addInitScript(() => localStorage.setItem("sbml4humans.split.inspector-width", "1100"));
   await page.goto(
-    "/examples/constraint_event%20(constraint_event.xml)?pk=constraint_event/Species:S2",
+    "/examples/constraint_event%20(constraint_event.xml)?view=tables&pk=constraint_event/Species:S2",
   );
   const heading = page.getByTestId("inspector-body").getByRole("heading", { name: "Attributes" });
-  await expect(heading).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  const attributes = page.getByTestId("attributes-column");
+  await expect(attributes).toBeVisible();
   const references = page.getByTestId("links-references").getByRole("heading");
-  // the headings of the three columns stand on one line
-  expect((await heading.boundingBox())!.y).toBe((await references.boundingBox())!.y);
+  await expect(references).toBeVisible();
+  // Attributes use the space at the top of the column without a repeated heading.
+  expect((await attributes.boundingBox())!.y).toBe((await references.boundingBox())!.y);
 });

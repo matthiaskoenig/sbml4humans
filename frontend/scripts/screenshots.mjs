@@ -12,12 +12,9 @@
 // The article column of the built site is at most COLUMN_WIDTH wide and shows an image at the
 // width of the column, since every picture here is taken at twice the device scale and carries
 // more pixels than that. A page and a part of the report are therefore captured exactly that
-// wide, which is what draws their text at the size of the text next to them. The report as a
-// whole needs its type bar, its tables and its inspector at once, which no window that narrow
-// shows: it is captured in REPORT_VIEWPORT, the narrowest window in which the layout is honest,
-// and the documentation links those images to their file, so that a click opens them at full
-// size. The tables of a qualitative model are captured in REPORT_VIEWPORT as well, which the
-// rules of its transitions need.
+// wide, which is what draws their text at the size of the text next to them. The full Explore
+// workspace and focused reports are captured in desktop viewports. The documentation links those
+// images to their files for viewing at full size.
 import { chromium, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -75,7 +72,9 @@ await checkServer(
 
 await mkdir(OUT_DIR, { recursive: true });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
 try {
   /** A page of the given window size. A width remembers the inspector the way a real drag of the
    * divider remembers it, without one the inspector opens at the third of the window it opens at
@@ -170,9 +169,17 @@ try {
     await expect(page.getByTestId("validation-failed")).toHaveCount(0);
   }
 
+  /** Waits for the worker layout and the WebGL canvas of the network. */
+  async function networkShown(page) {
+    await expect(page.getByTestId("network-canvas").locator("canvas")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
+  }
+
   /** Opens the report of an example and waits for the tables and the validation. */
   async function open(page, id) {
-    await page.goto(`${BASE_URL}/examples/${encodeURIComponent(id)}`);
+    await page.goto(`${BASE_URL}/examples/${encodeURIComponent(id)}?view=tables`);
     await reportShown(page);
   }
 
@@ -228,13 +235,6 @@ try {
   async function resolvedSboTerm(page) {
     await resolvedCards(page, ["polypeptide chain"]);
     await expect(page.getByTestId("annotation-uniprot")).toBeVisible();
-  }
-
-  /** The height of everything the report page shows above and below its two panes: the app bar,
-   * the type bar and the footer. */
-  async function chromeHeight(page) {
-    const pane = await page.getByTestId("tables").boundingBox();
-    return page.viewportSize().height - pane.height;
   }
 
   /** How much of the inspector the window does not show, in px. */
@@ -294,70 +294,108 @@ try {
     return Math.max(...(await cutPoints(page)).filter((offset) => offset <= limit));
   }
 
-  /** The lines of the open inspector, measured from the top of the pane it shares with the
-   * tables: the box of every leaf, grown by the padding around it. A height which crosses none of
-   * them ends the picture between two lines of the inspector as well. */
-  function inspectorLines(page) {
-    return page.getByTestId("inspector").evaluate((panel) => {
-      const top = panel.getBoundingClientRect().top;
-      const margin = 6;
-      return [...panel.querySelectorAll("*")]
-        .filter((node) => node.children.length === 0)
-        .map((node) => node.getBoundingClientRect())
-        .filter((box) => box.height > 0)
-        .map((box) => [box.top - top - margin, box.bottom - top + margin]);
-    });
-  }
+  // report-overview.png: the aligned Explore rows with the upper-right Details panel open.
+  const overview = await newPage({ width: 1440, height: 900 });
+  const speciesPk = "BIOMD0000000012/Species:PX";
+  await overview.goto(`${BASE_URL}/examples/BIOMD0000000012`);
+  await reportShown(overview);
+  await expect(overview.getByTestId("explorer-workspace")).toBeVisible();
+  await networkShown(overview);
+  await selectRow(overview, overview.getByTestId("table-Species"), "PX");
+  const detailHeading = overview.getByTestId("workspace-navigation-details");
+  await expect(detailHeading.getByTestId("inspector-id")).toHaveText("PX");
+  await expect(detailHeading.getByTestId("inspector-section-select")).toHaveCount(0);
+  await expect(overview.getByTestId("workspace-collapse-details")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(overview.getByTestId("attributes-column")).toBeVisible();
+  await expect(overview.locator(`tr[data-pk="${speciesPk}"]`)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    overview.getByTestId("workspace-navigation-network").getByTestId("network-options"),
+  ).toBeVisible();
+  await expect(
+    overview.getByTestId("workspace-navigation-tables").getByTestId("workspace-table-type"),
+  ).toBeVisible();
+  await expect(
+    overview.getByTestId("workspace-navigation-equations").getByTestId("equations-group"),
+  ).toBeVisible();
+  const [networkPanel, detailsPanel, tablesPanel, equationsPanel] = await Promise.all(
+    ["network", "details", "tables", "equations"].map((panel) =>
+      overview.getByTestId(`workspace-panel-${panel}`).boundingBox(),
+    ),
+  );
+  expect(detailsPanel.y).toBeCloseTo(networkPanel.y, 1);
+  expect(equationsPanel.y).toBeCloseTo(networkPanel.y, 1);
+  expect(equationsPanel.height).toBeCloseTo(detailsPanel.height, 1);
+  expect(detailsPanel.x).toBeLessThan(networkPanel.x);
+  expect(networkPanel.x).toBeLessThan(equationsPanel.x);
+  expect(tablesPanel.y).toBeGreaterThan(networkPanel.y);
+  await expect(
+    overview.getByTestId("workspace-panel-equations").locator(`[data-equation-of="${speciesPk}"]`),
+  ).toBeInViewport();
+  await restPointer(overview);
+  await shot("report-overview", overview);
+  await overview.close();
 
-  /** The height of the two panes of the report which is closest to `target` and cuts neither of
-   * them through a line: a row of the tables ends there and no line of the inspector crosses it.
-   * The inspector of an element is taller than any honest window, it scrolls in the picture as it
-   * scrolls for a reader, and this is where the picture lets it end. */
-  async function paneHeight(page, target) {
-    const lines = await inspectorLines(page);
-    const cuts = (await cutPoints(page)).filter((cut) =>
-      lines.every(([top, bottom]) => cut <= top || cut >= bottom),
-    );
-    if (cuts.length === 0) throw new Error("no height cuts both panes between their lines");
-    return cuts.reduce((best, cut) =>
-      Math.abs(cut - target) < Math.abs(best - target) ? cut : best,
-    );
-  }
+  // The focused Network toolbar, labels and inspector are read together in a wide window.
+  const network = await newPage({ width: 1600, height: 1000 });
+  const networkUrl = `${BASE_URL}/examples/BIOMD0000000012?view=network`;
 
-  /** Scrolls the tables to the section of `type`, with its heading at the top of the pane. */
-  async function scrollToSection(page, type) {
-    await page.getByTestId(`section-${type}`).evaluate((section) => {
-      section.scrollIntoView({ block: "start" });
-      // `scroll-mt-2` leaves the last 8 px above the section in view, which is the lower
-      // border of the table before it
-      section.parentElement.scrollTop += 8;
-    });
-  }
+  // report-network.png: PX is selected and resolved to its UniProt name. The other glyphs and
+  // links stay at their regular opacity around the selected species.
+  await network.goto(`${networkUrl}&pk=${encodeURIComponent(speciesPk)}`);
+  await reportShown(network);
+  await networkShown(network);
+  await expect(network.getByTestId("network-counts")).toHaveText("18 objects · 18 links");
+  await expect(network.getByTestId("inspector-id")).toHaveText("PX");
+  await network.getByTestId("network-label-source").selectOption("annotation");
+  await resolvedSboTerm(network);
+  await expect(
+    network.getByTestId("viewer-labels").locator(`text[data-entity="${speciesPk}"]`),
+  ).toHaveText("Lactose operon repressor", { timeout: 30_000 });
+  await restPointer(network);
+  await expect(network.getByTestId("network-metadata-pending")).toHaveCount(0, { timeout: 60_000 });
+  await shot("report-network", network);
+
+  // report-network-complete.png: the same report with its complete graph and model selected.
+  const modelPk = "BIOMD0000000012/Model:BIOMD0000000012";
+  await network.goto(`${networkUrl}&network=all&pk=${encodeURIComponent(modelPk)}`);
+  await reportShown(network);
+  await network.getByRole("combobox", { name: "network spacing", exact: true }).selectOption("1.4");
+  await networkShown(network);
+  await expect(network.getByTestId("network-counts")).toHaveText("79 objects · 162 links");
+  await expect(network.getByTestId("inspector-id")).toHaveText("BIOMD0000000012");
+  await restPointer(network);
+  await shot("report-network-complete", network);
+  await network.close();
 
   // the pages of the application, in a window as wide as the column of the site
   const pages = await newPage(PAGE_VIEWPORT);
 
-  // home-inputs.png: the home page with the upload, url and paste tabs, cropped to the form
+  // home-inputs.png: first exploration shortcut, example browsing and the model input tabs.
   await pages.goto(BASE_URL);
   await expect(pages.getByTestId("home-page")).toBeVisible();
   await expect(pages.getByTestId("file-dropzone")).toBeVisible();
   await shotBetween(
     "home-inputs",
     pages,
-    pages.getByTestId("home-tab-upload"),
-    pages.getByTestId("home-examples-link"),
+    pages.locator('section[aria-labelledby="get-started"]'),
+    pages.getByTestId("file-dropzone"),
   );
 
-  // examples.png: the filter and the first cards of the examples page. The grid holds all the
-  // examples (101 at the time of writing), far taller than any window, so the picture ends below
-  // the third row of cards.
+  // examples.png: the category/package controls and first two rows of released research models.
   await pages.goto(`${BASE_URL}/examples`);
   await expect.poll(() => pages.getByTestId("example-card").count()).toBeGreaterThan(50);
+  await expect(pages.getByTestId("repository-card").nth(3)).toBeVisible();
   await shotBetween(
     "examples",
     pages,
     pages.getByTestId("examples-page"),
-    pages.getByTestId("example-card").nth(5),
+    pages.getByTestId("repository-card").nth(3),
   );
   await pages.close();
 
@@ -420,14 +458,16 @@ try {
     },
   });
 
-  // report-search.png: the search box filters every table, the type bar counts the matches.
-  // Nothing is selected, the picture is about the tables and the bar.
+  // report-search.png: the result popup above the filtered tables and their match counts.
   await report.getByTestId("search-input").fill("laci");
   await expect(report.getByTestId("bar-count-Species")).toContainText("/");
+  await expect(report.getByTestId("global-search-result").first()).toBeVisible();
   await restPointer(report);
+  const popup = await report.getByTestId("global-search-results").boundingBox();
   const filled = Math.max(
     await contentBottom(report.getByTestId("type-bar")),
     await contentBottom(report.getByTestId("tables")),
+    popup.y + popup.height,
   );
   await shot("report-search", report, {
     clip: { x: 0, y: 0, width: REPORT_VIEWPORT.width, height: Math.ceil(filled) + 16 },
@@ -453,9 +493,14 @@ try {
   // report-equations-code.png: the tab Python of the equations of the repressilator, the ODE
   // system as code with its toolbar (copy, download and the custom exports of sbmlsim-core). The
   // picture is the window.
-  await report.goto(`${BASE_URL}/examples/BIOMD0000000012?view=equations&code=python`);
+  await report.goto(
+    `${BASE_URL}/examples/BIOMD0000000012?view=equations&code=python&pk=${encodeURIComponent(speciesPk)}`,
+  );
   await reportShown(report);
   await expect(report.getByTestId("equations-code-text").locator("pre")).toBeVisible();
+  await expect(
+    report.getByTestId("equations-code-text").locator(`[data-pk="${speciesPk}"]`).first(),
+  ).toBeInViewport();
   await restPointer(report);
   await shot("report-equations-code", report, {
     clip: { x: 0, y: 0, width: REPORT_VIEWPORT.width, height: REPORT_VIEWPORT.height },
@@ -489,27 +534,6 @@ try {
     },
   });
   await qual.close();
-
-  // report-overview.png: the whole page with an element selected, the type bar, the tables, the
-  // inspector of the selected species and the footer. The tables start at the species, whose
-  // first row is the selected one, and the window is as high as the two panes need to end
-  // between two lines.
-  const overview = await newPage(REPORT_VIEWPORT);
-  await open(overview, "BIOMD0000000012");
-  await selectRow(overview, overview.getByTestId("table-Species"), "PX");
-  await expect(overview.getByTestId("attributes-column")).toBeVisible();
-  await resolvedSboTerm(overview);
-  await scrollToSection(overview, "Species");
-  const chrome = await chromeHeight(overview);
-  const height = await paneHeight(overview, REPORT_VIEWPORT.height - chrome);
-  await overview.setViewportSize({
-    width: REPORT_VIEWPORT.width,
-    height: Math.round(height + chrome),
-  });
-  await scrollToSection(overview, "Species");
-  await restPointer(overview);
-  await shot("report-overview", overview);
-  await overview.close();
 
   // the explanations, in the window a report is read in: what the dialog covers is a report with
   // an element in its inspector, which is where the labels that open it are
@@ -570,6 +594,7 @@ try {
   // resolve to, and shows its badges and providers alone).
   await open(parts, "icg_body (icg_body.xml)");
   await parts.getByTestId("search-input").fill("Cre_plasma_icg");
+  await parts.getByTestId("search-input").press("Escape");
   await selectRow(parts, parts.getByTestId("table-Species"), "Cre_plasma_icg");
   const annotationsColumn = parts.getByTestId("annotations-column");
   // every card has to be resolved before the shot is taken, otherwise a rerun catches a
@@ -579,7 +604,7 @@ try {
   await restPointer(parts);
   // the annotations of the section alone: the notes and the history follow below it, and the
   // section is scrolled into view of the panel before it is captured
-  const annotations = annotationsColumn.locator("section").first();
+  const annotations = annotationsColumn.locator(":scope > ul").first();
   await annotations.scrollIntoViewIfNeeded();
   await shot("inspector-annotations", annotations);
 
@@ -593,6 +618,7 @@ try {
   // tells it from a table of the page.
   await open(parts, "e_coli_core (e_coli_core.xml.gz)");
   await parts.getByTestId("search-input").fill("R_CYTBD");
+  await parts.getByTestId("search-input").press("Escape");
   await selectRow(parts, parts.getByTestId("table-Reaction"), "R_CYTBD");
   await expect(parts.getByTestId("attributes-column")).toBeVisible();
   await fitInspector(parts);
@@ -613,7 +639,7 @@ try {
   // another entry of the archive, the link carrying the file name of that entry. The entry is
   // named in the address, since the archive marks no master entry and opens on either one.
   await parts.goto(
-    `${BASE_URL}/examples/CompModels?entry=${encodeURIComponent("./models/omex_comp.xml")}`,
+    `${BASE_URL}/examples/CompModels?view=tables&entry=${encodeURIComponent("./models/omex_comp.xml")}`,
   );
   await reportShown(parts);
   await selectRow(parts, parts.getByTestId("table-Species"), "S0");

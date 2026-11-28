@@ -164,6 +164,28 @@ def test_compressed_reports_do_not_rebuild_json_in_python(
     assert gzip.decompress(compressed).startswith(b"{")
 
 
+@pytest.mark.parametrize(
+    "contract", [None, "equation-expansion/2", "equation-expansion/1"]
+)
+def test_equation_expansion_is_requested_only_from_a_matching_runtime(
+    contract: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep older pinned runtimes callable while opting in to the reviewed contract."""
+    core = SimpleNamespace(report_path=Mock(return_value=(b"{}", [])))
+    if contract is not None:
+        core.EQUATION_EXPANSION_CONTRACT = contract
+    monkeypatch.setattr(native, "_reader", Mock(return_value=core))
+    content = native.report_json(
+        Path("model.xml"), limits.ContentLimits.current(), 10000, trusted=True
+    )
+    assert content == b"{}"
+    options = core.report_path.call_args.kwargs
+    if contract == "equation-expansion/1":
+        assert options["include_expansion_plan"] is True
+    else:
+        assert "include_expansion_plan" not in options
+
+
 def test_api_imports_no_python_sbml_engines() -> None:
     """The server and its source pipeline no longer initialize removed numeric/XML stacks."""
     code = "import sys; import sbml4humans.api; forbidden={'libsbml','lxml','numpy','pint','sbmlsim_core'}; assert not (forbidden & set(sys.modules)), forbidden & set(sys.modules)"

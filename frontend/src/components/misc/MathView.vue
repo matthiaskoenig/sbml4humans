@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 
 import type { Math } from "@/api/types";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { renderLatex } from "@/report/latex";
 
 const props = defineProps<{ math: Math | null | undefined; display?: boolean }>();
@@ -47,7 +48,7 @@ function copy(event: MouseEvent): void {
 </script>
 
 <template>
-  <span v-if="!math" class="text-gray-400">-</span>
+  <MissingValue v-if="!math" />
   <span
     v-else-if="html !== null"
     v-tooltip.bottom.mono="`${math.formula} (click to copy)`"

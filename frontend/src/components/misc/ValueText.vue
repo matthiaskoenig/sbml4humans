@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { formatNumber, numberTooltip, toNumber } from "@/report/number";
 
 const props = defineProps<{
@@ -36,7 +37,7 @@ const full = computed(() => {
 </script>
 
 <template>
-  <span v-if="text === null" class="text-gray-400">-</span>
+  <MissingValue v-if="text === null" />
   <span v-else v-tooltip.bottom.mono="full" :class="{ 'font-mono': mono || numeric !== null }">{{
     text
   }}</span>

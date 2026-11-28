@@ -2,6 +2,7 @@
 import type { Port } from "@/api/types";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { referenceTarget } from "@/report/comp";
 import { useReportIndex } from "@/report/context";
 
@@ -21,7 +22,7 @@ const target = () => referenceTarget(index.value, props.element.pk, "port");
       :entry="target()?.entry"
       :label="element.portRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="idRef">
     <ElementLink
@@ -30,7 +31,7 @@ const target = () => referenceTarget(index.value, props.element.pk, "port");
       :entry="target()?.entry"
       :label="element.idRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="unitRef">
     <ElementLink
@@ -39,7 +40,7 @@ const target = () => referenceTarget(index.value, props.element.pk, "port");
       :entry="target()?.entry"
       :label="element.unitRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="metaIdRef">
     <ElementLink
@@ -48,10 +49,10 @@ const target = () => referenceTarget(index.value, props.element.pk, "port");
       :entry="target()?.entry"
       :label="element.metaIdRef"
     />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="sbaseRef">
     <ElementLink v-if="element.sbaseRef" :pk="element.sbaseRef.pk" mark />
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
 </template>

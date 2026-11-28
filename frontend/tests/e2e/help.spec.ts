@@ -314,8 +314,7 @@ test.describe("the help dialog", () => {
     const fetchedDetails = () =>
       requests.some(({ url, kind }) => url.includes("glossary-details") && kind === "fetch");
 
-    await page.goto(`/examples/${encodeURIComponent(REPRESSILATOR)}`);
-    await expectReport(page);
+    await openExample(page, REPRESSILATOR);
     const inspector = await selectFirstSpecies(page);
     expect(fetchedDetails()).toBe(false);
     expect(requests.some(({ url }) => url.includes("HelpMarkdown"))).toBe(false);

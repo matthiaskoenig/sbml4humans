@@ -32,8 +32,7 @@ const INFLUENCE_KINDS: Partial<Record<SbmlType, EdgeKind>> = {
   Output: "output",
 };
 
-/** The tooltip of a name the report gives an element the file gives no id: it is set in
- * italics wherever it stands, so that it is told apart from an id the file writes. */
+/** The tooltip explains that an element without an authored ID uses a generated name. */
 export const REPORT_NAME_HINT = "no id in the file: the name the report gives the element";
 
 /** Whether the element carries an id of the file, which is the name a link shows of it. An

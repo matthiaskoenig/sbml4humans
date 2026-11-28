@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { openExample } from "./helpers";
+import { openExample, query } from "./helpers";
 
 // The three shapes of fbc the report reads: the flux bounds of a Version 1 document, the user
 // defined constraints and the key value pairs of a Version 3 one, and the gene product
@@ -49,7 +49,7 @@ test.describe("fbc", () => {
 
     // the bound names the reaction it constrains, and the reaction lists both of its bounds
     await attribute(page, "reaction").getByTestId("element-link").click();
-    await expect(page).toHaveURL(/pk=fbc_bounds_v1\/Reaction:v1$/);
+    await expect.poll(() => query(page, "pk")).toBe("fbc_bounds_v1/Reaction:v1");
     await expect(
       inspector.getByTestId("links-referenced-by").getByTestId("links-fluxBound"),
     ).toContainText("v1_ub");
@@ -80,7 +80,9 @@ test.describe("fbc", () => {
     await page.getByTestId("bar-model").click();
     const inspector = page.getByTestId("inspector");
     await expect(inspector.getByTestId("inspector-type")).toHaveText("Model");
-    await expect(attribute(page, "fbc:strict")).toContainText("-");
+    await expect(attribute(page, "fbc:strict").getByRole("img", { name: "Not set" })).toHaveText(
+      "∅",
+    );
     await attribute(page, "fbc:activeObjective").getByTestId("element-link").click();
     await expect(inspector.getByTestId("inspector-type")).toHaveText("Objective");
     await expect(inspector.getByTestId("inspector-id")).toHaveText("biomass_max");
@@ -113,7 +115,7 @@ test.describe("fbc", () => {
       "UserDefinedConstraintComponent",
     );
     await attribute(page, "coefficient").getByTestId("element-link").click();
-    await expect(page).toHaveURL(/pk=fbc_constraints_v3\/Parameter:c_two$/);
+    await expect.poll(() => query(page, "pk")).toBe("fbc_constraints_v3/Parameter:c_two");
     // the parameter of the coefficient says which constraints weigh a flux with it
     await expect(
       inspector.getByTestId("links-referenced-by").getByTestId("links-coefficient"),
@@ -141,7 +143,7 @@ test.describe("fbc", () => {
 
     // every gene of the tree is a link to its gene product
     await association.getByTestId("element-link").nth(1).click();
-    await expect(page).toHaveURL(/pk=fbc_constraints_v3\/GeneProduct:g_ptsG$/);
+    await expect.poll(() => query(page, "pk")).toBe("fbc_constraints_v3/GeneProduct:g_ptsG");
     await expect(attribute(page, "label")).toContainText("b1101");
 
     // the gene names the reactions which need it, across the tree of their association, and
@@ -152,7 +154,7 @@ test.describe("fbc", () => {
       .getByTestId("element-link");
     await expect(reactions).toHaveText(["v1"]);
     await reactions.first().click();
-    await expect(page).toHaveURL(/pk=fbc_constraints_v3\/Reaction:v1$/);
+    await expect.poll(() => query(page, "pk")).toBe("fbc_constraints_v3/Reaction:v1");
     const references = inspector.getByTestId("links-references");
     await expect(
       references.getByTestId("links-geneProduct").getByTestId("element-link"),

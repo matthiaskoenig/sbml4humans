@@ -1,7 +1,8 @@
-import { createReader } from "@sbml4humans/core";
+import { createReader, type Reader } from "@sbml4humans/core";
 import { compileReader } from "@sbml4humans/core/wasm";
 
-import wasmUrl from "../../vendor/sbml4humans-core/runtime/sbml4humans-core.wasm?url";
+import workerUrl from "@sbml4humans-runtime/worker.mjs?worker&url";
+import wasmUrl from "@sbml4humans-runtime/runtime/sbml4humans-core.wasm?url";
 import type { ReportResponse } from "@/api/types";
 
 /** The browser source budget, passed explicitly to the shared source API. */
@@ -35,6 +36,28 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+async function withReader<T>(signal: AbortSignal, run: (reader: Reader) => Promise<T>): Promise<T> {
+  const code = await abortable(module(), signal);
+  if (signal.aborted) throw aborted();
+  const creating = createReader({
+    source: code,
+    workerFactory: () => new Worker(workerUrl, { type: "module" }),
+  });
+  // A worker which finishes startup after cancellation must also release its memory.
+  const reader = await abortable(creating, signal).catch((error: unknown) => {
+    void creating.then(
+      (reader) => reader.dispose(),
+      () => {},
+    );
+    throw error;
+  });
+  try {
+    return await run(reader);
+  } finally {
+    reader.dispose();
+  }
+}
+
 /** Build the complete report envelope locally; validation and exports retain their source. */
 export async function readSource(
   input: File | string,
@@ -46,30 +69,47 @@ export async function readSource(
   }
   // Text stays immutable until the worker encodes it; large pastes do not block the UI.
   const bytes = typeof input === "string" ? input : await abortable(input.arrayBuffer(), signal);
-  const code = await abortable(module(), signal);
-  if (signal.aborted) throw aborted();
-  const creating = createReader({
-    source: code,
-    workerFactory: () =>
-      new Worker(new URL("../../vendor/sbml4humans-core/worker.mjs", import.meta.url), {
-        type: "module",
-      }),
+  const options = {
+    signal,
+    transfer: true,
+    limits: { maxContentSize: MAX_SOURCE_BYTES },
+    includeExpansionPlan: true,
+  };
+  return withReader(signal, (reader) => reader.source(bytes, options));
+}
+
+export interface EquationExpansionOptions {
+  section: "odes" | "reactions";
+  start: number;
+  count: number;
+  inlineRates: boolean;
+  inlineAssignments: boolean;
+}
+
+export interface ExpandedEquation {
+  position: number;
+  lines: string[] | null;
+}
+
+interface ExpansionReader {
+  expandEquations(
+    plan: string,
+    options: EquationExpansionOptions & { signal: AbortSignal },
+  ): Promise<ExpandedEquation[]>;
+}
+
+function supportsExpansion(reader: Reader): reader is Reader & ExpansionReader {
+  return "expandEquations" in reader && typeof reader.expandEquations === "function";
+}
+
+/** Render a page from the report's expression trees in an isolated, cancellable worker. */
+export function expandEquations(
+  plan: string,
+  options: EquationExpansionOptions,
+  signal: AbortSignal,
+): Promise<ExpandedEquation[]> {
+  return withReader(signal, (reader) => {
+    if (!supportsExpansion(reader)) throw new Error("This parser cannot expand equations.");
+    return reader.expandEquations(plan, { ...options, signal });
   });
-  // A worker which finishes startup after cancellation must also release its memory.
-  const reader = await abortable(creating, signal).catch((error: unknown) => {
-    void creating.then(
-      (reader) => reader.dispose(),
-      () => {},
-    );
-    throw error;
-  });
-  try {
-    return await reader.source(bytes, {
-      signal,
-      transfer: true,
-      limits: { maxContentSize: MAX_SOURCE_BYTES },
-    });
-  } finally {
-    reader.dispose();
-  }
 }

@@ -21,8 +21,10 @@ describe("the equations of a report", () => {
     const px = repressilator.equationsOf("BIOMD0000000012/Species:PX");
     expect(px.map((e) => e.section)).toEqual(["odes"]);
     expect(px[0]!.equation.origin).toBe("reactions");
+    expect(repressilator.odeSystem!.odes![px[0]!.position]).toBe(px[0]!.equation);
     const reaction = repressilator.equationsOf("BIOMD0000000012/Reaction:Reaction1");
     expect(reaction.map((e) => e.section)).toEqual(["reactions"]);
+    expect(repressilator.odeSystem!.reactions![reaction[0]!.position]).toBe(reaction[0]!.equation);
     expect(repressilator.equationsOf("BIOMD0000000012/Compartment:cell")).toEqual([]);
     expect(repressilator.equationsOf("unknown")).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { openExample } from "./helpers";
+import { openExample, query } from "./helpers";
 
 // The uncertainty of a value: the interval a span stands for, the parameters a distribution is
 // defined by and the elements a measure names instead of writing a number.
@@ -87,7 +87,7 @@ test.describe("distrib", () => {
     // the ends of the interval are elements of the model and the report walks to them, and the
     // element says which end of which interval it holds
     await inspector.getByTestId("uncert-span").getByTestId("element-link").first().click();
-    await expect(page).toHaveURL(/pk=distrib_spans\/Parameter:Km_lower$/);
+    await expect.poll(() => query(page, "pk")).toBe("distrib_spans/Parameter:Km_lower");
     await expect(
       inspector.getByTestId("links-referenced-by").getByTestId("links-varLower"),
     ).toContainText("Km_lysate_ci");
@@ -100,7 +100,7 @@ test.describe("distrib", () => {
       .getByTestId("links-uncertainty")
       .getByTestId("element-link")
       .click();
-    await expect(page).toHaveURL(/pk=distrib_spans\/Parameter:Km$/);
+    await expect.poll(() => query(page, "pk")).toBe("distrib_spans/Parameter:Km");
     await page.getByTestId("search-input").fill("Baker");
     await expect(page.getByTestId("table-Parameter").locator("tbody tr[data-pk]")).toHaveCount(1);
   });
@@ -115,7 +115,7 @@ test.describe("distrib", () => {
       .click();
     expect(await measures(page)).toEqual([
       "Vmax_mean_measure mean Vmax_mean",
-      "Vmax_distribution distribution -",
+      "Vmax_distribution distribution ∅",
       "Vmax_alpha externalParameter 2",
       "Vmax_beta externalParameter 5",
     ]);
@@ -159,7 +159,7 @@ test.describe("distrib", () => {
       "mmole_per_min_l",
     );
     await attribute(page, "units").getByTestId("element-link").click();
-    await expect(page).toHaveURL(/pk=distrib_spans\/UnitDefinition:mmole_per_min_l$/);
+    await expect.poll(() => query(page, "pk")).toBe("distrib_spans/UnitDefinition:mmole_per_min_l");
   });
 
   test("links the math of a distribution from the parameter which carries it", async ({ page }) => {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, watch, watchEffect } from "vue";
+import { computed, onBeforeUnmount, reactive, watch, watchEffect } from "vue";
 
 import { resolveAnnotation } from "@/api/annotations";
 import AnnotationCard, { type AnnotationCardState } from "@/components/misc/AnnotationCard.vue";
 import ShowAllButton from "@/components/misc/ShowAllButton.vue";
+import { annotationDescription } from "@/report/annotations";
 import { useLimitedList } from "@/report/limitedList";
 import type { AnnotationResource } from "@/types/annotation";
 
@@ -13,7 +14,12 @@ import type { AnnotationResource } from "@/types/annotation";
  * without a label, until `CvTermList` lifts the limit, which it does for a click on this term's
  * own "show all" (emitted as `showAll`) or on the element's "resolve all". */
 const props = withDefaults(
-  defineProps<{ resources: string[]; qualifier: string; autoResolveLimit?: number }>(),
+  defineProps<{
+    resources: string[];
+    qualifier: string;
+    autoResolveLimit?: number;
+    compact?: boolean;
+  }>(),
   {
     autoResolveLimit: Infinity,
   },
@@ -47,6 +53,14 @@ watch(() => props.resources, cancelPending);
 onBeforeUnmount(cancelPending);
 
 const { shown, hiddenCount, showAll } = useLimitedList(() => props.resources);
+// Sort only the visible resources. Resolution budgets and show-all still follow source order.
+const ordered = computed(() =>
+  [...shown.value].sort(
+    (a, b) =>
+      Number(Boolean(annotationDescription(resolved.get(b)))) -
+      Number(Boolean(annotationDescription(resolved.get(a)))),
+  ),
+);
 
 function showAllResources(): void {
   showAll();
@@ -82,13 +96,19 @@ function stateOf(resource: string): AnnotationCardState {
 </script>
 
 <template>
-  <ul class="flex flex-col gap-2">
-    <li v-for="resource in shown" :key="resource" data-testid="cvterm-resource">
+  <ul
+    class="flex flex-col"
+    :class="compact ? 'gap-px' : 'gap-2'"
+    :aria-label="compact ? qualifier : undefined"
+  >
+    <li v-for="(resource, i) in ordered" :key="resource" data-testid="cvterm-resource">
       <AnnotationCard
         :resource="resource"
         :qualifier="qualifier"
         :info="resolved.get(resource)"
         :state="stateOf(resource)"
+        :compact="compact"
+        :show-qualifier="!compact || i === 0"
       />
     </li>
   </ul>

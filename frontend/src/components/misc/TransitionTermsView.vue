@@ -22,7 +22,7 @@ const NEXT = "; ";
     <template v-for="(term, i) in terms" :key="term.pk">
       <span v-if="i > 0" class="text-gray-500">{{ NEXT }}</span>
       <span data-testid="result-level"><ValueText :value="term.resultLevel" /></span>
-      <span v-if="term.isDefault" class="text-gray-500 italic">{{ ELSE }}</span>
+      <span v-if="term.isDefault" class="text-gray-500">{{ ELSE }}</span>
       <template v-else>
         <span class="text-gray-500">{{ IF }}</span>
         <MathView :math="term.math" />

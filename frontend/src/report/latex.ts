@@ -2,6 +2,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 
 import "@/assets/latex.css";
+import { mathTypography } from "@/report/mathTypography";
 
 /** A latex longer than this many characters is not rendered: at tens of thousands of characters
  * KaTeX takes seconds and produces megabytes of html for a single formula, synchronously, in
@@ -41,8 +42,12 @@ export function renderLatex(
   // for one), so checking the raw latex would let a formula reach KaTeX at close to four times
   // MAX_LATEX_LENGTH.
   if (!options.unlimited && normalized.length > MAX_LATEX_LENGTH) return null;
+  // Keep typography separate from report data and exports. Roman math changes glyph metrics
+  // in KaTeX itself; overriding the italic font with CSS would misalign fractions and scripts.
+  const presentation = mathTypography(normalized);
+  if (!options.unlimited && presentation.length > MAX_LATEX_LENGTH) return null;
   try {
-    return katex.renderToString(normalized, {
+    return katex.renderToString(`\\mathrm{${presentation}}`, {
       throwOnError: false,
       strict: "ignore",
       output: "html",

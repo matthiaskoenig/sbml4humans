@@ -10,7 +10,9 @@ The network view draws the objects of the current model and their relationships.
 
 The reaction projection shows species, reactions, qualitative species and transitions. The kinetic projection adds parameters, kinetic laws and mathematical dependencies. The complete projection shows the document, every model, reported objects and archive boundary references. Layout and Render geometry is not yet available through the report contract.
 
-## Reactions
+The explorer uses straight edges with terminal markers for relationship roles. Cofactor splitting creates one visual copy per relationship, with every copy linked to the same SBML object. Nodes and Edges tables expose the projection's typed data, and visual mappings encode these values as colors, sizes and widths without changing the SBML model.
+
+## Species-Reactions
 
 Species and reactions with reactant, product and modifier relationships.
 
@@ -392,3 +394,67 @@ The equations as code or as a document, to copy or download.
 The tabs of the view show the equations in the formats of [sbmlsim-core](https://matthiaskoenig.github.io/sbmlsim-core/odes/), to copy or to download: as Python/NumPy, Diffrax/JAX, Julia or R code, the ODE system as functions of the time, the states and the constants (the initial values, the rates of change and the assigned values), and as a LaTeX, typst or markdown document with the units, the tables and the equations of the model. A model with an unsupported construct is written as a document, but not as code.
 
 The code holds the system alone. sbmlsim-core writes more: code which integrates the model with SciPy, Diffrax, OrdinaryDiffEq or deSolve and is verified against libroadrunner over the SBML test suite, documents with the names of the elements as symbols, and formats of templates of one's own. These custom exports are made with sbmlsim-core itself, see its [formats](https://matthiaskoenig.github.io/sbmlsim-core/odes/).
+
+## network neighborhood
+
+Focus the graph on declared participation or mathematical references around the selected object.
+
+A neighborhood is a view of relationships already declared by the model. The selected species can be followed to reactions that produce, consume or modify it, and a mathematical object can be followed along the references of its expression. The direction and the selected number of steps determine which related objects are shown.
+
+Focusing a neighborhood changes the displayed graph, not the SBML model, the source equations or the identity of its objects. Resetting the focus restores the wider projection. Search filtering can narrow the displayed neighborhood further.
+
+## network hierarchy
+
+Collapse declared compartments and model structure into reversible groups.
+
+Groups use the compartment references and model ownership that the report has resolved from SBML. A collapsed group represents its source owner and the number of displayed members it contains. Connections between groups summarize existing source links and remain display aggregates rather than new biological reactions.
+
+Comp model definitions and the submodel instances that reference them retain their distinct identities. A tissue prefix in an identifier is not evidence of containment or a substitute for a declared reference. Expanding a group restores its members; the source model and equations are unchanged.
+
+## equation inspection
+
+Inspect a linked symbol's source identity, declared quantities and defining equations.
+
+A linked equation symbol identifies an object that the report has resolved. Its inspection card shows the source identifier, name, available units and declared initial conditions, together with links to its defining equations and the objects referenced by them. A dependency path follows these resolved references without merging objects that happen to have similar names.
+
+An equation can override the expansion defaults for its own original source position. Expanding a reaction rate or assignment rule changes its presentation, while copying or downloading code continues to use the original export.
+
+## search scopes
+
+Combine model content search with explicit element type, compartment and model scopes.
+
+The search recognizes `type:`, `compartment:` and `model:` terms at token boundaries. Scope values can be quoted when their names contain spaces. Multiple scope terms and ordinary search text are combined so that a result satisfies each requested restriction.
+
+Authored identifiers are resolved exactly. Type labels and authored display names can be matched without letter case when no exact identifier takes precedence. Compartment and model membership come from resolved SBML references and ownership. URLs and unrecognized prefixes remain ordinary search text. Filter all views applies the matching content to tables, equations and the graph; ordinary search remains available without enabling that mode.
+
+## model overview
+
+Summarize the active model's declared controls and available mathematical coverage.
+
+The overview describes the active model and archive entry. Its model kind, quantities controlled by differential equations, assignment rules and events, declared constants, and rule and event counts are derived from the report's actual objects. The generated equations belong to the entry's main model; another model definition is not assigned the main model's state count.
+
+Missing reaction kinetics are reported only where kinetic interpretation is relevant. A constraint-based or qualitative model is not diagnosed as missing kinetic laws solely because it has none. Unsupported constructs and equation failures remain visible so that a partial mathematical representation is not mistaken for the whole model.
+
+## unit diagnostic guidance
+
+A missing unit declaration can prevent checking dimensional consistency, so review the units named in the diagnostic.
+
+This guidance suggests how to investigate a unit diagnostic; it does not replace the validator's message or the specification rule. Inspect the affected object and its expression, including the units of referenced quantities. Missing declarations and an inconsistent combination of declared units are different findings, and a missing declaration alone does not establish that the numerical formula is wrong.
+
+## SBO diagnostic guidance
+
+Compare the declared SBO term with those allowed for this element to investigate its semantic annotation.
+
+Read the canonical diagnostic and specification rule, then inspect the affected object's semantic annotation. This guidance does not supply a replacement SBO term or change the source model.
+
+## equation diagnostic guidance
+
+Review rules and reactions that determine the same variables to investigate the model's equation balance.
+
+Follow the validator's diagnostic to the affected objects and compare the equations that control each variable. The application offers source and equation navigation where those objects have an exact representation. It does not repair the system or infer its numerical solvability from a graph view.
+
+## expression diagnostic guidance
+
+Review the indicated expression and its diagnostic to check how the mathematical expression is declared.
+
+Inspect the original expression and the canonical specification rule named by the validator. A generated equation can help investigate the finding, but the original source remains the evidence for how the expression was declared.

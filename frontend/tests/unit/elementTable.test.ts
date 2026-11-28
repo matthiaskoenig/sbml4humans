@@ -60,9 +60,10 @@ function mountTable(
   type: ElementType = "Species",
   reportIndex: ReportIndex = index,
   validation: ValidationIndex | null = null,
+  options: { compact?: boolean; followSelection?: boolean } = {},
 ) {
   wrapper = mount(ElementTable, {
-    props: { type, model: reportIndex.mainModel!.id!, rows },
+    props: { type, model: reportIndex.mainModel!.id!, rows, ...options },
     attachTo: document.body,
     global: {
       plugins: [router],
@@ -161,6 +162,25 @@ describe("ElementTable", () => {
     expect(document.getElementById("app-tooltip")?.textContent).toBe(
       summaryOf(attributeEntry("Species", "id"), "Species.id"),
     );
+  });
+
+  it("wraps compact headers and preserves their full labels, meaning and sorting", async () => {
+    await router.push("/examples/BIOMD0000000012");
+    const table = mountTable(species, "Species", index, null, { compact: true });
+    const column = table.get('th[aria-label="initialAmount"]');
+    const sort = column.get('[data-testid="sort-button"]');
+    expect(sort.text()).toContain("initial amount");
+    expect(sort.attributes("aria-label")).toBe("initialAmount");
+    expect(helpKeyOf(column.get('[data-testid="help-button"]').attributes("href"))).toBe(
+      "types/Species/initialAmount",
+    );
+    await sort.trigger("mouseenter");
+    expect(document.getElementById("app-tooltip")?.textContent).toContain("initialAmount");
+    expect(document.getElementById("app-tooltip")?.textContent).toContain(
+      summaryOf(attributeEntry("Species", "initialAmount"), "Species.initialAmount"),
+    );
+    await sort.trigger("click");
+    expect(column.attributes("aria-sort")).toBe("ascending");
   });
 
   it("heads the function terms of a transition with the summary of the list", async () => {
@@ -389,6 +409,47 @@ describe("ElementTable windowing", () => {
     expect((table.get("[data-testid=spacer-after] td").element as HTMLElement).style.height).toBe(
       `${480 * ROW_HEIGHT}px`,
     );
+  });
+
+  it("uses the compact row height when revealing a selection beyond the rendered window", async () => {
+    const path = "/examples/BIOMD0000000012";
+    await router.push(path);
+    const table = mountTable(many, "Species", index, null, {
+      compact: true,
+      followSelection: true,
+    });
+    const rowHeight = 28;
+    const scroller = table.element as HTMLElement;
+    expect(scroller.style.height).toBe(`${15 * rowHeight}px`);
+    expect(table.get<HTMLElement>('[data-testid="virtual-cell"]').element.style.height).toBe(
+      `${rowHeight - 1}px`,
+    );
+
+    const pk = "virtual:750";
+    expect(table.find(`[data-pk="${pk}"]`).exists()).toBe(false);
+    await router.push({ path, query: { pk } });
+    await flushPromises();
+    expect(scroller.scrollTop).toBe((751 - 15) * rowHeight);
+    expect(table.get(`[data-pk="${pk}"]`).attributes("aria-selected")).toBe("true");
+  });
+
+  it("reveals a nested selection's owning row without moving focus", async () => {
+    const path = "/examples/BIOMD0000000012";
+    await router.push(path);
+    const reactions = index.byType("BIOMD0000000012").get("Reaction") as Reaction[];
+    const reaction = reactions.find((row) => row.kineticLaw)!;
+    const rows = Array.from({ length: 300 }, (_, i) => ({ ...reaction, pk: `virtual:${i}` }));
+    rows[230] = reaction;
+    const table = mountTable(rows, "Reaction", index, null, { followSelection: true });
+    const selector = `[data-pk="${reaction.pk}"]`;
+    expect(table.find(selector).exists()).toBe(false);
+    const sort = table.get("[data-testid=sort-button]").element as HTMLElement;
+    sort.focus();
+
+    await router.push({ path, query: { pk: reaction.kineticLaw!.pk } });
+    await flushPromises();
+    expect(table.get(selector).attributes("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(sort);
   });
 
   it("renders a short table without windowing and with natural rows", async () => {
@@ -647,7 +708,7 @@ describe("ElementCell", () => {
     const name = wrapper.get("[data-testid=report-name]");
     expect(name.text()).toBe(elementLabel(index, rule.pk));
     expect(name.text()).toBe("t_ave");
-    expect(name.classes()).toContain("italic");
+    expect(name.classes()).not.toContain("italic");
     // an id the file writes is shown as it is
     expect(mountCell(species[0]!, idColumn).find("[data-testid=report-name]").exists()).toBe(false);
   });
@@ -694,7 +755,7 @@ describe("ElementCell", () => {
     // a transition without a term shows the placeholder, and one with the default term alone
     // shows that term
     const empty = { ...gene, listOfFunctionTerms: [], defaultTerm: null };
-    expect(mountCell(empty, column, qual).text()).toBe("-");
+    expect(mountCell(empty, column, qual).text()).toBe("∅");
     const fallback = mountCell({ ...gene, listOfFunctionTerms: [] }, column, qual);
     expect(fallback.get("[data-testid=transition-terms]").text()).toBe("0 otherwise");
   });
@@ -729,7 +790,7 @@ describe("ElementCell", () => {
       "[data-testid=element-link]",
     );
     expect(links.map((l) => l.text())).toEqual(["del_k", "del_sink"]);
-    expect(mountCell(submodel("cell2"), column, deletion).text()).toBe("-");
+    expect(mountCell(submodel("cell2"), column, deletion).text()).toBe("∅");
   });
 
   it("renders every assignment of an event as its variable and its formula", () => {
@@ -765,7 +826,7 @@ describe("ElementCell", () => {
     const column = columnsOf("Event").find((c) => c.header === "listOfEventAssignments")!;
     const wrapper = mountCell({ ...start, listOfEventAssignments: [] }, column, cellCycle);
     expect(wrapper.find("[data-testid=element-link]").exists()).toBe(false);
-    expect(wrapper.text()).toBe("-");
+    expect(wrapper.text()).toBe("∅");
   });
 
   it("renders the equation of the fixture verbatim", () => {
@@ -781,6 +842,6 @@ describe("ElementCell", () => {
     expect(parameter.derivedUnits).toBe("-");
     const placeholder = mountCell(parameter, units);
     expect(placeholder.find("[data-testid=units]").exists()).toBe(false);
-    expect(placeholder.text()).toBe("-");
+    expect(placeholder.text()).toBe("∅");
   });
 });

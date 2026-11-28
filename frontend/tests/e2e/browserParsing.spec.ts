@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-import { expectReport, query, REPOSITORY } from "./helpers";
+import { expectReport, focusTables, focusView, query, REPOSITORY } from "./helpers";
 
 const MINIMAL = `${REPOSITORY}backend/sbml4humans/resources/examples/minimal_model.xml`;
 const ARCHIVE = `${REPOSITORY}backend/sbml4humans/resources/omex/CompModels.omex`;
@@ -26,8 +26,9 @@ for (const compressed of [false, true]) {
       buffer: compressed ? gzipSync(readFileSync(MINIMAL)) : readFileSync(MINIMAL),
     });
     await expectReport(page);
+    await page.getByTestId("bar-model").click();
     await expect(page.getByTestId("inspector-id")).toHaveText("minimal_model");
-    await page.getByTestId("view-equations").click();
+    await focusView(page, "equations");
     await expect(page.getByTestId("equations-view")).toBeVisible();
     expect(requests).toEqual([]);
   });
@@ -37,6 +38,7 @@ test("follows an external model link in a locally parsed archive", async ({ page
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles(ARCHIVE);
   await expectReport(page);
+  await focusTables(page);
   await page.getByTestId("entry-select").selectOption("./models/omex_comp.xml");
   await page.locator('tbody tr[data-pk="omex_comp/Species:S0"] td').first().click();
   const inspector = page.getByTestId("inspector");

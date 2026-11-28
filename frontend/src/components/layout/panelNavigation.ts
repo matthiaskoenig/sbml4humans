@@ -1,0 +1,13 @@
+import { inject, type InjectionKey, type Ref } from "vue";
+
+export interface PanelNavigation {
+  target: Ref<HTMLElement | null>;
+  open: () => void;
+}
+
+export const PanelNavigationKey: InjectionKey<PanelNavigation> = Symbol("PanelNavigation");
+
+/** Embedded views keep their controls in the workspace heading; focused views keep a toolbar. */
+export function usePanelNavigation(): PanelNavigation | null {
+  return inject(PanelNavigationKey, null);
+}

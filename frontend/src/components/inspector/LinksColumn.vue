@@ -9,7 +9,7 @@ import { useReportIndex } from "@/report/context";
 import { linkEntry, linkKey } from "@/report/glossary";
 import type { CrossEdge, ElementRef } from "@/report/index";
 
-const props = defineProps<{ pk: string }>();
+const props = defineProps<{ pk: string; compact?: boolean }>();
 const index = useReportIndex();
 
 interface Group {
@@ -123,11 +123,20 @@ const referencedBy = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 text-sm" data-testid="links-column">
+  <div
+    class="flex flex-col"
+    :class="compact ? 'gap-2 text-[13px] leading-4' : 'gap-4 text-sm'"
+    data-testid="links-column"
+  >
     <section data-testid="links-references">
       <h3 class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">References</h3>
       <p v-if="references.length === 0" class="text-gray-400">none</p>
-      <dl v-for="g in references" :key="g.kind" class="mb-2" :data-testid="`links-${g.kind}`">
+      <dl
+        v-for="g in references"
+        :key="g.kind"
+        :class="compact ? 'mb-1' : 'mb-2'"
+        :data-testid="`links-${g.kind}`"
+      >
         <dt class="text-xs text-gray-500">
           <HelpLabel :help-key="linkKey(g.kind)" :tooltip="linkEntry(g.kind)?.summary">{{
             g.label
@@ -141,7 +150,12 @@ const referencedBy = computed(() =>
         Referenced by
       </h3>
       <p v-if="referencedBy.length === 0" class="text-gray-400">none</p>
-      <dl v-for="g in referencedBy" :key="g.kind" class="mb-2" :data-testid="`links-${g.kind}`">
+      <dl
+        v-for="g in referencedBy"
+        :key="g.kind"
+        :class="compact ? 'mb-1' : 'mb-2'"
+        :data-testid="`links-${g.kind}`"
+      >
         <dt class="text-xs text-gray-500">
           <HelpLabel :help-key="linkKey(g.kind)" :tooltip="linkEntry(g.kind)?.summary">{{
             g.label

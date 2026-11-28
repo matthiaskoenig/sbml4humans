@@ -23,6 +23,7 @@ export function useReportView(): {
   state: ComputedRef<ViewState>;
   select(pk: string | null, mode?: Mode): Promise<unknown>;
   setSearch(q: string): Promise<unknown>;
+  setFilter(enabled: boolean, q?: string): Promise<unknown>;
   setView(view: ReportViewKind): Promise<unknown>;
   setNetwork(network: NetworkKind): Promise<unknown>;
   setCode(code: OdeFormat | null): Promise<unknown>;
@@ -55,10 +56,13 @@ export function useReportView(): {
   return {
     state,
     select: (pk, mode = "push") => update({ pk }, mode),
-    // a search filters the tables, so it shows them
-    setSearch: (q) => update(q ? { q, view: "tables" } : { q }, "replace"),
+    // One search serves every panel without replacing the layout being explored.
+    setSearch: (q) => update({ q }, "replace"),
+    setFilter: (enabled, q) =>
+      update({ filter: enabled || undefined, ...(q !== undefined ? { q } : {}) }, "replace"),
     setView: (view) => update({ view }),
-    setNetwork: (network) => update({ network, view: "network" }),
+    setNetwork: (network) =>
+      update({ network, view: state.value.view === "dashboard" ? "dashboard" : "network" }),
     setCode: (code) => update({ code }, "replace"),
     setTypes: (types) => update({ types }),
     setEntry: (entry) => update({ entry, model: null, pk: null, help: null }),
@@ -72,7 +76,8 @@ export function useReportView(): {
             entry: across.entry,
             model: across.model,
             pk,
-            q: "",
+            q: state.value.filter ? state.value.q : "",
+            filter: state.value.filter,
             types: null,
             help: null,
             view: state.value.view,

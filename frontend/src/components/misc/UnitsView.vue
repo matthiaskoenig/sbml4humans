@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { renderLatex } from "@/report/latex";
 import { hasUnitsLatex } from "@/report/units";
 
@@ -13,7 +14,15 @@ const html = computed(() => (hasUnitsLatex(props.latex) ? renderLatex(props.late
 </script>
 
 <template>
-  <span v-if="html === null" class="text-gray-400">{{ units || "-" }}</span>
-  <!-- eslint-disable-next-line vue/no-v-html -->
-  <span v-else v-tooltip.bottom.mono="units ?? undefined" data-testid="units" v-html="html" />
+  <!-- Only KaTeX output with trust disabled reaches this span. -->
+  <!-- eslint-disable vue/no-v-html -->
+  <span
+    v-if="html !== null"
+    v-tooltip.bottom.mono="units ?? undefined"
+    data-testid="units"
+    v-html="html"
+  />
+  <!-- eslint-enable vue/no-v-html -->
+  <span v-else-if="units" class="text-gray-400">{{ units }}</span>
+  <MissingValue v-else />
 </template>

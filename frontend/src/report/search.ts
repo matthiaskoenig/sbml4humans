@@ -1,3 +1,4 @@
+import { elementLabel } from "@/report/label";
 import type {
   Math,
   ReplacedBy,
@@ -8,6 +9,8 @@ import type {
   Uncertainty,
 } from "@/api/types";
 import type { ReportIndex } from "@/report/index";
+import { parseReportSearch } from "@/report/search-query";
+import { reportScope, type ReportScope } from "@/report/search-scope";
 
 /** The searchable text of every element, per index: the text of a rule holds the name of the
  * element it sets, which only the index of its report knows. */
@@ -149,7 +152,7 @@ function searchText(element: SBase, index: ReportIndex | undefined): string {
   const cached = cache.get(element);
   if (cached !== undefined) return cached;
   const parts: (string | null | undefined)[] = [
-    element.id,
+    element.id ?? elementLabel(index, element.pk),
     element.name,
     element.metaId,
     element.sbo,
@@ -190,7 +193,28 @@ function searchText(element: SBase, index: ReportIndex | undefined): string {
 
 /** Case insensitive substring match of the query against the searchable text, which with the
  * index of the report holds the names of the elements a rule or an assignment sets. */
-export function matches(element: SBase, query: string, index?: ReportIndex): boolean {
-  const normalized = normalizeQuery(query);
+export function matchesSearchText(
+  element: SBase,
+  normalized: string,
+  index?: ReportIndex,
+): boolean {
   return normalized === "" || searchText(element, index).includes(normalized);
+}
+
+const scopes = new WeakMap<ReportIndex, { query: string; terms: string[]; scope: ReportScope }>();
+
+export function matches(element: SBase, query: string, index?: ReportIndex): boolean {
+  // Focused tables also use scope syntax when the shared filter switch is off.
+  if (!index || !/(?:^|\s)(?:type|compartment|model):/i.test(query))
+    return matchesSearchText(element, normalizeQuery(query), index);
+  let parsed = scopes.get(index);
+  if (parsed?.query !== query) {
+    const { terms, scopes: clauses } = parseReportSearch(query);
+    parsed = { query, terms, scope: reportScope(index, clauses) };
+    scopes.set(index, parsed);
+  }
+  return (
+    parsed.scope.matches(element) &&
+    parsed.terms.every((term) => matchesSearchText(element, term, index))
+  );
 }

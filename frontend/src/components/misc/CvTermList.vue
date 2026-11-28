@@ -1,20 +1,36 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 
-import { MAX_AUTO_RESOLVES } from "@/api/annotations";
+import { annotationRevision, MAX_AUTO_RESOLVES, peekAnnotation } from "@/api/annotations";
 import type { CVTerm } from "@/api/types";
 import CvTermNestedList from "@/components/misc/CvTermNestedList.vue";
 import CvTermResourceList from "@/components/misc/CvTermResourceList.vue";
 import ShowAllButton from "@/components/misc/ShowAllButton.vue";
+import { annotationDescription } from "@/report/annotations";
 import { LIST_LIMIT, useLimitedList } from "@/report/limitedList";
 
-const props = defineProps<{ cvterms: CVTerm[] }>();
+const props = defineProps<{ cvterms: CVTerm[]; compact?: boolean }>();
 
 const {
   shown: shownTerms,
   hiddenCount: hiddenTermsCount,
   showAll: showAllTerms,
 } = useLimitedList(() => props.cvterms);
+
+// Preserve qualifier groups and their nested provenance, prioritizing groups with descriptions.
+// Original indexes keep resolution and expansion budgets independent of display order.
+const orderedTerms = computed(() => {
+  void annotationRevision.value;
+  return shownTerms.value
+    .map((term, index) => ({ term, index }))
+    .sort(
+      (a, b) =>
+        Number(
+          b.term.resources.some((uri) => Boolean(annotationDescription(peekAnnotation(uri)))),
+        ) -
+        Number(a.term.resources.some((uri) => Boolean(annotationDescription(peekAnnotation(uri))))),
+    );
+});
 
 /** How many of the resources of each of the first LIST_LIMIT terms (the terms shown before any
  * "show all" click) resolve automatically, in term order, until MAX_AUTO_RESOLVES is spent. A
@@ -78,18 +94,20 @@ const unresolvedCount = computed(() =>
 <template>
   <p v-if="cvterms.length === 0" class="text-gray-400">-</p>
   <template v-else>
-    <ul class="flex flex-col gap-2">
-      <li v-for="(term, i) in shownTerms" :key="i" data-testid="cvterm">
+    <ul class="flex flex-col" :class="compact ? 'gap-1' : 'gap-2'">
+      <li v-for="{ term, index: i } in orderedTerms" :key="i" data-testid="cvterm">
         <CvTermResourceList
           :resources="term.resources"
           :qualifier="term.qualifier"
           :auto-resolve-limit="autoResolveLimit(i)"
+          :compact="compact"
           @show-all="expandedTerms.add(i)"
         />
         <CvTermNestedList
           v-if="term.nested?.length"
           :terms="term.nested"
           :auto-resolve-limit="nestedAutoResolveLimit(i)"
+          :compact="compact"
         />
       </li>
     </ul>

@@ -11,6 +11,14 @@ const model = index.mainModel!;
 const spans = new ReportIndex(loadReport("distrib_spans")).mainModel!;
 
 describe("search", () => {
+  it("finds generated participant and list names without their nested attribute tables", () => {
+    const reaction = model.listOfReactions!.find((row) => row.listOfReactants!.length > 0)!;
+    const reference = reaction.listOfReactants![0]!;
+    expect(matches(reference, `${reaction.id}.${reference.species}`, index)).toBe(true);
+    const lists = new ReportIndex(loadReport("list_of"));
+    const group = lists.mainModel!.listOfReactions![0]!.lists![0]!;
+    expect(matches(group, "J0.listOfReactants", lists)).toBe(true);
+  });
   it("normalizes the query", () => {
     expect(normalizeQuery("  LacI ")).toBe("laci");
   });

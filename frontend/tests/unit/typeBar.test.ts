@@ -14,6 +14,11 @@ import { loadReport, loadValidation, withIssues } from "./fixtures";
 
 const index = new ReportIndex(loadReport("repressilator"));
 const model = index.mainModel!;
+const EXAMPLE_PATH = "/examples/BIOMD0000000012";
+
+function openTables(path = EXAMPLE_PATH, query: Record<string, string> = {}) {
+  return router.push({ path, query: { ...query, view: "tables" } });
+}
 
 /** The mount options of the bar with the validation of its report, null while it is pending. */
 function globalWith(validation: ValidationIndex | null = null) {
@@ -49,7 +54,7 @@ function listedTypes(wrapper: ReturnType<typeof mountBar>): string[] {
 
 describe("TypeBar", () => {
   it("lists the types the model has elements of and leaves out the empty ones", async () => {
-    await router.push({ path: "/examples/BIOMD0000000012", query: {} });
+    await openTables();
     const wrapper = mountBar();
     const types = listedTypes(wrapper);
     // the repressilator states species, reactions and parameters, and no event and no constraint
@@ -73,7 +78,7 @@ describe("TypeBar", () => {
   });
 
   it("counts the matches in front of the total while a search is active", async () => {
-    await router.push({ path: "/examples/BIOMD0000000012", query: { q: "laci" } });
+    await openTables(EXAMPLE_PATH, { q: "laci" });
     const wrapper = mountBar(countsOf({ Species: 2, Reaction: 0 }));
     expect(wrapper.get("[data-testid=bar-count-Species]").text()).toBe("2 / 6");
     // a type whose elements the search filtered away keeps its entry and says so
@@ -83,7 +88,7 @@ describe("TypeBar", () => {
   });
 
   it("scopes the toggle to the document's declared (core only) types", async () => {
-    await router.push({ path: "/examples/BIOMD0000000012", query: {} });
+    await openTables();
     const wrapper = mountBar();
 
     await wrapper.find("[data-testid=bar-toggle-Reaction]").trigger("change");
@@ -102,17 +107,14 @@ describe("TypeBar", () => {
   });
 
   it("drops an undeclared type of the route instead of clearing the filter", async () => {
-    await router.push({ path: "/examples/BIOMD0000000012", query: {} });
+    await openTables();
     const wrapper = mountBar();
     const declared = listedTypes(wrapper);
     expect(declared).toContain("Reaction");
     expect(declared).not.toContain("Submodel");
 
     // a `types=` of an older url of a comp document, carried over to this core only model
-    await router.push({
-      path: "/examples/BIOMD0000000012",
-      query: { types: [...declared, "Submodel"].join(",") },
-    });
+    await openTables(EXAMPLE_PATH, { types: [...declared, "Submodel"].join(",") });
     await flushPromises();
     await wrapper.find("[data-testid=bar-toggle-Reaction]").trigger("change");
     await flushPromises();
@@ -128,7 +130,7 @@ describe("TypeBar", () => {
     for (const [type, elements] of validation.byType(validation.mainModel!.id!)) {
       counts.set(type, { total: elements.length, matched: elements.length });
     }
-    await router.push({ path: "/report", query: {} });
+    await openTables("/report");
     const wrapper = mount(TypeBar, {
       props: { index: validation, model: validation.mainModel!, counts },
       global: globalWith(new ValidationIndex(validation, loadValidation("validation"))),
@@ -145,8 +147,8 @@ describe("TypeBar", () => {
   it("marks a type for the issues of the model of the bar alone", async () => {
     // both models of the fixture state a species, the warnings concern the species of m1 alone
     const definitions = new ReportIndex(loadReport("model_definitions"));
-    await router.push({ path: "/report", query: {} });
-    const markOf = (model: Model) => {
+    const markOf = async (model: Model) => {
+      await openTables("/report");
       const counts = new Map<ElementType, TypeCount>();
       for (const [type, elements] of definitions.byType(model.id!)) {
         counts.set(type, { total: elements.length, matched: elements.length });
@@ -164,8 +166,8 @@ describe("TypeBar", () => {
       wrapper.unmount();
       return marked;
     };
-    expect(markOf(definitions.mainModel!)).toBe(false);
-    expect(markOf(definitions.model("m1")!)).toBe(true);
+    expect(await markOf(definitions.mainModel!)).toBe(false);
+    expect(await markOf(definitions.model("m1")!)).toBe(true);
   });
 
   /** The bar of the main model of an index, every element of a type counted as a match. */
@@ -243,11 +245,18 @@ describe("TypeBar", () => {
     wrapper.unmount();
   });
 
-  it("switches between the tables and the equations, which hide the types", async () => {
-    await router.push({ path: "/examples/BIOMD0000000012", query: {} });
+  it("offers the dashboard by default and shows type filters in focused tables", async () => {
+    await router.push(EXAMPLE_PATH);
     const wrapper = mountBar();
-    expect(wrapper.get("[data-testid=view-tables]").attributes("aria-selected")).toBe("true");
+    expect(wrapper.get("[data-testid=view-dashboard]").attributes("aria-selected")).toBe("true");
+    expect(wrapper.get("[data-testid=view-dashboard]").text()).toBe("Explore");
+    expect(wrapper.get("[data-testid=view-tables]").attributes("aria-selected")).toBe("false");
     expect(wrapper.get("[data-testid=view-tables]").text()).toBe("tables");
+    expect(listedTypes(wrapper)).toEqual([]);
+
+    await wrapper.get("[data-testid=view-tables]").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.view).toBe("tables");
     expect(listedTypes(wrapper)).toContain("Species");
 
     await wrapper.get("[data-testid=view-equations]").trigger("click");
@@ -257,6 +266,11 @@ describe("TypeBar", () => {
     expect(listedTypes(wrapper)).toEqual([]);
     // the document and the model stay, they open the inspector
     expect(wrapper.find("[data-testid=bar-model]").exists()).toBe(true);
+
+    await wrapper.get("[data-testid=view-dashboard]").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.view).toBeUndefined();
+    expect(listedTypes(wrapper)).toEqual([]);
     wrapper.unmount();
   });
 

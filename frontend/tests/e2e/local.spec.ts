@@ -17,7 +17,7 @@ test("the report of a local token is shown and keeps its token while it is read"
     requested.push(new URL(route.request().url()).pathname);
     await route.fulfill({ contentType: "application/json", body: REPORT });
   });
-  await page.goto("/report?local=token1");
+  await page.goto("/report?local=token1&view=tables");
   await expectReport(page);
   expect(requested).toEqual(["/api/local/reports/token1"]);
   // the file of the user and the file next to it which its external model definition names

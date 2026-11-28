@@ -5,6 +5,7 @@ import * as client from "@/api/client";
 import {
   MAX_AUTO_RESOLVES,
   MAX_CONCURRENT_RESOLVES,
+  peekAnnotation,
   resetAnnotationCache,
   resolveAnnotation,
 } from "@/api/annotations";
@@ -88,6 +89,24 @@ describe("annotations", () => {
     expect(client.getAnnotationResource).toHaveBeenCalledTimes(1);
   });
 
+  it("peeks only settled results without requesting a resource or keeping it after reset", async () => {
+    const settlers = holdRequests();
+    const resource = info.resource;
+    expect(peekAnnotation(resource)).toBeUndefined();
+    expect(client.getAnnotationResource).not.toHaveBeenCalled();
+
+    const pending = resolveAnnotation(resource);
+    expect(peekAnnotation(resource)).toBeUndefined();
+    expect(client.getAnnotationResource).toHaveBeenCalledTimes(1);
+    settlers.get(resource)!();
+    const result = await pending;
+    expect(peekAnnotation(resource)).toBe(result);
+
+    resetAnnotationCache();
+    expect(peekAnnotation(resource)).toBeUndefined();
+    expect(client.getAnnotationResource).toHaveBeenCalledTimes(1);
+  });
+
   it("requests a resource with errors again on the next resolve", async () => {
     const failed = { ...info, errors: ["The Ontology Lookup Service could not be reached."] };
     vi.mocked(client.getAnnotationResource).mockResolvedValue(failed);
@@ -97,6 +116,7 @@ describe("annotations", () => {
     ]);
     expect(a).toBe(failed);
     expect(b).toBe(failed);
+    expect(peekAnnotation(info.resource)).toBeUndefined();
     expect(client.getAnnotationResource).toHaveBeenCalledTimes(1);
     vi.mocked(client.getAnnotationResource).mockResolvedValue(info);
     expect(await resolveAnnotation(info.resource)).toBe(info);
@@ -379,6 +399,36 @@ describe("annotations", () => {
     expect(wrapper.get("[data-testid=resolve-all]").text()).toBe(
       `resolve all (${50 * perTerm - MAX_AUTO_RESOLVES})`,
     );
+  });
+
+  it("prioritizes described qualifier groups without moving the automatic resolve budget", async () => {
+    vi.mocked(client.getAnnotationResource).mockImplementation(async (resource) => ({
+      ...info,
+      resource,
+      ontology: {
+        label: resource,
+        description: resource.startsWith("urn:described:") ? "Biological context." : null,
+      },
+    }));
+    const cvterms = [
+      { qualifier: "BQB_IS", resources: Array.from({ length: 50 }, (_, i) => `urn:plain:${i}`) },
+      {
+        qualifier: "BQB_IS_VERSION_OF",
+        resources: Array.from({ length: 50 }, (_, i) => `urn:described:${i}`),
+      },
+      { qualifier: "BQB_HAS_PART", resources: ["urn:deferred:0"] },
+    ];
+    const wrapper = mount(CvTermList, { props: { cvterms, compact: true } });
+    await flushPromises();
+    expect(
+      wrapper.findAll("[data-testid=annotation-qualifier]").map((item) => item.text()),
+    ).toEqual(["BQB_IS_VERSION_OF", "BQB_IS", "BQB_HAS_PART"]);
+    expect(client.getAnnotationResource).toHaveBeenCalledTimes(MAX_AUTO_RESOLVES);
+    expect(client.getAnnotationResource).not.toHaveBeenCalledWith("urn:deferred:0");
+    await wrapper.get("[data-testid=resolve-all]").trigger("click");
+    await flushPromises();
+    expect(client.getAnnotationResource).toHaveBeenCalledWith("urn:deferred:0");
+    expect(client.getAnnotationResource).toHaveBeenCalledTimes(MAX_AUTO_RESOLVES + 1);
   });
 
   it("resolves what a term's own show all reveals, even for a term beyond the automatic budget", async () => {

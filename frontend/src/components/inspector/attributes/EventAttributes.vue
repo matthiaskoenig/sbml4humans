@@ -5,6 +5,7 @@ import NestedTable from "@/components/inspector/NestedTable.vue";
 import BooleanMark from "@/components/misc/BooleanMark.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
 import MathView from "@/components/misc/MathView.vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { useReportIndex } from "@/report/context";
 
 defineProps<{ element: Event }>();
@@ -25,7 +26,7 @@ const ASSIGNMENT_COLUMNS = [{ key: "id" }, { key: "variable" }, { key: "math" }]
       <ElementLink :pk="element.trigger.pk" />
       <MathView class="ml-2" :math="element.trigger.math" />
     </template>
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="trigger.initialValue"
     ><BooleanMark :value="element.trigger?.initialValue"
@@ -38,14 +39,14 @@ const ASSIGNMENT_COLUMNS = [{ key: "id" }, { key: "variable" }, { key: "math" }]
       <ElementLink :pk="element.priority.pk" />
       <MathView class="ml-2" :math="element.priority.math" />
     </template>
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow :type="element.sbmlType" field="delay">
     <template v-if="element.delay">
       <ElementLink :pk="element.delay.pk" />
       <MathView class="ml-2" :math="element.delay.math" />
     </template>
-    <span v-else class="text-gray-400">-</span>
+    <MissingValue v-else />
   </AttributeRow>
   <AttributeRow
     :type="element.sbmlType"

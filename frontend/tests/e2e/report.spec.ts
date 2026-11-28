@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator } from "@playwright/test";
 
-import { openExample, query } from "./helpers";
+import { openExample, query, search } from "./helpers";
 
 // read, not imported, so the typecheck of the e2e project (which has no json module support
 // and no "@/" alias) does not need to know about the shape of the glossary
@@ -58,13 +58,14 @@ test.describe("repressilator", () => {
     await reaction.click();
     await expect(inspector.getByTestId("inspector-id")).toHaveText("Reaction1");
 
-    // the attributes of the reaction list the participation itself, named after its reaction
-    // and its species
-    await inspector
-      .getByTestId("attribute-row")
-      .filter({ hasText: "listOfReactants" })
-      .first()
-      .getByTestId("element-link")
+    // Participant details remain searchable after their nested tables are removed.
+    await expect(
+      inspector.getByTestId("attribute-row").filter({ hasText: "listOfReactants" }),
+    ).toHaveCount(0);
+    await search(page, "Reaction1.X");
+    await page
+      .getByTestId("global-search-result")
+      .filter({ hasText: "SpeciesReference" })
       .first()
       .click();
     await expect(inspector.getByTestId("inspector-type")).toHaveText("SpeciesReference");
@@ -123,6 +124,11 @@ test.describe("repressilator", () => {
     expect(query(page, "q")).toBe("laci");
     await page.getByTestId("search-input").fill("zzzz-nothing");
     await expect(page.getByTestId("no-matches")).toBeVisible();
+    const suggestions = page.getByTestId("global-search-results");
+    await expect(suggestions).toBeVisible();
+    await page.getByTestId("search-input").press("Escape");
+    await expect(suggestions).toBeHidden();
+    expect(query(page, "q")).toBe("zzzz-nothing");
     await page.getByTestId("search-input").press("Escape");
     await expect.poll(() => speciesRows.count()).toBe(total);
   });

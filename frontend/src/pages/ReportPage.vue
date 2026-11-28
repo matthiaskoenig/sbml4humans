@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onUnmounted, provide, watch } from "vue";
-import { useRoute } from "vue-router";
+import { computed, defineAsyncComponent, nextTick, onUnmounted, provide, ref, watch } from "vue";
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from "vue-router";
 
 import { pingLocal } from "@/api/client";
 import type { ElementType } from "@/api/types";
@@ -11,9 +11,11 @@ import AppFooter from "@/components/layout/AppFooter.vue";
 import ErrorState from "@/components/layout/ErrorState.vue";
 import LoadingState from "@/components/layout/LoadingState.vue";
 import SplitPane from "@/components/layout/SplitPane.vue";
-import EquationsView from "@/components/equations/EquationsView.vue";
+import ModelMathPanel from "@/components/equations/ModelMathPanel.vue";
+import type { EquationSearchTarget } from "@/components/equations/EquationsView.vue";
 import ContextBar from "@/components/report/ContextBar.vue";
 import ReportTables from "@/components/report/ReportTables.vue";
+import ExplorerWorkspace from "@/components/report/ExplorerWorkspace.vue";
 import SearchBox from "@/components/report/SearchBox.vue";
 import TypeBar, { type TypeCount } from "@/components/report/TypeBar.vue";
 import ViewSwitch from "@/components/report/ViewSwitch.vue";
@@ -21,15 +23,127 @@ import { ELEMENT_TYPES } from "@/data/sbmlTypes";
 import { useNarrow } from "@/narrow";
 import { ReportIndexKey, ValidationFailureKey, ValidationIndexKey } from "@/report/context";
 import { matches } from "@/report/search";
+import type { SearchHit } from "@/report/global-search";
+import { createReportSearch, ReportFilterKey, ReportSearchKey } from "@/report/search-state";
+import type { ValidationIndex } from "@/report/validationIndex";
 import { useReportView } from "@/report/view";
 import { LOCAL_PING_INTERVAL, useReportStore } from "@/stores/report";
+import { useTheme } from "@/theme";
+import { InspectionNavigationKey, type InspectionTarget } from "@/report/inspection-navigation";
+import {
+  createNetworkWorkspace,
+  emptyNetworkMappings,
+  NetworkWorkspaceKey,
+} from "@/report/network-workspace";
 
 const route = useRoute();
+const router = useRouter();
 const store = useReportStore();
+const networkWorkspace = createNetworkWorkspace();
+provide(NetworkWorkspaceKey, networkWorkspace);
+watch(
+  () => store.response,
+  () => {
+    networkWorkspace.projection.value = null;
+    networkWorkspace.selectedNode.value = null;
+    networkWorkspace.selectedEdge.value = null;
+    networkWorkspace.mappings.value = emptyNetworkMappings();
+    networkWorkspace.legends.value = [];
+  },
+);
 const view = useReportView();
 const narrow = useNarrow();
+const { theme } = useTheme();
 const NetworkView = defineAsyncComponent(() => import("@/components/network/NetworkView.vue"));
 const showsNetwork = computed(() => view.state.value.view === "network");
+const showsDashboard = computed(() => view.state.value.view === "dashboard");
+const searchSelection = ref<SearchHit | null>(null);
+const inspectionEquation = ref<EquationSearchTarget | null>(null);
+const sourceRequest = ref<{ pk: string; entry: string | null; id: number } | null>(null);
+const equationFocus = ref(false);
+const pausedFilter = ref<string | null>(null);
+let inspectionRequest = 0;
+const searchTarget = computed(
+  () =>
+    inspectionEquation.value ??
+    (searchSelection.value?.equation
+      ? {
+          ...searchSelection.value.equation,
+          pk: searchSelection.value.pk,
+          entry: searchSelection.value.entry,
+        }
+      : null),
+);
+
+function searchSelected(hit: SearchHit): void {
+  searchSelection.value = hit;
+  inspectionEquation.value = null;
+  sourceRequest.value = null;
+  equationFocus.value = narrow.value && hit.kind === "equation";
+  if (equationFocus.value) void view.setView("equations");
+}
+
+async function inspectTarget(target: InspectionTarget): Promise<void> {
+  const current = index.value;
+  const targetIndex = current?.entry(target.entry) ?? null;
+  if (!targetIndex?.has(target.pk)) return;
+  const request = ++inspectionRequest;
+  const owner = targetIndex.modelIdOf(target.pk);
+  const across =
+    targetIndex !== current && targetIndex.location !== null
+      ? { entry: targetIndex.location, model: owner }
+      : undefined;
+  const location = router.resolve(view.routeFor(target.pk, across));
+  const equation = target.kind === "equation";
+  const visibleMatches = sharedSearch.filter.value?.get(targetIndex.location)?.equations;
+  const pauseFilter =
+    equation && filtering.value && !visibleMatches?.get(target.field)?.has(target.position);
+  const previousQuery = view.state.value.q;
+  const failure = await router.push({
+    path: location.path,
+    query: {
+      ...location.query,
+      ...(owner ? { model: owner === targetIndex.mainModel?.id ? undefined : owner } : {}),
+      ...(equation
+        ? {
+            code: undefined,
+            view: showsDashboard.value && !narrow.value ? undefined : "equations",
+            ...(pauseFilter ? { filter: undefined } : {}),
+          }
+        : {}),
+      help: undefined,
+    },
+  });
+  if (
+    (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) ||
+    request !== inspectionRequest
+  )
+    return;
+  await nextTick();
+  if (pauseFilter) pausedFilter.value = previousQuery;
+  searchSelection.value = null;
+  if (equation) {
+    sourceRequest.value = null;
+    inspectionEquation.value = {
+      pk: target.pk,
+      entry: targetIndex.location,
+      field: target.field,
+      position: target.position,
+    };
+    equationFocus.value = narrow.value;
+  } else {
+    inspectionEquation.value = null;
+    equationFocus.value = false;
+    sourceRequest.value = { pk: target.pk, entry: targetIndex.location, id: request };
+  }
+}
+provide(InspectionNavigationKey, inspectTarget);
+
+async function resumeFilter(): Promise<void> {
+  const query = pausedFilter.value;
+  pausedFilter.value = null;
+  if (query !== null) await view.setFilter(true, query);
+}
 
 /** The width the inspector opens with: a third of the window, which leaves the tables the two
  * thirds they need for their widest columns. A reader who drags the divider keeps their width,
@@ -95,6 +209,16 @@ provide(ReportIndexKey, index);
 /** The validation of the entry, which arrives after its report. */
 const validation = computed(() => (entry.value ? store.validationFor(entry.value) : null));
 provide(ValidationIndexKey, validation);
+const search = computed(() => view.state.value.q);
+const filtering = computed(() => view.state.value.filter === true);
+const availableValidations = computed(() =>
+  store.entries
+    .map((location) => store.validationFor(location))
+    .filter((item): item is ValidationIndex => item !== null),
+);
+const sharedSearch = createReportSearch(index, search, filtering, availableValidations);
+provide(ReportSearchKey, sharedSearch);
+provide(ReportFilterKey, sharedSearch.filter);
 /** The failure of the validation, which the inspector of the document shows with its details. */
 const validationFailure = computed(() =>
   store.validationState === "failed" ? store.validationError : null,
@@ -109,6 +233,9 @@ const model = computed(() => {
   return (requested ? current.model(requested) : null) ?? current.mainModel;
 });
 
+// Stable primitive selectors keep a graph pick from rescanning every model element.
+const typeFilter = computed(() => view.state.value.types?.join(",") ?? null);
+
 /** The elements of the current model per type, filtered by the search. */
 const sections = computed(() => {
   const current = index.value;
@@ -116,10 +243,20 @@ const sections = computed(() => {
   const modelId = currentModel?.id;
   if (!current || !currentModel || !modelId) return [];
   const byType = current.byType(modelId);
-  const { q, types } = view.state.value;
+  const filter = sharedSearch.filter.value;
+  const q = filter ? "" : search.value;
+  const waitingForFilter = !filter && filtering.value && !!q.trim();
+  const matchesInEntry = filter?.get(current.location);
+  const types = typeFilter.value === null ? null : typeFilter.value.split(",");
   return ELEMENT_TYPES.map((info) => {
     const all = byType.get(info.type) ?? [];
-    const rows = q.trim() ? all.filter((element) => matches(element, q, current)) : all;
+    const rows = filter
+      ? all.filter((element) => matchesInEntry?.rows.has(element.pk))
+      : waitingForFilter
+        ? all
+        : q.trim()
+          ? all.filter((element) => matches(element, q, current))
+          : all;
     return {
       type: info.type,
       model: modelId,
@@ -141,12 +278,43 @@ const counts = computed(
 const visibleSections = computed(() =>
   sections.value.filter((s) => s.visible && s.rows.length > 0),
 );
+const workspaceSections = computed(() => sections.value.filter((s) => s.visible && s.total > 0));
 /** A model without any element is empty, it does not hide its elements behind the filters. */
 const emptyMessage = computed(() =>
   sections.value.every((s) => s.total === 0) ? "This model has no elements." : "No elements match.",
 );
 
 const selectedPk = computed(() => view.state.value.pk);
+const sourceToken = computed(() =>
+  sourceRequest.value?.pk === selectedPk.value &&
+  sourceRequest.value?.entry === index.value?.location
+    ? sourceRequest.value.id
+    : undefined,
+);
+watch([selectedPk, () => index.value?.location], ([pk, location]) => {
+  if (
+    inspectionEquation.value &&
+    (inspectionEquation.value.pk !== pk || inspectionEquation.value.entry !== location)
+  ) {
+    inspectionEquation.value = null;
+    equationFocus.value = false;
+  }
+  if (
+    sourceRequest.value &&
+    (sourceRequest.value.pk !== pk || sourceRequest.value.entry !== location)
+  )
+    sourceRequest.value = null;
+});
+watch([search, filtering], ([query, enabled]) => {
+  if (enabled || (pausedFilter.value !== null && query !== pausedFilter.value))
+    pausedFilter.value = null;
+});
+watch(
+  () => view.state.value.view,
+  (kind) => {
+    if (kind !== "equations") equationFocus.value = false;
+  },
+);
 
 /** The view of the equations, for a report which has the differential equations of its model or
  * the failure to build them; a route which names it for a report without them shows the tables. */
@@ -166,7 +334,7 @@ const showsEquations = computed(
  * place of the tables, so its report opens with the tables and without a selection: the model is
  * one tap away in the type bar. */
 const defaultPk = computed(() =>
-  showsReport.value && !narrow.value && !store.loading && !store.error
+  showsReport.value && !showsDashboard.value && !narrow.value && !store.loading && !store.error
     ? (model.value?.pk ?? index.value?.document.pk ?? null)
     : null,
 );
@@ -186,9 +354,19 @@ watch([selectedPk, index], ([pk, current]) => {
 </script>
 
 <template>
-  <AppBar>
+  <AppBar
+    :compact="showsDashboard && !narrow"
+    :has-equations="!!(index?.odeSystem || index?.odeError)"
+    :exploration-tools="!!index"
+  >
     <template #search>
-      <SearchBox v-if="index" />
+      <SearchBox
+        v-if="index"
+        :index="index"
+        :validation="validation"
+        :autofocus="showsDashboard || view.state.value.view === 'network'"
+        @select="searchSelected"
+      />
     </template>
     <template #context>
       <ContextBar
@@ -199,9 +377,29 @@ watch([selectedPk, index], ([pk, current]) => {
         :model="model"
         :validation-state="store.validationState"
         :validation-error="store.validationError"
+        :workspace="showsDashboard && !narrow"
       />
     </template>
   </AppBar>
+  <div
+    v-if="pausedFilter !== null"
+    class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-200 bg-white px-4 py-1 text-xs text-gray-600"
+    role="status"
+    data-testid="inspection-filter-paused"
+  >
+    <span>Filter paused to reveal the equation. Search text is kept.</span>
+    <button class="min-h-6 text-link hover:underline" type="button" @click="resumeFilter">
+      Reapply filter
+    </button>
+    <button
+      class="ml-auto min-h-6 text-gray-500 hover:text-gray-900"
+      type="button"
+      aria-label="Dismiss filter notice"
+      @click="pausedFilter = null"
+    >
+      Dismiss
+    </button>
+  </div>
   <LoadingState v-if="store.loading" :message="`Loading ${store.source?.name ?? 'report'}`" />
   <ErrorState v-else-if="store.error" :error="store.error" />
   <div
@@ -212,17 +410,25 @@ watch([selectedPk, index], ([pk, current]) => {
     <p>No report loaded.</p>
     <RouterLink to="/" class="text-link hover:underline">Load a model</RouterLink>
   </div>
-  <div v-else-if="index" class="flex min-h-0 flex-1 flex-col" data-testid="report-page">
+  <div
+    v-else-if="index"
+    class="flex min-h-0 min-w-0 flex-1 flex-col"
+    :class="{ 'report-dashboard': showsDashboard }"
+    data-testid="report-page"
+  >
     <!-- the bar is about the tables, and on a narrow window the inspector stands in their place:
     it gives its rows to the element which is read -->
     <TypeBar
-      v-if="model"
-      v-show="!(narrow && selectedPk)"
+      v-if="model && !(showsDashboard && !narrow)"
+      v-show="!(narrow && selectedPk && !equationFocus)"
       :index="index"
       :model="model"
       :counts="counts"
     />
-    <nav v-else class="flex items-center gap-4 border-b border-gray-200 px-4 py-2 text-sm">
+    <nav
+      v-else-if="!model"
+      class="flex items-center gap-4 border-b border-gray-200 px-4 py-2 text-sm"
+    >
       <ViewSwitch :has-equations="false" /><button
         type="button"
         @click="view.select(index.document.pk)"
@@ -233,8 +439,19 @@ watch([selectedPk, index], ([pk, current]) => {
     <!-- the inspector is the second pane: the tables a reader selects in stand at the left, where
     a reader begins, and the element which is read opens at the right of them, the side a panel
     of details takes in most applications -->
+    <ExplorerWorkspace
+      v-if="showsDashboard && !narrow && entry"
+      :index="index"
+      :model="model"
+      :location="entry"
+      :sections="workspaceSections"
+      :empty-message="emptyMessage"
+      :reveal="searchSelection"
+      :equation-reveal="inspectionEquation"
+      :source-request="sourceRequest"
+    />
     <SplitPane
-      v-if="!narrow"
+      v-else-if="!narrow"
       direction="horizontal"
       storage-key="inspector-width"
       :initial="INSPECTOR_WIDTH"
@@ -244,31 +461,58 @@ watch([selectedPk, index], ([pk, current]) => {
     >
       <template #first>
         <NetworkView v-if="showsNetwork" :index="index" :model="model" />
-        <EquationsView v-else-if="showsEquations && entry" :index="index" :location="entry" />
+        <ModelMathPanel
+          v-else-if="showsEquations && entry"
+          :index="index"
+          :model="model"
+          :location="entry"
+          :embedded="false"
+          :search-target="searchTarget"
+        />
         <ReportTables v-else :sections="visibleSections" :empty-message="emptyMessage" />
       </template>
       <template #second>
-        <InspectorPanel v-if="selectedPk" :pk="selectedPk" />
+        <InspectorPanel v-if="selectedPk" :pk="selectedPk" :source-request="sourceToken" />
       </template>
     </SplitPane>
     <!-- a narrow window has no room for the two next to each other: the tables are the page, and
     the element a reader selects takes their place until the reader returns. The tables stay
     mounted below it, so that they are where the reader left them -->
     <div v-else class="flex min-h-0 flex-1 flex-col" data-testid="report-stack">
-      <InspectorPanel v-if="selectedPk" :pk="selectedPk" class="min-h-0 flex-1" />
+      <button
+        v-if="equationFocus && selectedPk"
+        type="button"
+        class="min-h-6 shrink-0 border-b border-gray-200 bg-white px-3 py-1 text-left text-xs text-link"
+        data-testid="equation-return-details"
+        @click="equationFocus = false"
+      >
+        Back to selected object details
+      </button>
+      <InspectorPanel
+        v-if="selectedPk && !equationFocus"
+        :pk="selectedPk"
+        :source-request="sourceToken"
+        class="min-h-0 flex-1"
+      />
       <NetworkView
-        v-if="showsNetwork"
-        v-show="!selectedPk"
+        v-if="showsNetwork || (showsDashboard && !search.trim())"
+        v-show="!selectedPk || equationFocus"
         class="min-h-0 flex-1"
         :index="index"
         :model="model"
+        :theme="showsDashboard ? theme : undefined"
+        :embedded="showsDashboard"
       />
-      <EquationsView
+      <ModelMathPanel
         v-else-if="showsEquations && entry"
-        v-show="!selectedPk"
+        v-show="!selectedPk || equationFocus"
         class="min-h-0 flex-1"
         :index="index"
+        :model="model"
         :location="entry"
+        :embedded="false"
+        :search-target="searchTarget"
+        @symbol-select="equationFocus = false"
       />
       <ReportTables
         v-else
@@ -280,7 +524,7 @@ watch([selectedPk, index], ([pk, current]) => {
     </div>
     <!-- a narrow window leaves the footer to the home page and the examples page, the height it
     takes is the height the report is read in -->
-    <AppFooter dense class="max-md:hidden" />
+    <AppFooter dense :compact="showsDashboard" class="max-md:hidden" />
     <!-- the explanation of the entry the route names, mounted once for the whole page: every
     label which opens one opens it here -->
     <HelpDialog />

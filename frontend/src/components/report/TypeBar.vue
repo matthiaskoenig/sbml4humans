@@ -44,7 +44,9 @@ const showsEquations = computed(() => hasEquations.value && view.state.value.vie
  * the bar at all. The count of a type is its number of elements, which a search does not change,
  * so the entries of the bar stay the same while a search runs. */
 const types = computed<ElementTypeInfo[]>(() =>
-  showsEquations.value || view.state.value.view === "network"
+  showsEquations.value ||
+  view.state.value.view === "network" ||
+  view.state.value.view === "dashboard"
     ? []
     : ELEMENT_TYPES.filter(
         (info) =>
@@ -115,7 +117,7 @@ function selectedClass(pk: string): string {
   <!-- one row of entries which wraps onto as many lines as the model needs: the document and the
   model of the report first, then the types the model uses -->
   <nav
-    class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b border-gray-200 px-4 py-1.5 text-sm max-md:gap-x-3"
+    class="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b border-gray-200 px-4 py-1.5 text-sm max-md:gap-x-3"
     data-testid="type-bar"
   >
     <ViewSwitch :has-equations="hasEquations" />

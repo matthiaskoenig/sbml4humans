@@ -123,10 +123,12 @@ def report_for_example(example: ExampleMetaData) -> ReportResponse:
     return report_for_path(example.file, trusted=True, source_entry=example.location)
 
 
-def ode_for_example(example: ExampleMetaData, fmt: str) -> OdeFile:
-    """Export the example through the shared Rust source and ODE pipeline."""
+def ode_for_example(
+    example: ExampleMetaData, fmt: str, location: str | None = None
+) -> OdeFile:
+    """Export the requested SBML entry of the example's admitted source."""
     return isolated_ode_for_path(
-        example.file, fmt, trusted=True, source_entry=example.location
+        example.file, fmt, location, trusted=True, source_entry=example.location
     )
 
 

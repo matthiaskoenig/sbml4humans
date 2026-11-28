@@ -47,6 +47,31 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
       <a href="https://sbml.org" class="text-link hover:underline">SBML</a> models.
     </p>
 
+    <section
+      class="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4"
+      aria-labelledby="get-started"
+    >
+      <h2 id="get-started" class="text-base font-semibold text-gray-900">Get started</h2>
+      <p class="mt-1 text-sm text-gray-600">
+        Explore the Repressilator, a small gene regulation model, with linked network, tables and
+        equations.
+      </p>
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+        <RouterLink
+          :to="{ name: 'example', params: { id: 'BIOMD0000000012' } }"
+          class="inline-flex min-h-9 items-center rounded bg-gray-900 px-3 py-1.5 font-medium text-white hover:bg-gray-800"
+          data-testid="home-repressilator-link"
+          >Explore the Repressilator</RouterLink
+        >
+        <RouterLink
+          :to="{ name: 'examples' }"
+          class="inline-flex min-h-9 items-center text-link hover:underline"
+          data-testid="home-examples-link"
+          >Browse examples</RouterLink
+        >
+      </div>
+    </section>
+
     <div class="mt-8 flex gap-1 border-b border-gray-200" role="tablist">
       <button
         v-for="item in TABS"
@@ -92,16 +117,6 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
         <ErrorState v-if="store.error" :error="store.error" />
       </template>
     </div>
-
-    <p class="mt-8 text-sm text-gray-600">
-      Or browse the
-      <RouterLink
-        :to="{ name: 'examples' }"
-        class="text-link hover:underline"
-        data-testid="home-examples-link"
-        >examples</RouterLink
-      >.
-    </p>
 
     <AppFooter />
   </main>

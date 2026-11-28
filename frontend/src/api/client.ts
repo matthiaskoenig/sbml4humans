@@ -1,4 +1,13 @@
-import type { ExampleMetaData, ReportResponse, ValidationResponse } from "@/api/types";
+import type {
+  BioModelsCuration,
+  BioModelsDetail,
+  BioModelsResults,
+  ExampleMetaData,
+  ExampleRelease,
+  ExampleRepository,
+  ReportResponse,
+  ValidationResponse,
+} from "@/api/types";
 import type { AnnotationResource } from "@/types/annotation";
 
 const API_URL: string = import.meta.env.VITE_API_URL;
@@ -93,8 +102,15 @@ async function request<T>(
     throw new ApiError(body.errors[0] ?? "Unknown error", body.errors[1] ?? null, body.warnings);
   }
   if (!response.ok) {
+    const detail =
+      typeof body === "object" &&
+      body !== null &&
+      "detail" in body &&
+      typeof body.detail === "string"
+        ? body.detail
+        : null;
     throw new ApiError(
-      `The backend answered with status ${response.status}`,
+      detail ?? `The backend answered with status ${response.status}`,
       null,
       [],
       response.status,
@@ -200,8 +216,15 @@ function odeQuery(
   return params.toString();
 }
 
-export function getExampleOde(id: string, format: OdeFormat): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/examples/${encodeURIComponent(id)}?${odeQuery(format)}`, format);
+export function getExampleOde(
+  id: string,
+  format: OdeFormat,
+  location?: string | null,
+): Promise<OdeDownloadFile> {
+  return requestFile(
+    `/ode/examples/${encodeURIComponent(id)}?${odeQuery(format, location)}`,
+    format,
+  );
 }
 
 export function getUrlOde(
@@ -263,6 +286,31 @@ export function postContentOde(
 export async function getExamples(): Promise<ExampleMetaData[]> {
   const body = await request<{ examples: ExampleMetaData[] }>("/examples");
   return body.examples;
+}
+
+/** Read the registered research models independently of the bundled examples. */
+export async function getExampleCatalog(): Promise<ExampleRepository[]> {
+  const body = await request<{ repositories: ExampleRepository[] }>("/example-catalog");
+  return body.repositories;
+}
+
+/** Resolve immutable OMEX assets from the latest stable release of a registered model. */
+export function getExampleRelease(id: string): Promise<ExampleRelease> {
+  return request<ExampleRelease>(`/example-catalog/${encodeURIComponent(id)}/latest`);
+}
+
+export function searchBioModels(
+  q: string,
+  curation: BioModelsCuration,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<BioModelsResults> {
+  const query = new URLSearchParams({ q, curation, offset: String(offset) });
+  return request<BioModelsResults>(`/biomodels/search?${query}`, { signal });
+}
+
+export function getBioModelsModel(id: string, signal?: AbortSignal): Promise<BioModelsDetail> {
+  return request<BioModelsDetail>(`/biomodels/${encodeURIComponent(id)}`, { signal });
 }
 
 /** Fetch the report of one example by its id. */

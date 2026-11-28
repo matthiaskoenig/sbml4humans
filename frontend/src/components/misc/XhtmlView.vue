@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import MissingValue from "@/components/misc/MissingValue.vue";
 import { sanitizeNotes } from "@/report/notes";
 
 /** The XHTML an element carries, rendered with the markup the report allows: the notes of every
@@ -13,7 +14,7 @@ const html = computed(() => (props.xhtml ? sanitizeNotes(props.xhtml) : ""));
 </script>
 
 <template>
-  <p v-if="!html" class="text-gray-400">-</p>
+  <MissingValue v-if="!html" />
   <!-- eslint-disable-next-line vue/no-v-html -->
   <div v-else class="notes-html" :data-testid="testid" v-html="html" />
 </template>

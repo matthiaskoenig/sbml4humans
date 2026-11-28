@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { REPOSITORY, openExample, query } from "./helpers";
+import { REPOSITORY, expectReport, focusTables, openExample, query } from "./helpers";
 
 // `CompModels` is an archive of a comp model, `omex_comp.xml`, whose five submodels instantiate
 // the model of another entry, `omex_minimal.xml`, through external model definitions: the
@@ -62,7 +62,7 @@ test.describe("external model definitions", () => {
   test("names the model and the document at the external model definition", async ({ page }) => {
     await openExample(page, "CompModels", 60_000);
     await page.goto(
-      `/examples/CompModels?entry=${encodeURIComponent(COMP)}&pk=${encodeURIComponent("document/ExternalModelDefinition:emd0")}`,
+      `/examples/CompModels?view=tables&entry=${encodeURIComponent(COMP)}&pk=${encodeURIComponent("document/ExternalModelDefinition:emd0")}`,
     );
     const inspector = page.getByTestId("inspector");
     await expect(inspector.getByTestId("resolution-status")).toHaveText("resolved");
@@ -76,7 +76,8 @@ test.describe("external model definitions", () => {
   test("says that an upload of the file alone has no document to follow", async ({ page }) => {
     await page.goto("/");
     await page.getByTestId("file-input").setInputFiles(COMP_FILE);
-    await expect(page.getByTestId("report-page")).toBeVisible({ timeout: 30_000 });
+    await expectReport(page);
+    await focusTables(page);
     await row(page, "Submodel:submodel0").click();
     const inspector = page.getByTestId("inspector");
     await expect(inspector.getByTestId("resolution-status")).toHaveText(

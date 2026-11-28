@@ -66,6 +66,41 @@ def test_ode_of_example(
     _check_download(response, filename, contains)
 
 
+def test_ode_of_example_archive_entries(client: TestClient) -> None:
+    """The default and explicit locations share one archive but export distinct models."""
+    url = "/api/ode/examples/icg_model"
+    master = client.get(url, params={"format": "python"})
+    _check_download(master, "icg_body.py", "def f_dxdt(")
+
+    liver_params = {"format": "python", "location": "./models/icg_liver.xml"}
+    liver = client.get(url, params=liver_params)
+    _check_download(liver, "icg_liver.py", "def f_dxdt(")
+    assert liver.content != master.content
+
+    body = client.get(
+        url, params={"format": "python", "location": "./models/icg_body_flat.xml"}
+    )
+    assert body.content == master.content
+    assert client.get(url, params=liver_params).content == liver.content
+
+    missing = "./models/not-present.xml"
+    _check_error(
+        client.get(url, params={"format": "python", "location": missing}), missing
+    )
+
+
+def test_ode_of_curated_example_with_report_location(client: TestClient) -> None:
+    """An explicit report location keeps the curated example's underlying archive selection."""
+    entries = client.get(f"/api/examples/{EXAMPLE}").json()["reports"]
+    assert len(entries) == 1
+    location = next(iter(entries))
+    url = f"/api/ode/examples/{EXAMPLE}"
+    default = client.get(url, params={"format": "python"})
+    selected = client.get(url, params={"format": "python", "location": location})
+    _check_download(selected, f"{EXAMPLE}.py", "def f_dxdt(")
+    assert selected.content == default.content
+
+
 def test_ode_of_file(client: TestClient) -> None:
     """An uploaded file."""
     response = client.post(

@@ -8,20 +8,43 @@ const props = withDefaults(
     direction: "horizontal" | "vertical";
     storageKey: string;
     initial: number;
+    modelValue?: number;
     min?: number;
     collapsed?: boolean;
+    /** Keep a collapsed pane mounted as a compact header instead of removing it. */
+    collapsedSize?: number;
     sizedPane?: "first" | "second";
+    handleName?: string;
+    handleLabel?: string;
   }>(),
-  { min: 120, collapsed: false, sizedPane: "first" },
+  {
+    modelValue: undefined,
+    min: 120,
+    collapsed: false,
+    collapsedSize: 0,
+    sizedPane: "first",
+    handleName: undefined,
+    handleLabel: "resize the panes",
+  },
 );
+const emit = defineEmits<{ "update:modelValue": [size: number] }>();
 
 const key = computed(() => `sbml4humans.split.${props.storageKey}`);
 /** The size the reader asked for, which is the one remembered. */
-const preferred = ref(Number(readStorage(key.value)) || props.initial);
+const localPreferred = ref(Number(readStorage(key.value)) || props.initial);
+const preferred = computed({
+  get: () => props.modelValue ?? localPreferred.value,
+  set: (value: number) => {
+    localPreferred.value = value;
+    emit("update:modelValue", value);
+  },
+});
 /** The size of the container along the split, zero until the first layout is measured. */
 const available = ref(0);
 const container = ref<HTMLElement | null>(null);
 const horizontal = computed(() => props.direction === "horizontal");
+let observer: ResizeObserver | null = null;
+let resizeFrame = 0;
 
 /** The pane shows as much of the size the reader asked for as this window allows: a size dragged
  * on a wide screen would otherwise squeeze the other pane away on a narrow one, and the reader
@@ -42,46 +65,82 @@ function measure(): void {
 onMounted(() => {
   measure();
   window.addEventListener("resize", measure);
+  if (typeof ResizeObserver !== "undefined" && container.value) {
+    observer = new ResizeObserver(() => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(measure);
+    });
+    observer.observe(container.value);
+  }
 });
 
-let dragging = false;
+let drag: {
+  pointer: number;
+  coordinate: number;
+  value: number;
+  preferred: number;
+  cursor: string;
+  userSelect: string;
+} | null = null;
 
 /** One arrow key press, in px. */
 const STEP = 16;
 
 function onPointerDown(event: PointerEvent): void {
-  dragging = true;
-  (event.target as HTMLElement).setPointerCapture(event.pointerId);
+  if (drag || event.button !== 0 || event.isPrimary === false) return;
+  event.preventDefault();
+  drag = {
+    pointer: event.pointerId,
+    coordinate: horizontal.value ? event.clientX : event.clientY,
+    value: size.value,
+    preferred: preferred.value,
+    cursor: document.body.style.cursor,
+    userSelect: document.body.style.userSelect,
+  };
+  const handle = event.currentTarget as HTMLElement;
+  handle.focus({ preventScroll: true });
+  handle.setPointerCapture(event.pointerId);
   document.body.style.cursor = horizontal.value ? "col-resize" : "row-resize";
   document.body.style.userSelect = "none";
 }
 
 function onPointerMove(event: PointerEvent): void {
-  if (!dragging || !container.value) return;
+  if (!drag || drag.pointer !== event.pointerId || !container.value) return;
   const rect = container.value.getBoundingClientRect();
-  const fromStart = horizontal.value ? event.clientX - rect.left : event.clientY - rect.top;
   const total = horizontal.value ? rect.width : rect.height;
   available.value = total;
-  const next = props.sizedPane === "first" ? fromStart : total - fromStart;
-  preferred.value = Math.min(Math.max(next, props.min), total - props.min);
+  const coordinate = horizontal.value ? event.clientX : event.clientY;
+  const delta = (coordinate - drag.coordinate) * (props.sizedPane === "first" ? 1 : -1);
+  preferred.value = Math.min(
+    Math.max(drag.value + delta, props.min),
+    Math.max(total - props.min, props.min),
+  );
 }
 
-function onPointerUp(): void {
-  if (!dragging) return;
-  dragging = false;
-  document.body.style.cursor = "";
-  document.body.style.userSelect = "";
-  writeStorage(key.value, String(Math.round(preferred.value)));
+function onPointerUp(cancel = false): void {
+  if (!drag) return;
+  preferred.value = cancel ? drag.preferred : Math.round(preferred.value);
+  document.body.style.cursor = drag.cursor;
+  document.body.style.userSelect = drag.userSelect;
+  if (!cancel) writeStorage(key.value, String(preferred.value));
+  drag = null;
 }
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", measure);
-  onPointerUp();
+  observer?.disconnect();
+  cancelAnimationFrame(resizeFrame);
+  onPointerUp(true);
 });
 
 /** The keyboard path of the separator: the arrow keys along the split move it by `STEP`, within
  * the same bounds as the drag, and remember the size like the end of a drag does. */
 function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && drag) {
+    event.preventDefault();
+    onPointerUp(true);
+    return;
+  }
   const keys = horizontal.value ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
   const index = keys.indexOf(event.key);
   if (index < 0) return;
@@ -100,10 +159,13 @@ function onKeyDown(event: KeyboardEvent): void {
 }
 
 const valueNow = computed(() => Math.round(size.value));
+const renderedSize = computed(() =>
+  props.collapsed && props.collapsedSize > 0 ? props.collapsedSize : size.value,
+);
 
 const sizedStyle = computed(() => ({
-  flex: `0 0 ${size.value}px`,
-  [horizontal.value ? "width" : "height"]: `${size.value}px`,
+  flex: `0 0 ${renderedSize.value}px`,
+  [horizontal.value ? "width" : "height"]: `${renderedSize.value}px`,
 }));
 </script>
 
@@ -116,7 +178,7 @@ const sizedStyle = computed(() => ({
     :class="horizontal ? 'flex-row' : 'flex-col'"
   >
     <div
-      v-if="!(collapsed && sizedPane === 'first')"
+      v-if="!(collapsed && sizedPane === 'first') || collapsedSize > 0"
       class="flex min-h-0 min-w-0 flex-col overflow-hidden"
       :class="sizedPane === 'first' ? '' : 'flex-1'"
       :style="sizedPane === 'first' ? sizedStyle : undefined"
@@ -125,22 +187,26 @@ const sizedStyle = computed(() => ({
     </div>
     <div
       v-if="!collapsed"
-      class="shrink-0 bg-gray-200 hover:bg-gray-400"
+      class="relative shrink-0 touch-none bg-gray-200 hover:bg-gray-400"
       :class="horizontal ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'"
       role="separator"
       tabindex="0"
-      aria-label="resize the panes"
+      :aria-label="handleLabel"
       :aria-orientation="horizontal ? 'vertical' : 'horizontal'"
       :aria-valuenow="valueNow"
+      :aria-valuemin="min"
+      :aria-valuemax="Math.max(min, Math.round(available - min))"
       data-testid="split-handle"
+      :data-workspace-resize="handleName"
       @keydown="onKeyDown"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
+      @pointerup="onPointerUp()"
+      @pointercancel="onPointerUp(true)"
+      @lostpointercapture="onPointerUp()"
     />
     <div
-      v-if="!(collapsed && sizedPane === 'second')"
+      v-if="!(collapsed && sizedPane === 'second') || collapsedSize > 0"
       class="flex min-h-0 min-w-0 flex-col overflow-hidden"
       :class="sizedPane === 'second' ? '' : 'flex-1'"
       :style="sizedPane === 'second' ? sizedStyle : undefined"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import MissingValue from "@/components/misc/MissingValue.vue";
 
 // The sign of an input says whether the species it names activates or inhibits the transition
 // (qual §3.6.1). It is what turns the inputs and outputs of a model into a picture of
@@ -31,5 +32,5 @@ const color = computed(() => {
     data-testid="qual-sign"
     >{{ glyph }}</span
   >
-  <span v-else class="text-gray-400">-</span>
+  <MissingValue v-else />
 </template>
