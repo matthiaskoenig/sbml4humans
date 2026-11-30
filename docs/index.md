@@ -51,7 +51,7 @@ If a term of a report is unfamiliar, the [reference](reference/index.md) explain
 
 If you use SBML4Humans please cite the archived software on [Zenodo](https://doi.org/10.5281/zenodo.22827237):
 
-> König, M., & Das, S. (2026). *SBML4Humans: interactive reports of SBML models* (Version 0.14.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24638229
+> König, M., & Das, S. (2026). *SBML4Humans: interactive reports of SBML models* (Version 0.15.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24689316
 
 ```bibtex
 @software{koenig_sbml4humans,
@@ -59,10 +59,10 @@ If you use SBML4Humans please cite the archived software on [Zenodo](https://doi
   title     = {SBML4Humans: interactive reports of SBML models},
   year      = {2026},
   month     = nov,
-  version   = {0.14.0},
+  version   = {0.15.0},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.24638229},
-  url       = {https://doi.org/10.5281/zenodo.24638229},
+  doi       = {10.5281/zenodo.24689316},
+  url       = {https://doi.org/10.5281/zenodo.24689316},
 }
 ```
 

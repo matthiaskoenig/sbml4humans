@@ -13,10 +13,10 @@ identifiers:
     value: 10.5281/zenodo.22827237
     description: the concept doi of all versions
   - type: doi
-    value: 10.5281/zenodo.24638229
-    description: the doi of version 0.14.0
+    value: 10.5281/zenodo.24689316
+    description: the doi of version 0.15.0
 repository-code: "https://github.com/matthiaskoenig/sbml4humans"
 url: "https://sbml4humans.de"
 license: MIT
-version: 0.14.0
-date-released: "2026-11-29"
+version: 0.15.0
+date-released: "2026-11-30"
