@@ -12,4 +12,4 @@ Three missing cache entries were recovered from their immutable originals. Expos
 
 Run `python3 scripts/sync_physiome_examples.py` to regenerate the frontend catalog from the reviewed evidence. The script validates pinned URLs and hashes and uses the frontend's installed formatter. The app links the original files instead of redistributing them. Each card links its Physiome exposure for authorship, citation and individual license information. Source and collection metadata remain independent of live release lookups and bundled example availability.
 
-The shared source changes are reviewed in [sbml4humans-core PR 22](https://github.com/matthiaskoenig/sbml4humans-core/pull/22) and [sbmlsim-core PR 222](https://github.com/matthiaskoenig/sbmlsim-core/pull/222). Application artifacts record their exact public source revisions.
+The shared source changes are merged in [sbml4humans-core PR 22](https://github.com/matthiaskoenig/sbml4humans-core/pull/22) and [sbmlsim-core PR 222](https://github.com/matthiaskoenig/sbmlsim-core/pull/222). Application artifacts record their exact public source revisions.

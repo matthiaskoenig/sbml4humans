@@ -94,7 +94,7 @@ def test_every_ode_format_matches_the_independent_reference(expected: dict) -> N
     # The dependency pin advances the generator banner; keep all other bytes
     # checked against the independently captured fixture.
     expected_content = expected["content"].replace(
-        "sbmlsim-core 0.36.0", "sbmlsim-core 0.51.0", 1
+        "sbmlsim-core 0.36.0", "sbmlsim-core 0.51.1", 1
     )
     assert actual.content == expected_content
 
