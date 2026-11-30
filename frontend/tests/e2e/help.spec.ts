@@ -239,7 +239,8 @@ test.describe("the help dialog", () => {
     // the square around the icon is the target of a click which lands next to it, and that click
     // explains the column instead of sorting it
     await header.hover();
-    await page.mouse.click(help.x - 5, help.y + help.height / 2 + 5);
+    const currentHelp = (await header.getByTestId("help-button").boundingBox())!;
+    await page.mouse.click(currentHelp.x - 5, currentHelp.y + currentHelp.height / 2 + 5);
     await expect(page.getByTestId("help-dialog")).toBeVisible();
     await expect.poll(() => query(page, "help")).toBe("types/Species/compartment");
     await expect(header).toHaveAttribute("aria-sort", "none");

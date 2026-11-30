@@ -68,6 +68,7 @@ const listOf = new ReportIndex(loadReport("list_of"));
  * the given source, nothing else, so the numbers stay exact and independent of the fixtures. */
 function fakeLinksIndex(bySource: Record<string, string[]>): ReportIndex {
   const index = {
+    has: () => false,
     references: (pk: string) =>
       (bySource[pk] ?? []).map((target) => ({ source: pk, target, kind: "compartment" as const })),
     referencedBy: () => [],

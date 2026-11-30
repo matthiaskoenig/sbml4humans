@@ -27,7 +27,7 @@ function onDrop(event: DragEvent): void {
     @drop.prevent="onDrop"
   >
     <UploadIcon class="size-6 text-gray-400" />
-    <p class="text-sm text-gray-600">Drop an SBML file or a COMBINE archive here, or</p>
+    <p class="text-sm text-gray-600">Drop an SBML or CellML file, or a COMBINE archive here, or</p>
     <button
       type="button"
       class="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
@@ -39,7 +39,7 @@ function onDrop(event: DragEvent): void {
       ref="input"
       type="file"
       class="hidden"
-      accept=".xml,.sbml,.gz,.omex,.zip"
+      accept=".xml,.sbml,.cellml,.gz,.omex,.zip"
       data-testid="file-input"
       @change="pick(($event.target as HTMLInputElement).files)"
     />

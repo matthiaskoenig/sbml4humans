@@ -8,7 +8,7 @@ describe("equation typography", () => {
     const original = String.raw`\frac{\mathrm{d}\,\htmlData{pk=body/Species:LI__icg_bi}{\mathrm{LI}_{\mathrm{\_icg\_bi}}}}{\mathrm{d}t}`;
     const formatted = mathTypography(original);
     expect(formatted).toContain(
-      String.raw`\htmlData{pk=body/Species:LI__icg_bi}{\mathord{\mathrm{LI}\!:\!\mathrm{icg}_{\mathrm{bi}}}}`,
+      String.raw`\htmlData{pk=body/Species:LI__icg_bi}{\mathord{\mathrm{LI}\mathord{:}\mathrm{icg}_{\mathrm{bi}}}}`,
     );
     expect(formatted).toContain(String.raw`\frac{\mathrm{d}`);
     const html = renderLatex(original, { links: true });
@@ -29,9 +29,9 @@ describe("equation typography", () => {
     const original = String.raw`\mathrm{organ}_{\mathrm{\_LI\_\_tau\_mRNA}} + A_{\mathrm{\_S2}}`;
     const formatted = mathTypography(original);
     expect(formatted).toContain(
-      String.raw`\mathord{\mathrm{organ}\!:\!\mathrm{LI}\!:\!\mathrm{tau}_{\mathrm{mRNA}}}`,
+      String.raw`\mathord{\mathrm{organ}\mathord{:}\mathrm{LI}\mathord{:}\mathrm{tau}_{\mathrm{mRNA}}}`,
     );
-    expect(formatted).toContain(String.raw`\mathord{\mathrm{A}\!:\!\mathrm{S2}}`);
+    expect(formatted).toContain(String.raw`\mathord{\mathrm{A}\mathord{:}\mathrm{S2}}`);
     expect(renderLatex(original)).not.toContain("katex-error");
   });
 

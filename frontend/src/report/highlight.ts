@@ -9,6 +9,7 @@ export const HIGHLIGHT_LIMIT = 200_000;
 
 /** The grammar of Shiki of each format of sbmlsim-core. */
 const LANGUAGES = {
+  antimony: "antimony",
   python: "python",
   diffrax: "python",
   julia: "julia",
@@ -30,6 +31,34 @@ async function grammar(json: Promise<{ default: object }>): Promise<LanguageRegi
 }
 
 const grammars: Record<Language, () => Promise<LanguageRegistration[]>> = {
+  antimony: async () => [
+    {
+      name: "antimony",
+      scopeName: "source.antimony",
+      repository: {},
+      patterns: [
+        { name: "comment.line.double-slash.antimony", begin: "//", end: "$" },
+        { name: "comment.block.antimony", begin: "/\\*", end: "\\*/" },
+        {
+          name: "string.quoted.double.antimony",
+          begin: '"',
+          end: '"',
+          patterns: [{ match: "\\\\.", name: "constant.character.escape.antimony" }],
+        },
+        {
+          name: "keyword.control.antimony",
+          match:
+            "\\b(model|end|function|species|compartment|const|var|unit|in|is|has|at|after|priority|import|delete|substanceOnly|timeconv|extentconv)\\b",
+        },
+        { name: "constant.language.antimony", match: "\\b(true|false|time|avogadro|inf|nan)\\b" },
+        {
+          name: "constant.numeric.antimony",
+          match: "\\b[0-9]+(?:\\.[0-9]*)?(?:[eE][+-]?[0-9]+)?\\b",
+        },
+        { name: "keyword.operator.antimony", match: "<?[-=]?>|:=|[+*/^=<>!-]" },
+      ],
+    },
+  ],
   python: () => Promise.all([grammar(import("tm-grammars/grammars/python.json"))]),
   julia: () => Promise.all([grammar(import("tm-grammars/grammars/julia.json"))]),
   r: () => Promise.all([grammar(import("tm-grammars/grammars/r.json"))]),

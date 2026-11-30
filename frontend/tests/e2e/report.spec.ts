@@ -184,12 +184,12 @@ test.describe("repressilator", () => {
     expect(await ids()).toEqual(["PX", "PY", "PZ", "X", "Z", "Y"]);
   });
 
-  test("hovering a formula shows its tooltip below it", async ({ page }) => {
-    const math = page.getByTestId("table-Reaction").getByTestId("math").first();
-    // a scroll hides the tooltip: scroll first and let the scroll events pass before hovering
+  test("hovering an authored formula in Details shows its tooltip below it", async ({ page }) => {
+    await page.getByTestId("table-AssignmentRule").locator("tbody tr[data-pk]").first().click();
+    const math = page.getByTestId("attributes-column").getByTestId("math").first();
     await math.scrollIntoViewIfNeeded();
     await page.evaluate(
-      "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
     await math.hover();
     const tooltip = page.getByRole("tooltip");

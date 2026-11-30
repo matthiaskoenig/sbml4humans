@@ -2,6 +2,32 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.15.0
+
+Explore CellML alongside SBML, inspect complete Antimony reports, and follow comp tissue definitions into their own synchronized equations, tables and network.
+
+### Equations and model exploration
+
+- Choose Math, executable Code or Reports in the Equations heading. Reports include complete-model Antimony, Markdown, Typst and LaTeX. Downloads preserve the selected source entry and model definition.
+- Render algebraic residuals and delayed expressions in Math and mathematical documents. Executable exports explain their unsupported DAE/DDE constructs while Math retains the supported equations.
+- Follow a submodel's modelRef or Explore definition to select its authored ModelDefinition. Definition equations include nested composition; Open composition returns to parent equations with instance replacements, deletions and conversion factors. This fixes the standardized tissue definitions in the apixaban model.
+- Generate definition equations on demand with cancellation, bounded caches and existing expansion limits. Canonical model keys and archive entries keep repeated identifiers separate. Unknown scopes never silently export the parent model.
+- Put defining equations last in tables and show them in object attributes, with shared expansion controls and symbol selection. Keep long authored formulas available as compact text.
+- Distinguish workspace headings from equation and model subsections, strengthen panel boundaries, and make the model title prominent. Simplify warnings, time notation and composed tissue prefixes.
+
+### CellML and examples
+
+- Open CellML 1.0, 1.1 and 2.0 files, pasted content, gzip and declared COMBINE entries through the released SBML2CellML Rust converter in both native and browser processing.
+- Retain conversion provenance and warnings. Unflattened imports and unsupported conversion constructs fail explicitly; RDF annotations are not transferred by the converter.
+- Browse 100 pinned Physiome examples, tagged CellML, with source attribution, package evidence and discoverable failure reasons. Native verification produces 92 reports, including 91 with equations; eight sources remain unavailable.
+- Use the SBML4Humans icon on model-opening actions and remove the duplicated Repressilator example.
+
+### Deployment and maintenance
+
+- Replace application Nginx with pinned Caddy containers and document automatic ACME certificate renewal for supported edge hosts. Keep deployment a manual Docker and shell-script rollout.
+- Build before activation, gate activation on health checks and retain rollback images and volumes. Use explicit private binds and exact trusted edge peers.
+- Refresh security controls and dependencies, keep pymetadata unchanged at 0.9.2, and publish exact native/WASM source pins for reproducible builds.
+
 ## 0.14.0
 
 Explore a model in one coordinated dashboard. The network, tables, equations and object details stay visible together, with a shared selection highlight and a dark theme by default.

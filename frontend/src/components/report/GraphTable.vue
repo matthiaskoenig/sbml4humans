@@ -214,10 +214,22 @@ watch(
     }
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    // Updating the virtual window can resize the observed table. Measure on the next frame
+    // instead of changing its geometry during ResizeObserver delivery.
+    let resizeFrame = 0;
+    const observer = new ResizeObserver(() => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
+        measure();
+      });
+    });
     observer.observe(element);
     if (header) observer.observe(header);
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      observer.disconnect();
+      cancelAnimationFrame(resizeFrame);
+    });
   },
   { flush: "post" },
 );

@@ -60,7 +60,9 @@ def test_validation_and_export_do_not_download_the_url_again(
         reads.append(path.read_bytes())
         return ValidationResponse()
 
-    def export(path: Path, fmt: str, location: str | None) -> OdeFile:
+    def export(
+        path: Path, fmt: str, location: str | None, model: str | None = None
+    ) -> OdeFile:
         """Observe the same source for a later code generation request."""
         reads.append(path.read_bytes())
         return OdeFile("same.py", "same source")

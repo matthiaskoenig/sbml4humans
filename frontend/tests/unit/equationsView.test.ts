@@ -88,7 +88,7 @@ describe("EquationsView", () => {
     const wrapper = mountView(repressilator);
     expect(wrapper.find("[data-testid=equations-code]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=equation-row]").exists()).toBe(false);
-    expect(wrapper.get("[data-testid=equations-tab-julia]").attributes("aria-selected")).toBe(
+    expect(wrapper.get("[data-testid=equations-tab-code]").attributes("aria-selected")).toBe(
       "true",
     );
     await wrapper.get("[data-testid=equations-tab-math]").trigger("click");
@@ -357,9 +357,9 @@ describe("EquationsView", () => {
     expect(group("odeSystem").attributes("aria-expanded")).toBe("true");
     expect(group("reactionRates").attributes("aria-expanded")).toBe("true");
     expect(group("odeAssignments").attributes("aria-expanded")).toBe("true");
-    const format = wrapper.get("[data-testid=equations-format]");
-    expect(format.attributes("aria-label")).toBe("Equation format");
-    await format.setValue("python");
+    const format = wrapper.get("[data-testid=equations-mode]");
+    expect(format.attributes("aria-label")).toBe("Equation view");
+    await format.setValue("code");
     await flushPromises();
     expect(router.currentRoute.value.query).toMatchObject({ pk, code: "python" });
     expect(router.currentRoute.value.query.view).toBeUndefined();
@@ -389,7 +389,7 @@ describe("EquationsView", () => {
     const heading = panel.get('[data-testid="workspace-navigation-equations"]');
     const view = panel.get('[data-testid="equations-view"]');
     expect(view.find('[data-testid="equations-format"]').exists()).toBe(false);
-    expect(heading.find('[data-testid="equations-format"]').exists()).toBe(true);
+    expect(heading.find('[data-testid="equations-mode"]').exists()).toBe(true);
     const selector = heading.get<HTMLSelectElement>('[data-testid="equations-group"]');
     expect(selector.get('option[value="assignments"]').text()).toMatch(/assignment rules \(9\)/i);
     const group = view.get('[data-testid="equations-odeAssignments"]');
@@ -531,7 +531,7 @@ describe("EquationsView", () => {
     const wrapper = mountView(index);
     expect(wrapper.get("[data-testid=error-message]").text()).toBe("could not flatten");
     expect(wrapper.find("[data-testid=equation-row]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=equations-tabs]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=equations-tabs]").exists()).toBe(true);
     wrapper.unmount();
   });
 });

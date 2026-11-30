@@ -1242,10 +1242,14 @@ def ode_response(ode: OdeFile) -> Response:
     response_class=PlainTextResponse,
 )
 async def ode_of_example(
-    example_id: str, format: str, request: Request, location: str | None = None
+    example_id: str,
+    format: str,
+    request: Request,
+    location: str | None = None,
+    model: str | None = None,
 ) -> Response:
     """The ODE system of an example in a format of sbmlsim-core, as a file."""
-    key = json.dumps([example_id, format, location])
+    key = json.dumps([example_id, format, location, model])
     result = example_odes.peek(key)
     if result is None:
         result = await run_report(request, example_odes, key, work="ode system")
@@ -1254,11 +1258,12 @@ async def ode_of_example(
 
 def _build_example_ode(key: str) -> OdeFile:
     """Export one immutable example through the bounded native worker."""
-    example_id, fmt, location = json.loads(key)
+    example_id, fmt, location, *scope = json.loads(key)
+    model = scope[0] if scope else None
     example = load_examples().get(example_id)
     if example is None:
         raise ExampleNotFoundError(example_id)
-    return ode_for_example(example, fmt, location)
+    return ode_for_example(example, fmt, location, model)
 
 
 example_odes = CachedWork(
@@ -1274,10 +1279,11 @@ async def ode_of_file(
     format: str,
     request: Request,
     location: str | None = None,
+    model: str | None = None,
 ) -> Response:
     """The ODE system of an uploaded SBML file or COMBINE archive, as a file."""
     ode = await run_report(
-        request, ode_for_bytes, source.file, format, location, work="ode system"
+        request, ode_for_bytes, source.file, format, location, model, work="ode system"
     )
     return ode_response(ode)
 
@@ -1289,21 +1295,31 @@ async def ode_of_url(
     request: Request,
     snapshot: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{22}$")],
     location: str | None = None,
+    model: str | None = None,
 ) -> Response:
     """The ODE system of an SBML file or COMBINE archive behind a url, as a file.
 
     The file is admitted before the download, a busy server downloads nothing.
     """
     ode = await run_report(
-        request, ode_of_download, url, format, location, snapshot, work="ode system"
+        request,
+        ode_of_download,
+        url,
+        format,
+        location,
+        snapshot,
+        model,
+        work="ode system",
     )
     return ode_response(ode)
 
 
-def ode_of_download(url: str, fmt: str, location: str | None, snapshot: str) -> OdeFile:
+def ode_of_download(
+    url: str, fmt: str, location: str | None, snapshot: str, model: str | None = None
+) -> OdeFile:
     """Export exactly the retained source shown in the report."""
     with snapshot_path(url, snapshot, report_variant()) as path:
-        return ode_for_bytes(path, fmt, location)
+        return ode_for_bytes(path, fmt, location, model)
 
 
 @api.post("/api/ode/content", tags=["ode"], response_class=PlainTextResponse)
@@ -1311,11 +1327,12 @@ async def ode_of_content(
     request: Request,
     format: str,
     location: str | None = None,
+    model: str | None = None,
 ) -> Response:
     """The ODE system of the SBML content in the request body, as a file."""
     async with body_source(request) as path:
         ode = await run_report(
-            request, ode_for_bytes, path, format, location, work="ode system"
+            request, ode_for_bytes, path, format, location, model, work="ode system"
         )
     return ode_response(ode)
 
@@ -1327,6 +1344,7 @@ async def ode_of_upload(
     format: str,
     request: Request,
     location: str | None = None,
+    model: str | None = None,
 ) -> Response:
     """The ODE system of an upload, as a file."""
     ode = await run_report(
@@ -1336,17 +1354,22 @@ async def ode_of_upload(
         upload_id,
         format,
         location,
+        model,
         work="ode system",
     )
     return ode_response(ode)
 
 
 def ode_of_stored_source(
-    store: UploadStore, upload_id: str, fmt: str, location: str | None
+    store: UploadStore,
+    upload_id: str,
+    fmt: str,
+    location: str | None,
+    model: str | None = None,
 ) -> OdeFile:
     """Export the same immutable source retained by the report."""
     with store.lease(upload_id) as path:
-        return ode_for_bytes(path, fmt, location)
+        return ode_for_bytes(path, fmt, location, model)
 
 
 @api.get(

@@ -43,7 +43,7 @@ export function createReportSearch(
   const normalized = computed(() => searchQueryKey(query.value));
 
   watch(
-    [index, normalized, filtering, validations, annotationRevision],
+    [index, normalized, filtering, validations, annotationRevision, () => index.value?.odeSystem],
     async ([current, text, collectMatches, available], _previous, onCleanup) => {
       controller?.abort();
       error.value = null;

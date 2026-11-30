@@ -16,6 +16,8 @@ Untrusted reports and ODE files run under `isolation.REPORT_BUDGET`; validation 
 
 The process is a resource boundary, not a filesystem or network sandbox. Rust confines trusted standalone companions to their selected directory after canonical/symlink resolution; uploads and archives never discover disk neighbors. Native validation resolves only admitted documents. A selected example entry uses the same companion admission logic inside its archive directory, without Python extraction.
 
+`antimony_report.py` is a format-conversion adapter inside the existing isolated export job. Rust admits the original source bundle and enforces archive and comp budgets. The adapter rebinds every external comp reference to a numbered private file from that bundle and rejects unadmitted, absolute and network references before invoking libAntimony. It converts the complete model on demand; Python does not build reports or derive equations. Conversion warnings become source comments, and libAntimony rejection remains an export error.
+
 ## HTTP and caches
 
 `api.py` keeps the existing report, validation, ODE, example, upload and annotation endpoints. Report endpoints return final serialized bytes and retain `response_model` for OpenAPI. `report_response` sends gzip directly when accepted and decompresses in the threadpool otherwise. The middleware uses real HTTP error codes, sanitized errors and no-store private responses. Per-client fairness runs before body parsing; only exact trusted proxies may supply the client address. Startup validates the native runtime, loads lightweight Rust example metadata and starts the forkserver.

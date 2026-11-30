@@ -48,7 +48,8 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
     </h1>
     <p class="mt-2 text-gray-600">
       Interactive, human readable reports of
-      <a href="https://sbml.org" class="text-link hover:underline">SBML</a> models.
+      <a href="https://sbml.org" class="text-link hover:underline">SBML</a> and
+      <a href="https://www.cellml.org" class="text-link hover:underline">CellML</a> models.
     </p>
 
     <section

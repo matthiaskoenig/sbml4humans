@@ -1,20 +1,20 @@
 {
   "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
-  "revision": "a603942de67eaa1484655e218e05bb164652fb6e",
+  "revision": "547721fcdaeb09860c462a470d447d6db1940e16",
   "reportContract": "report/1",
   "sourceContract": "source/1",
   "hostContract": "host/1",
   "generator": "scripts/build_parser.py",
-  "schemaSha256": "15d136c4ac4ced98174e0bc3ea0396498e11094ea648da1493730e4ef8a10f43",
+  "schemaSha256": "5f07908a71b8d9ae54d56cfd2681d67aa7f59f53b422851798ae517d4046ffe2",
   "files": {
     "LICENSE": "9b4452ddb1d6f89f5e50e765e1d5eec8bd845a1333ffc2987e7e296f22ab978b",
-    "index.d.mts": "1b312b191a351aa36c5daf0929673b764e2be4e2784b6b52bc120362740defe4",
-    "index.mjs": "72a7c92bf7c2c5d051cd57019c9d6be70bd9f71a662270faa26b8342445e651e",
+    "index.d.mts": "925ebb7621d3d64f4c730bb24ba70f38d52372a8e9d72dd808e4a391b4aacc94",
+    "index.mjs": "5fe0753af3a728be27be97d9d19d8fdbc51a53af74aa3de5bb3124ee7a00e2a4",
     "package.json": "a302260780f4631e01291cc9287183bac2e5c31fe2c5de25050a8880525c93e9",
-    "report.d.ts": "5e0a4eafbf5723b44be34be7b3534cf0fd5481114837176b781a8c9ff90c0d6d",
-    "runtime/sbml4humans-core.wasm": "b8c14bd51496d380800443d6c5fcc4023f9dac1fdd8cf344a87bae3f95eb8d9c",
-    "wasm.d.mts": "9bbb6acb754e29e1c332c5ccd5d4ac68e0463396c54407e39cdb3f63b72fca0b",
-    "wasm.mjs": "ed6c52fc13da83b14bad838e4f3f5a3f4f0e35389012bd11a9de45eafbfc92ad",
-    "worker.mjs": "535341f2c6f6548cad50133e4598e8f2bd215b6cab90737ffa14f681105ca76f"
+    "report.d.ts": "ab9aab6194b07b66741c4cc5eecfe27daf6327ff2caf977dbb3d649f29c51a31",
+    "runtime/sbml4humans-core.wasm": "47a967d7ed96b49cce5c818a2cdd2de7e4785562b45ac686a3e57ad8f003f75c",
+    "wasm.d.mts": "13684ea04f75c061469d99666b179b20b591766ada68dc4fa68c858dc6cd00a9",
+    "wasm.mjs": "a56aa3689ac8c49570206bbb8a8f66e46321956d0116fe95c3949545544c09f6",
+    "worker.mjs": "54e0e72b33daaf86615822c43f461fd47a868b41ed2d7bbc54f6d77e85229a61"
   }
 }

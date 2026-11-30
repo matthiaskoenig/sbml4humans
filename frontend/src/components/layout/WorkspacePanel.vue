@@ -70,7 +70,7 @@ watch([() => props.maximized, () => props.collapsed], async () => {
           <ChevronRightIcon v-if="collapsed" class="size-3.5" />
           <ChevronDownIcon v-else class="size-3.5" />
         </button>
-        <h2 class="workspace-panel-title min-w-0 shrink-0 truncate font-semibold">{{ title }}</h2>
+        <h2 class="workspace-panel-title min-w-0 shrink-0 truncate font-bold">{{ title }}</h2>
         <div
           ref="navigation"
           class="workspace-panel-navigation flex min-w-0 flex-1 items-center gap-1"

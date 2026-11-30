@@ -133,3 +133,29 @@ describe("generated code identity", () => {
     });
   }
 });
+
+it("binds only verified main-module Antimony symbols, excluding strings, comments and child modules", () => {
+  const lines = [
+    "model child()",
+    "  PX = 1;",
+    "end",
+    "model *m()",
+    "  species PX in c;",
+    "  PX = t; // PX is metadata here",
+    '  PX is "α PX, t"; t = 2;',
+    "  /* PX",
+    "  t */ PX = 3;",
+    "end",
+  ];
+  const bound = bindCode(lines, "antimony", model);
+  expect(bound.lines.has(1)).toBe(false);
+  expect(bound.lines.get(5)?.map((ref) => lines[5]!.slice(ref.start, ref.end))).toEqual([
+    "PX",
+    "t",
+  ]);
+  expect(bound.lines.get(6)?.map((ref) => lines[6]!.slice(ref.start, ref.end))).toEqual([
+    "PX",
+    "t",
+  ]);
+  expect(bound.lines.get(8)?.map((ref) => lines[8]!.slice(ref.start, ref.end))).toEqual(["PX"]);
+});

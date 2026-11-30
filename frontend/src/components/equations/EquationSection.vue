@@ -28,10 +28,10 @@ const contentId = useId();
     :data-testid="`equations-${concept}`"
   >
     <h3
-      class="workspace-section-header flex gap-2 font-semibold"
+      class="workspace-section-header flex gap-2 font-medium text-gray-700"
       :class="
         compact
-          ? 'sticky top-0 z-10 min-h-7 items-center border-b border-gray-100 bg-gray-50 px-2 text-xs'
+          ? 'sticky top-0 z-10 min-h-6 items-center border-b border-gray-100 bg-gray-50 px-2 text-xs'
           : 'sticky top-0 z-10 items-baseline bg-white px-4 pt-3 pb-1 text-sm'
       "
     >

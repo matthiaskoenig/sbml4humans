@@ -35,11 +35,11 @@ defineExpose({ reveal });
 
 <template>
   <section ref="container" :data-testid="`inspector-section-${section}`">
-    <div class="workspace-section-header flex min-h-7 items-center gap-1">
+    <div class="workspace-section-header flex min-h-6 items-center gap-1">
       <h3 class="min-w-0 flex-1">
         <button
           type="button"
-          class="flex min-h-7 w-full items-center gap-1.5 px-2.5 text-left text-xs font-semibold text-gray-800 hover:bg-gray-50 focus-visible:-outline-offset-2"
+          class="flex min-h-6 w-full items-center gap-1.5 px-2.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:-outline-offset-2"
           :aria-expanded="open"
           :aria-controls="id"
           :data-testid="`inspector-toggle-${section}`"

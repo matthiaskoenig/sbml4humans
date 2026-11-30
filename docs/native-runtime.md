@@ -1,6 +1,6 @@
 # Native runtime
 
-SBML4Humans has one SBML implementation: Rust. FastAPI handles HTTP, uploads, downloads, caching, cancellation and worker admission. Pydantic describes the public API. Annotation HTTP services continue to use pymetadata. There is no Python SBML parser, renderer, equation generator or validation fallback.
+SBML4Humans has one SBML implementation: Rust. CellML input is adapted by the released pure Rust SBML2CellML converter inside this same native/WASM pipeline, with source provenance and warnings retained. FastAPI handles HTTP, uploads, downloads, caching, cancellation and worker admission. Pydantic describes the public API. Annotation HTTP services continue to use pymetadata. There is no Python SBML parser, renderer, equation generator or validation fallback.
 
 The shared [sbml4humans-core](https://github.com/matthiaskoenig/sbml4humans-core) reads SBML and COMBINE archives, resolves admitted companions, builds units, equations and reference graphs, and calls native libSBML for validation and validation-rule documentation. ODE code generation comes from the shared sbmlsim-core Rust crate. Browser workers use the same report implementation as import-free WASM.
 

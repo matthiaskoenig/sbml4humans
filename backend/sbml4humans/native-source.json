@@ -1,7 +1,7 @@
 {
   "generator": "scripts/build_parser.py",
   "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
-  "revision": "a603942de67eaa1484655e218e05bb164652fb6e",
+  "revision": "547721fcdaeb09860c462a470d447d6db1940e16",
   "reportContract": "report/1",
   "sourceContract": "source/1",
   "hostContract": "host/1"

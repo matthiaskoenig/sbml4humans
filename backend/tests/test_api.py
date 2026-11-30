@@ -82,7 +82,7 @@ def _rules(data: dict[str, Any], location: str = "./model.xml") -> set[int]:
 def _check_report(data: dict[str, Any]) -> None:
     """Check report data returned by the api."""
     assert "errors" not in data
-    assert set(data) == {"uid", "manifest", "reports"}
+    assert set(data) == {"uid", "manifest", "reports", "conversions"}
     assert set(data["manifest"]) == {"entries"}
     for entry in data["manifest"]["entries"]:
         assert set(entry) == {"location", "format", "master"}

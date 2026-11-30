@@ -99,7 +99,8 @@ test("the code of the equations in tabs, kept in the url", async ({ page }) => {
     await sections.evaluateAll((all) => all.map((s) => s.getAttribute("data-testid"))),
   ).toEqual(["equations-odeAssignments", "equations-reactionRates", "equations-odeSystem"]);
 
-  await page.getByTestId("equations-tab-julia").click();
+  await page.getByTestId("equations-tab-code").click();
+  await page.getByTestId("equations-format").selectOption("julia");
   await expect.poll(() => query(page, "code")).toBe("julia");
   await expect(page.getByTestId("equations-code-text")).toContainText("function f!(dx, x, p, t)");
   await expect(page.getByTestId("equations-code-filename")).toHaveText("BIOMD0000000012.jl");
@@ -107,13 +108,12 @@ test("the code of the equations in tabs, kept in the url", async ({ page }) => {
   // a reload keeps the tab
   await page.reload();
   await expectReport(page);
-  await expect(page.getByTestId("equations-tab-julia")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("equations-tab-code")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("equations-code-text")).toContainText("function f!(dx, x, p, t)");
   // the arrow keys move between the tabs
-  await page.getByTestId("equations-tab-julia").press("ArrowRight");
+  await page.getByTestId("equations-format").selectOption("r");
   await expect.poll(() => query(page, "code")).toBe("r");
-  await expect(page.getByTestId("equations-tab-r")).toBeFocused();
-  await page.getByTestId("equations-tab-diffrax").click();
+  await page.getByTestId("equations-format").selectOption("diffrax");
   await expect.poll(() => query(page, "code")).toBe("diffrax");
   await expect(page.getByTestId("equations-code-text")).toContainText("import jax");
   await expect(page.getByTestId("equations-code-filename")).toHaveText("BIOMD0000000012.py");
@@ -288,17 +288,22 @@ test("a concentration in a compartment whose size changes is diluted", async ({ 
   await expect(view.getByTestId("equation-origin").filter({ hasText: "size rate" })).toHaveCount(1);
 });
 
-test("a model with an algebraic rule names it as unsupported", async ({ page }) => {
+test("an algebraic rule renders as a residual and code explains its limitation", async ({
+  page,
+}) => {
   await openExample(page, "algebraic_rule (algebraic_rule.xml)");
   await page.getByTestId("view-equations").click();
+  const residuals = page.getByTestId("equations-odeAlgebraic");
+  await expect(residuals).toBeVisible();
+  await expect(residuals.locator(".katex-html").first()).toContainText("0=");
   const notice = page.getByTestId("equations-unsupported");
-  await expect(notice).toContainText("algebraic rule");
+  await expect(notice).toHaveCount(0);
   // code of a system without its algebraic rule would simulate another model
   const refusal = page.waitForResponse((response) => response.url().includes("/api/ode/examples/"));
-  await page.getByTestId("equations-tab-python").click();
+  await page.getByTestId("equations-tab-code").click();
   expect((await refusal).status()).toBe(422);
   await expect(page.getByTestId("equations-code-error")).toBeVisible();
-  // The report still explains the unsupported construct above the code error.
+  // Only the executable template is limited; Math continues to render the residual.
   await expect(notice).toContainText("algebraic rule");
 });
 

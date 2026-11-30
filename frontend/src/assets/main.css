@@ -17,7 +17,9 @@
   --workspace-raised: #f8fafc;
   --workspace-chrome: #ffffff;
   --workspace-header: #e1e8f1;
+  --workspace-subheader: #f0f4f8;
   --workspace-divider: #dce3ed;
+  --workspace-frame: #b9c7d8;
   --workspace-header-height: 1.75rem;
   --workspace-row-height: 1.75rem;
 }
@@ -30,7 +32,9 @@
   --workspace-raised: #243447;
   --workspace-chrome: #101a29;
   --workspace-header: #24364a;
+  --workspace-subheader: #1c2a37;
   --workspace-divider: #27364a;
+  --workspace-frame: #3d5069;
   --color-gray-50: #111c2c;
   --color-gray-100: #192639;
   --color-gray-200: #29384c;
@@ -171,11 +175,14 @@ input[type="checkbox"] {
 
 .workspace-panel {
   background-color: var(--workspace-panel);
+  border: 1px solid var(--workspace-frame);
+  border-radius: 3px;
 }
 
 .workspace-panel-header {
   background-color: var(--workspace-header);
-  border-bottom: 1px solid var(--workspace-divider);
+  border-bottom: 1px solid var(--color-gray-300);
+  color: var(--color-gray-950);
   font-family: var(--font-sans);
   font-size: 0.75rem;
   line-height: 1.25;
@@ -188,7 +195,7 @@ input[type="checkbox"] {
 
 .workspace-section-header,
 .workspace-section-header th {
-  background-color: var(--workspace-header);
+  background-color: var(--workspace-subheader);
   border-bottom: 1px solid var(--workspace-divider);
 }
 
@@ -326,8 +333,29 @@ input[type="checkbox"] {
 }
 
 .explorer-workspace [data-testid="split-handle"] {
-  background-color: var(--workspace-divider);
+  background-color: var(--workspace-background);
   z-index: 15;
+}
+
+.explorer-workspace [data-testid="split-handle"]::before {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  background-color: var(--workspace-frame);
+}
+
+.explorer-workspace [data-testid="split-handle"][aria-orientation="vertical"]::before {
+  width: 2px;
+  height: 28px;
+  top: calc(50% - 14px);
+  left: calc(50% - 1px);
+}
+
+.explorer-workspace [data-testid="split-handle"][aria-orientation="horizontal"]::before {
+  width: 28px;
+  height: 2px;
+  top: calc(50% - 1px);
+  left: calc(50% - 14px);
 }
 
 .explorer-workspace [data-testid="split-handle"]:hover,

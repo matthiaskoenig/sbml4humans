@@ -1,0 +1,7 @@
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2"><model id="implicit">
+<listOfParameters><parameter id="x" value="1" constant="false"/><parameter id="y" value="2" constant="false"/><parameter id="z" constant="false"/></listOfParameters>
+<listOfRules>
+<algebraicRule><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><minus/><ci>z</ci><ci>x</ci></apply></math></algebraicRule>
+<rateRule variable="x"><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><minus/><apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/delay">delay</csymbol><apply><plus/><ci>x</ci><ci>y</ci></apply><cn>1</cn></apply></apply></math></rateRule>
+<rateRule variable="y"><math xmlns="http://www.w3.org/1998/Math/MathML"><cn>2</cn></math></rateRule>
+</listOfRules></model></sbml>

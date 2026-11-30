@@ -1,5 +1,6 @@
 """Independent wire fixtures and the mandatory Rust backend contract."""
 
+import copy
 import gzip
 import hashlib
 import json
@@ -40,13 +41,20 @@ def test_validation_admission_rejects_dtd_before_creating_a_session(
 
 
 def normalized(response: BaseModel) -> dict:
-    """Compare original report fields separately from the new optional expansion plan."""
+    """Compare the legacy wire fields; new Math and conversion fields have dedicated tests."""
     value = json.loads(response.model_dump_json(by_alias=True))
     value["uid"] = ""
+    assert value.pop("conversions", {}) == {}
     for entry in value["reports"].values():
         entry["debug"]["jsonReportTime"] = ""
         if system := entry["report"]["odeSystem"]:
             system.pop("expansionPlan", None)
+            system.pop("algebraic", None)
+            # The legacy renderer classified DAE/DDE constructs as omissions. Their new
+            # rendering and export-only warnings are tested independently in test_api_ode.
+            system["unsupported"] = (
+                system.pop("exportWarnings", []) + system["unsupported"]
+            )
     return value
 
 
@@ -55,7 +63,14 @@ def test_reports_match_the_independent_reference(source: dict) -> None:
     """Every wire field, equation and graph survives removing the old implementation."""
     path = RESOURCES_DIR / source["path"]
     assert hashlib.sha256(path.read_bytes()).hexdigest() == source["sha256"]
-    assert normalized(report.report_for_path(path, trusted=True)) == source["report"]
+    expected = copy.deepcopy(source["report"])
+    if source["path"] == "examples/validation.xml":
+        # This intentionally invalid fixture constrains already determined quantities. The
+        # old renderer skipped its residual; the new structural analysis explains the conflict.
+        expected["reports"]["./validation.xml"]["report"]["odeSystem"][
+            "unsupported"
+        ].append({"kind": "algebraic variable matching", "element": None})
+    assert normalized(report.report_for_path(path, trusted=True)) == expected
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=lambda source: source["path"])
@@ -79,7 +94,7 @@ def test_every_ode_format_matches_the_independent_reference(expected: dict) -> N
     # The dependency pin advances the generator banner; keep all other bytes
     # checked against the independently captured fixture.
     expected_content = expected["content"].replace(
-        "sbmlsim-core 0.36.0", "sbmlsim-core 0.45.2", 1
+        "sbmlsim-core 0.36.0", "sbmlsim-core 0.51.1", 1
     )
     assert actual.content == expected_content
 

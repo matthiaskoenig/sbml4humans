@@ -30,7 +30,7 @@ An SBML file is read as a single [document](reference/sbmldocument.md) with one 
 
 ## The examples
 
-The examples page groups **PBPK**, **Tissue**, **BioModels**, and **SBML examples**. Use the category navigation, search and package filter to narrow the collection. Cards lead with readable model names, retain their full identifiers, and show the declared packages. The OMEX badge describes an archive, while package badges describe its SBML documents. **Core only** and **Packages unknown** distinguish verified models without extensions from models whose packages have not been checked.
+The examples page groups **PBPK**, **Tissue**, **BioModels**, **Physiome / CellML**, and **SBML examples**. Use the category navigation, search, format and package filters to narrow the collection. Cards lead with readable model names, retain their full identifiers, and show the declared packages. The OMEX badge describes an archive, while package badges describe its SBML documents. **Core only** and **Packages unknown** distinguish verified models without extensions from models whose packages have not been checked.
 
 Published research models include links to their repository, project or publication, and release. **Open model** checks the latest stable release and opens its uploaded OMEX archive, or a registered model file at the release tag. Choose a file when a release provides several. The report keeps the resolved version URL, so its validation and exports refer to the same source. A cached release is marked and offers a file choice when GitHub cannot be checked. Bundled examples stay usable while the separate repository catalog loads or is unavailable.
 
@@ -78,3 +78,17 @@ The service returns a safe error message with an HTTP failure status. It does no
 Warnings of libsbml do not stop a report. A model which libsbml reads despite its errors is shown, with the elements it could read.
 
 On **Examples**, select **BioModels** to search the live public repository. Search terms can match names, descriptions, publications and annotations. Preview a result before opening its SBML file or archive; curated and non-curated filters and paging help explore larger result sets.
+
+## CellML models
+
+Open standalone CellML 1.0, 1.1 or 2.0 files (`.cellml` or `.xml`), gzip files, URLs or pasted source. The released Rust converter from [sbml2cellml 0.6.0](https://github.com/matthiaskoenig/sbml2cellml/releases/tag/0.6.0) runs in the same parser on the browser and server. Files and pasted source stay local until validation or an export is requested. COMBINE archives can declare CellML entries. A source badge identifies the conversion, and converter warnings remain visible. Reports, validation and exports operate on generated SBML. CellML RDF annotations and sidecar metadata remain in the original source; the converter does not transfer them.
+
+Models with imports must first be flattened with sbml2cellml. The app never follows CellML imports over the network or into the filesystem. Unsupported mathematics gives a conversion error.
+
+The Physiome section links all 100 entries of SBML2CellML's pinned collection: 92 have verified Rust conversions, and eight remain in an expandable list with their conversion limitation. The CellML badge and format filter distinguish these sources from SBML. Open model reads the original at an immutable workspace commit. Source & citation links the Physiome exposure, preserving access to its authorship and individual license information. The app does not redistribute these model files.
+
+[![The Physiome collection with CellML badges and original source links](images/examples-physiome.png)](images/examples-physiome.png)
+
+[![Noble 1962 imported from CellML, showing its dependency network, quantities and equations](images/report-cellml.png)](images/report-cellml.png)
+
+The model shown is [Noble 1962 from Physiome](https://models.physiomeproject.org/e/2a6); the source page provides its citation and license.

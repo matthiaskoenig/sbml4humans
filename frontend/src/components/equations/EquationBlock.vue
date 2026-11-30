@@ -34,6 +34,7 @@ const CONCEPTS: Record<OdeSection, string> = {
   odes: "odeSystem",
   reactions: "reactionRates",
   assignments: "odeAssignments",
+  algebraic: "odeAlgebraic",
   functions: "odeFunctions",
   initial: "odeInitial",
   events: "odeEvents",

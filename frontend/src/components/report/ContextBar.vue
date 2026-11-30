@@ -4,7 +4,6 @@ import { computed } from "vue";
 import type { ApiError } from "@/api/client";
 import type { Model } from "@/api/types";
 import SelectInput from "@/components/input/SelectInput.vue";
-import TypeMark from "@/components/misc/TypeMark.vue";
 import SeverityIcon from "@/components/misc/SeverityIcon.vue";
 import ValidationSummary from "@/components/report/ValidationSummary.vue";
 import type { ReportIndex } from "@/report/index";
@@ -39,49 +38,58 @@ const modelOptions = computed(() =>
   })),
 );
 const packages = computed(() => props.index.document.packages?.map((pkg) => pkg.prefix) ?? []);
+const title = computed(() => props.model?.name?.trim() || props.model?.id || "Model");
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+  <div class="flex min-w-0 flex-1 items-center gap-2 text-sm max-sm:flex-wrap max-sm:gap-y-0">
+    <h1 v-if="model" class="min-w-0 flex-[1_1_12rem] max-sm:basis-full">
+      <component
+        :is="workspace ? 'button' : 'span'"
+        :type="workspace ? 'button' : undefined"
+        class="block w-full min-w-0 py-1 text-left"
+        :class="{ 'rounded hover:bg-gray-100': workspace }"
+        :title="model.id && title !== model.id ? `${title} (${model.id})` : title"
+        :aria-label="workspace ? `Inspect ${title}` : undefined"
+        :data-testid="workspace ? 'bar-model' : undefined"
+        @click="workspace && view.select(model.pk)"
+      >
+        <span
+          class="block truncate text-lg leading-5 font-semibold text-gray-950 max-sm:text-sm"
+          data-testid="model-name"
+          >{{ title }}</span
+        >
+        <span
+          v-if="model.id && title !== model.id"
+          class="block truncate font-mono text-[.625rem] leading-3 text-gray-500 max-sm:hidden"
+          data-testid="model-id"
+          >{{ model.id }}</span
+        >
+      </component>
+    </h1>
     <!-- an archive of several entries picks the one to report, the single entry of a plain SBML
     file is a name the backend gives it and the reader never chose, so it is not shown -->
-    <SelectInput
-      v-if="entries.length > 1"
-      :model-value="entry"
-      :options="entryOptions"
-      aria-label="archive entry"
-      data-testid="entry-select"
-      @update:model-value="(value: string) => view.setEntry(value)"
-    />
-    <button
-      v-if="workspace && model"
-      type="button"
-      class="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono text-xs text-gray-700 hover:bg-gray-100"
-      :aria-label="`Inspect ${model.id ?? 'model'}`"
-      data-testid="bar-model"
-      @click="view.select(model.pk)"
+    <div
+      v-if="entries.length > 1 || (model && index.models.length > 1)"
+      class="flex min-w-0 items-center gap-2 max-sm:flex-1"
     >
-      <TypeMark v-if="index.models.length > 1" type="Model" />
-      <span v-else class="max-w-64 truncate" data-testid="model-name">{{ model.id }}</span>
-      <span v-if="issue(model.pk)" class="flex" data-testid="bar-issue-model"
-        ><SeverityIcon :severity="issue(model.pk)!"
-      /></span>
-    </button>
-    <SelectInput
-      v-if="model && index.models.length > 1"
-      :model-value="model.id ?? ''"
-      :options="modelOptions"
-      aria-label="model"
-      data-testid="model-select"
-      @update:model-value="(value: string) => view.setModel(value)"
-    />
-    <!-- a narrow window leaves the name to the type bar, which carries it as well -->
-    <span
-      v-else-if="!workspace && model"
-      class="truncate font-mono text-gray-700 max-md:hidden"
-      data-testid="model-name"
-      >{{ model.id }}</span
-    >
+      <SelectInput
+        v-if="entries.length > 1"
+        :model-value="entry"
+        :options="entryOptions"
+        aria-label="archive entry"
+        data-testid="entry-select"
+        @update:model-value="(value: string) => view.setEntry(value)"
+      />
+      <SelectInput
+        v-if="model && index.models.length > 1"
+        :model-value="model.id ?? ''"
+        :options="modelOptions"
+        aria-label="model"
+        data-testid="model-select"
+        @update:model-value="(value: string) => view.setModel(value)"
+      />
+    </div>
     <!-- a phone leaves the level, the version and the packages to the inspector of the document,
     the row has no room for them next to the selects -->
     <button

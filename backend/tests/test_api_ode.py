@@ -51,6 +51,7 @@ def _check_error(response: Response, status: int, message: str) -> None:
 @pytest.mark.parametrize(
     ("fmt", "filename", "contains"),
     [
+        ("antimony", "BIOMD0000000012.ant", "model *BIOMD0000000012()"),
         ("python", "BIOMD0000000012.py", "def f_dxdt("),
         ("diffrax", "BIOMD0000000012.py", "import jax"),
         ("julia", "BIOMD0000000012.jl", "function"),
@@ -185,6 +186,79 @@ def test_ode_of_unsupported_model(client: TestClient) -> None:
         content=(EXAMPLES_DIR / "algebraic_rule.xml").read_bytes(),
     )
     _check_error(response, 422, "The source or request is invalid.")
+
+
+def test_implicit_math_keeps_residuals_and_delays(client: TestClient) -> None:
+    """The native report retains the complete mixed DAE/DDE Math system."""
+    source = (Path(__file__).parent / "data/implicit-math.xml").read_bytes()
+    response = client.post("/api/content", content=source)
+    assert response.status_code == 200
+    entry = next(iter(response.json()["reports"].values()))["report"]
+    assert entry["odeError"] is None
+    system = entry["odeSystem"]
+    assert len(system["odes"]) == 2
+    assert system["algebraic"][0]["lhs"] == "0"
+    assert system["algebraic"][0]["variable"] == (
+        "implicit/AlgebraicRule:algebraicRule.0"
+    )
+    assert r"\operatorname{delay}" in system["odes"][0]["lines"][0]
+    assert not system["unsupported"]
+    assert {item["kind"] for item in system["exportWarnings"]} == {
+        "algebraic rule",
+        "delay",
+    }
+
+
+@pytest.mark.parametrize("fmt", ["markdown", "typst", "latex"])
+def test_implicit_math_document_exports(client: TestClient, fmt: str) -> None:
+    """Document exports include algebraic rules, delays and ordinary equations."""
+    response = client.post(
+        "/api/ode/content",
+        params={"format": fmt},
+        content=(Path(__file__).parent / "data/implicit-math.xml").read_bytes(),
+    )
+    assert response.status_code == 200
+    assert "Algebraic rules" in response.text
+    assert "delay" in response.text
+    assert "Unsupported constructs" not in response.text
+
+
+@pytest.mark.parametrize("fmt", ["python", "diffrax", "julia", "r"])
+def test_implicit_math_executable_exports_refuse_partial_models(
+    client: TestClient, fmt: str
+) -> None:
+    """An executable export cannot silently discard constraints or history."""
+    response = client.post(
+        "/api/ode/content",
+        params={"format": fmt},
+        content=(Path(__file__).parent / "data/implicit-math.xml").read_bytes(),
+    )
+    _check_error(response, 422, "The source or request is invalid.")
+
+
+def test_cellml_report_validation_and_export_share_the_converted_model(
+    client: TestClient,
+) -> None:
+    """Native CellML import keeps its provenance through reports and exports."""
+    source = (Path(__file__).parent / "data/decay.cellml").read_bytes()
+    response = client.post("/api/content", content=source)
+    assert response.status_code == 200
+    data = response.json()
+    conversion = data["conversions"]["./model.xml"]
+    assert conversion == {
+        "sourceFormat": "CellML",
+        "sourceVersion": "2.0",
+        "converter": "sbml2cellml 0.6.0",
+        "warnings": [],
+    }
+    assert data["manifest"]["entries"][-1]["format"].endswith("/cellml")
+    system = data["reports"]["./model.xml"]["report"]["odeSystem"]
+    assert len(system["odes"]) == 1
+    validation = client.post("/api/validation/content", content=source)
+    assert validation.status_code == 200
+    assert "./model.xml" in validation.json()["entries"]
+    code = client.post("/api/ode/content", params={"format": "python"}, content=source)
+    _check_download(code, "decay.py", "def f_dxdt(")
 
 
 def test_ode_of_a_model_beyond_the_expanded_size(
@@ -412,3 +486,40 @@ def test_export_preserves_the_original_double_precision(client: TestClient) -> N
     assert response.status_code == 200
     assert "1.2345678901234567" in response.text
     assert "1.23456789012346" not in response.text
+
+
+@pytest.mark.parametrize(
+    "fmt", ["math", "python", "markdown", "typst", "latex", "antimony"]
+)
+def test_exports_use_selected_canonical_model(client: TestClient, fmt: str) -> None:
+    """A definition exports its own dynamics, never its parent or sibling instances."""
+    source = (Path(__file__).parent / "data/standard_comp.xml").read_bytes()
+    response = client.post(
+        "/api/ode/content",
+        params={"format": fmt, "model": "standard_decay/Model:standard_decay"},
+        content=source,
+    )
+    assert response.status_code == 200, response.text
+    if fmt == "math":
+        math = response.json()
+        assert math["modelPk"] == "standard_decay/Model:standard_decay"
+        assert math["odeError"] is None
+        assert len(math["odeSystem"]["odes"]) == 1
+        assert math["odeSystem"]["odes"][0]["variable"] == "standard_decay/Parameter:x"
+    else:
+        assert "standard_decay" in response.headers["content-disposition"]
+        assert "clock_scale" not in response.text
+        assert "instance_a" not in response.text
+        assert "standard_nested" not in response.text
+
+
+def test_unknown_model_never_exports_the_parent(client: TestClient) -> None:
+    """A wrong canonical key cannot silently change export scope."""
+    source = (Path(__file__).parent / "data/standard_comp.xml").read_bytes()
+    for fmt in ("math", "python", "antimony"):
+        result = client.post(
+            "/api/ode/content",
+            params={"format": fmt, "model": "not-a-model"},
+            content=source,
+        )
+        _check_error(result, 422, "The source or request is invalid.")

@@ -6,6 +6,7 @@ import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import NestedTable from "@/components/inspector/NestedTable.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
 import { RESOLUTION_STATUS_LABELS } from "@/data/resolutionStatus";
+import { useReportView } from "@/report/view";
 import { useReportIndex } from "@/report/context";
 import { referenceName, referenceTarget } from "@/report/comp";
 
@@ -23,6 +24,19 @@ const external = computed(() => {
   return definition?.sbmlType === "ExternalModelDefinition" ? definition : null;
 });
 
+const view = useReportView();
+const definitionRoute = computed(() => {
+  if (external.value?.resolution?.model && external.value.resolution.entry) {
+    const target = index.value?.entry(external.value.resolution.entry);
+    return view.routeFor(external.value.resolution.model, {
+      entry: external.value.resolution.entry,
+      model: target?.modelIdOf(external.value.resolution.model) ?? null,
+    });
+  }
+  return model.value && index.value?.get(model.value)?.sbmlType === "Model"
+    ? view.routeFor(model.value)
+    : null;
+});
 const DELETION_COLUMNS = [
   { key: "pk", header: "deletion", field: "id" },
   { key: "name", header: "element" },
@@ -41,7 +55,16 @@ const deletions = computed(() =>
 
 <template>
   <AttributeRow :type="element.sbmlType" field="modelRef">
-    <ElementLink :pk="model" :label="element.modelRef" />
+    <div class="flex flex-wrap items-center gap-2">
+      <ElementLink :pk="model" :label="element.modelRef" />
+      <RouterLink
+        v-if="definitionRoute"
+        :to="definitionRoute"
+        class="rounded border border-gray-300 px-1.5 py-0.5 font-sans text-xs text-link hover:bg-gray-100"
+        data-testid="submodel-open-definition"
+        >Explore definition</RouterLink
+      >
+    </div>
   </AttributeRow>
   <AttributeRow
     v-if="external"
