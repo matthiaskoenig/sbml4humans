@@ -17,13 +17,15 @@ function identify(resource: string): { prefix: string; id: string } | null {
     return { prefix: urn[1]!.replace(/^obo\./, "").toLowerCase(), id: decodeURIComponent(urn[2]!) };
   try {
     const url = new URL(resource);
+    if (url.username || url.password) return null;
     if (url.hostname === "identifiers.org") {
       const match = /^([^/:]+)[/:](.+)$/.exec(decodeURIComponent(url.pathname.slice(1)));
       if (match) return { prefix: match[1]!.replace(/^obo\./, "").toLowerCase(), id: match[2]! };
     }
     const obo = /\/([A-Z]+)_(\d+)$/.exec(url.pathname);
-    if (obo) return { prefix: obo[1]!.toLowerCase(), id: `${obo[1]}:${obo[2]}` };
-    if (url.hostname.endsWith("uniprot.org"))
+    if (obo && ["purl.obolibrary.org", "www.ebi.ac.uk"].includes(url.hostname))
+      return { prefix: obo[1]!.toLowerCase(), id: `${obo[1]}:${obo[2]}` };
+    if (url.hostname === "uniprot.org" || url.hostname.endsWith(".uniprot.org"))
       return { prefix: "uniprot", id: url.pathname.split("/").at(-1)! };
   } catch {
     const compact = /^([A-Za-z][\w.-]*):(.+)$/.exec(resource);
@@ -57,6 +59,10 @@ export async function resolveAnnotation(resource: string): Promise<AnnotationRes
     return result;
   }
   const { prefix, id } = identity;
+  if (id.length > 256 || !/^[A-Za-z0-9_:.-]+$/.test(id)) {
+    await registry;
+    return result;
+  }
   try {
     if (prefix === "uniprot") {
       result.url = `https://www.uniprot.org/uniprotkb/${encodeURIComponent(id)}`;

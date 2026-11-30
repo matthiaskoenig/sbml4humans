@@ -10,7 +10,7 @@ import type { ReportIndex } from "@/report/index";
 import { renderLatex } from "@/report/latex";
 
 /** An equation of the differential equations: its left hand side, `=` and its right hand side,
- * the lines of a long sum one below the other. The symbols are the links of KaTeX the backend
+ * the lines of a long sum one below the other. The symbols are the links of KaTeX the model reader
  * writes, which the view selects by their `data-pk`.
  *
  * A model with thousands of reactions has thousands of rows, and KaTeX renders one in about a

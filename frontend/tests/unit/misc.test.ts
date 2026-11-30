@@ -177,7 +177,7 @@ describe("misc components", () => {
   });
 
   it("shows a math without latex as text, without a button which could not render it", async () => {
-    // the backend leaves the latex out for a math it cannot typeset, a Level 1 `lambda()`
+    // the model reader leaves the latex out for a math it cannot typeset, a Level 1 `lambda()`
     // formula or a math too deep for its xml parser, and the formula is reported alone
     for (const latex of [null, undefined]) {
       const wrapper = mount(MathView, {

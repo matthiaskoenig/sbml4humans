@@ -1,12 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
 
 export const REPOSITORY = new URL("../../../", import.meta.url).pathname;
 export const REPRESSILATOR_FILE = `${REPOSITORY}frontend/public/data/models/examples/BIOMD0000000012_urn.xml`;
 
 /** Wait for the report page of a report which was requested. Creating a report is CPU bound in
- * the backend, and the parallel workers of the other specs compete for the machine, so the wait
+ * the model reader, and the parallel workers of the other specs compete for the machine, so the wait
  * is longer than the ten seconds of the configured expect timeout by default; a report which
  * takes even longer, an archive of several entries or a model of thousands of elements, passes
  * its own `timeout`. */
@@ -48,8 +47,8 @@ export async function paste(page: Page, sbml: string): Promise<void> {
 
 /** A comp document whose main model expands to `n` submodels on each of `depth` levels. Five
  * levels of ten expand 3 KB to 222,268 elements: more than the comp validator checks, and more
- * than the flattening of the equations fits in the memory of the backend. The document is the
- * one of `_fan_out` of `backend/tests/conftest.py` and of `fanOut` of `frontend/scripts/fixtures.mjs`,
+ * than the flattening of the equations fits in the memory of the model reader. The document is the
+ * one of `_fan_out` of the independent regression fixtures,
  * down to the parameter of its main model, so that every suite states the same number of
  * elements. */
 export function fanOut(depth: number, n: number): string {
@@ -105,27 +104,20 @@ export function attributeRow(scope: Locator, field: string): Locator {
   return scope.getByTestId("attribute-row").filter({ hasText: field });
 }
 
-/** A local http server for the repressilator model, so the url input is tested without an
- * external host: the backend downloads the url and runs on this machine. */
-export async function serveModel(): Promise<{ url: string; close: () => Promise<void> }> {
-  const body = readFileSync(REPRESSILATOR_FILE);
-  const server = createServer((_request, response) => {
-    response.writeHead(200, {
-      "content-type": "application/xml",
-      "access-control-allow-origin": "*",
-    });
-    response.end(body);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("the server has no port");
+/** Serve a public HTTPS model at the browser boundary without a local service. */
+export async function serveModel(page: Page): Promise<{ url: string; close: () => Promise<void> }> {
+  const url = "https://models.example.org/BIOMD0000000012_urn.xml";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "application/xml",
+      body: readFileSync(REPRESSILATOR_FILE),
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
   return {
-    url: `http://127.0.0.1:${address.port}/BIOMD0000000012_urn.xml`,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        // the backend keeps the connection of its download alive, it never ends the server itself
-        server.closeAllConnections();
-        server.close((error) => (error ? reject(error) : resolve()));
-      }),
+    url,
+    close: async () => {
+      await page.unroute(url);
+    },
   };
 }

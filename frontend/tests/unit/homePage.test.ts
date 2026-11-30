@@ -1,8 +1,8 @@
+import { AppError } from "@/errors";
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as client from "@/api/client";
 import { fetchModelSource } from "@/parsing/sources";
 import { readSource } from "@/parsing/reader";
 import HomePage from "@/pages/HomePage.vue";
@@ -30,11 +30,6 @@ vi.mock("@/parsing/services", () => ({
   antimonySource: vi.fn(),
 }));
 
-vi.mock("@/api/client", async (importOriginal) => {
-  const original = await importOriginal<typeof client>();
-  return { ...original, getUrl: vi.fn(), postContent: vi.fn(), postFile: vi.fn() };
-});
-
 // jsdom only fires a form's native `submit` event through a submit button's click when the form
 // is connected to `document` (HTMLFormElement._doRequestSubmit no-ops otherwise), so the wrapper
 // is attached to `document.body` and unmounted again after each test.
@@ -54,7 +49,6 @@ describe("HomePage", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     localStorage.clear();
-    vi.mocked(readSource).mockReset();
     vi.mocked(readSource).mockReset();
   });
 
@@ -89,8 +83,8 @@ describe("HomePage", () => {
     expect(logo.attributes("alt")).toBeTruthy();
   });
 
-  it("shows the api error inline", async () => {
-    vi.mocked(readSource).mockRejectedValue(new client.ApiError("no SBML", "Traceback"));
+  it("shows the parsing error inline", async () => {
+    vi.mocked(readSource).mockRejectedValue(new AppError("no SBML"));
     const wrapper = await mountHome();
     await wrapper.get("[data-testid=home-tab-paste]").trigger("click");
     await wrapper.get("[data-testid=paste-input]").setValue("<nonsense/>");

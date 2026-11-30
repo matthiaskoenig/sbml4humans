@@ -39,7 +39,7 @@ uv run --project python ty check --project . --python python/.venv tools scripts
 uv run --project python python -m tools.schema
 uv run --project python python -m tools.glossary
 uv run --project python python -m tools.releasenotes --check
-uv run --project python zensical build --clean --strict
+uv run --project python python -m tools.site
 python3 scripts/build_parser.py --check
 python3 scripts/build_browser.py --check
 node scripts/export_validation_rules.mjs --check
@@ -56,12 +56,12 @@ Source size and decompression limits apply before parsing. Worker cancellation r
 
 ## Releases and deployment
 
-`develop` takes changes through pull requests with required `test`, `schema`, `frontend`, `e2e`, `ruff`, `ty`, `docs` and `security` checks. The browser runtime check rebuilds pinned source and verifies shipped bytes. `main` tracks the latest release and is fast-forwarded by the release workflow only.
+`develop` takes changes through pull requests with required `test`, `schema`, `frontend`, `e2e`, `ruff`, `ty`, `docs` `security` and `browser runtime` checks. The browser runtime check rebuilds pinned source and verifies shipped bytes. `main` tracks the latest release and is fast-forwarded by the release workflow only.
 
 Write `release-notes/<version>.md` before running `uv run bump-my-version bump [major|minor|patch]` from `python/`. Never edit versions or generated changelogs manually. Merge the version commit through a PR, then create the unprefixed tag on the merged `develop` commit. PyPI trusted publishing remains unchanged. The release wheel is universal and embeds the complete standalone browser application.
 
-GitHub Pages builds use `VITE_BASE_URL=/sbml4humans/`; domain-root hosting uses `/`. Hash routes need no server rewrite rules. Documentation lives under `docs/`. Default-branch builds refresh public research model releases, mirror licensed assets and retain checksums and attribution. Tagged builds use their committed snapshot.
+Builds use relative asset paths and runtime documentation URLs for both project-path and domain-root hosting. `actions/configure-pages` supplies the canonical documentation URL. Hash routes need no server rewrite rules. Documentation lives under `docs/`. Default-branch builds refresh public research model releases, mirror licensed assets and retain checksums and attribution. Tagged builds use their committed snapshot.
 
 ## Conventions
 
-Use Node 24, Python 3.12 or newer and the pinned Rust/Emscripten toolchains for runtime rebuilds. Keep locks committed. Runtime browser libraries must use permissive licenses compatible with the project; do not add commercial PrimeVue/PrimeIcons packages. Preserve third-party notices in the site, Python distributions and standalone reports. Never add agent attribution. Markdown paragraphs have no hard line wraps. Use a plain dash, never an em dash.
+Use Node 26 LTS, Python 3.12 or newer and the pinned Rust/Emscripten toolchains for runtime rebuilds. Keep locks committed. Runtime browser libraries must use permissive licenses compatible with the project; do not add commercial PrimeVue/PrimeIcons packages. Preserve third-party notices in the site, Python distributions and standalone reports. Never add agent attribution. Markdown paragraphs have no hard line wraps. Use a plain dash, never an em dash.

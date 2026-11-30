@@ -3,32 +3,16 @@ import type {
   BioModelsDetail,
   BioModelsResults,
   ExampleMetaData,
-  ExampleRelease,
   ExampleRepository,
 } from "@/api/types";
 import type { AnnotationResource } from "@/types/annotation";
 
 import { publicJson } from "./publicJson";
-import { staticUrl } from "@/parsing/sources";
+import { staticUrl } from "@/hosting";
+import { sourceIndex } from "@/parsing/sources";
 import { resolveAnnotation } from "@/api/annotationProviders";
 
-/** A model or public data provider could not complete a browser request. */
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly traceback: string | null = null,
-    readonly warnings: string[] = [],
-    readonly status: number | null = null,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
-export function toApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError(error instanceof Error ? error.message : String(error));
-}
+import { AppError } from "@/errors";
 
 /** Model export formats and their file suffixes. Antimony represents the complete model;
  * sbmlsim-core writes the ODE code and mathematical documents. */
@@ -62,17 +46,11 @@ async function data<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 /** Versioned public example and research model catalogs, served alongside the app. */
 export async function getExamples(): Promise<ExampleMetaData[]> {
-  return (await data<{ examples: ExampleMetaData[] }>("data/examples.json")).examples;
+  return (await sourceIndex()).examples as ExampleMetaData[];
 }
 export function getExampleCatalog(): Promise<ExampleRepository[]> {
   return data("data/repositories.json");
 }
-export async function getExampleRelease(id: string): Promise<ExampleRelease> {
-  const repository = (await getExampleCatalog()).find((item) => item.id === id);
-  if (!repository?.release) throw new ApiError("This repository has no indexed release.");
-  return repository.release;
-}
-
 /** BioModels remains a public data source; no application proxy is involved. */
 const BIOMODELS = "https://www.biomodels.org";
 async function bioData(path: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -80,7 +58,7 @@ async function bioData(path: string, signal?: AbortSignal): Promise<Record<strin
     return (await publicJson(`${BIOMODELS}${path}`, signal)) as Record<string, unknown>;
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError(
+    throw new AppError(
       "BioModels cannot be reached directly from this browser. Browse the bundled curated examples or download a model from BioModels and open it here.",
     );
   }
@@ -104,7 +82,7 @@ export async function searchBioModels(
   signal?: AbortSignal,
 ): Promise<BioModelsResults> {
   if (!q.trim() || q.length > 300)
-    throw new ApiError("Enter a search term or a BioModels identifier.");
+    throw new AppError("Enter a search term or a BioModels identifier.");
   let search = q
     .trim()
     .replace(/\b(?:PMID|PUBMED):\s*"?(\d{1,10})"?/gi, "$1")
@@ -137,11 +115,11 @@ export async function getBioModelsModel(
   id: string,
   signal?: AbortSignal,
 ): Promise<BioModelsDetail> {
-  if (!MODEL_ID.test(id)) throw new ApiError("Invalid BioModels identifier.");
+  if (!MODEL_ID.test(id)) throw new AppError("Invalid BioModels identifier.");
   id = id.toUpperCase();
   const body = await bioData(`/${id}?format=json`, signal);
   if (![body.submissionId, body.publicationId].includes(id))
-    throw new ApiError(
+    throw new AppError(
       "BioModels returned metadata for a different model. Open the entry on BioModels.",
     );
   const format =

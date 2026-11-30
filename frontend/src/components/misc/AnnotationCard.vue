@@ -12,7 +12,7 @@ import HelpLabel from "@/components/help/HelpLabel.vue";
 import AnnotationSynonyms from "@/components/misc/AnnotationSynonyms.vue";
 import { annotationDescription } from "@/report/annotations";
 import { conceptEntry } from "@/report/glossary";
-import { isHttpUrl } from "@/report/text";
+import { webHref } from "@/report/text";
 import type { AnnotationResource } from "@/types/annotation";
 
 /** One resource of an annotation, shown the way cy3sbml shows it: the qualifier, the collection
@@ -40,12 +40,13 @@ const metadataVisited = ref(false);
 const synonyms = computed(() => props.info?.ontology?.synonyms ?? []);
 const xrefs = computed(() => props.info?.ontology?.xrefs ?? []);
 const providers = computed(() => props.info?.providers ?? []);
-const fallbackHref = computed(() =>
-  isHttpUrl(props.resource)
-    ? props.resource
-    : `https://identifiers.org/${props.resource.replace(/^urn:miriam:/, "")}`,
-);
-const identifierHref = computed(() => props.info?.url ?? fallbackHref.value);
+const fallbackHref = computed(() => {
+  const direct = webHref(props.resource);
+  if (direct) return direct;
+  const urn = /^urn:miriam:([\w.-]+):(.+)$/i.exec(props.resource);
+  return urn ? `https://identifiers.org/${urn[1]}:${encodeURIComponent(urn[2]!)}` : null;
+});
+const identifierHref = computed(() => webHref(props.info?.url) ?? fallbackHref.value);
 const identifier = computed(() => props.info?.identifier ?? props.resource);
 const compactLabel = computed(() => props.info?.ontology?.label || props.info?.uniprot?.name);
 const compactDescription = computed(() => annotationDescription(props.info));
@@ -148,9 +149,9 @@ function summary(key: string): string | undefined {
             ? (info.collection.name ?? summary('annotationCollection'))
             : summary('annotationCollection')
         "
-        :href="info.collection.homepage ?? undefined"
+        :href="webHref(info.collection.homepage) ?? undefined"
         target="_blank"
-        rel="noopener"
+        rel="noopener noreferrer"
         :class="compact ? 'text-xs text-gray-500 hover:underline' : 'badge bg-gray-900'"
         data-testid="annotation-collection"
         >{{
@@ -159,9 +160,9 @@ function summary(key: string): string | undefined {
       >
       <a
         v-tooltip.bottom="compact ? identifier : summary('annotationIdentifier')"
-        :href="identifierHref"
+        :href="identifierHref ?? undefined"
         target="_blank"
-        rel="noopener"
+        rel="noopener noreferrer"
         class="font-mono"
         :class="
           compact
@@ -241,22 +242,28 @@ function summary(key: string): string | undefined {
             <a
               v-if="info.ontology.ontology"
               v-tooltip.bottom="summary('annotationOntology')"
-              :href="info.ontology.olsUrl ?? undefined"
+              :href="webHref(info.ontology.olsUrl) ?? undefined"
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer"
               class="badge bg-cyan-700"
               data-testid="annotation-ontology"
               >{{ info.ontology.ontology.toUpperCase() }}</a
             >
             <b v-if="!compact" data-testid="annotation-label">{{ info.ontology.label }}</b>
             <a
-              v-if="info.ontology.iri"
-              :href="info.ontology.iri"
+              v-if="webHref(info.ontology.iri)"
+              :href="webHref(info.ontology.iri) ?? undefined"
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer"
               class="max-w-full text-xs break-all text-gray-500 hover:underline"
               data-testid="annotation-iri"
               >{{ info.ontology.iri }}</a
+            >
+            <span
+              v-if="info.ontology.iri && !webHref(info.ontology.iri)"
+              class="text-xs break-all text-gray-500"
+              data-testid="annotation-iri"
+              >{{ info.ontology.iri }}</span
             >
           </div>
           <AnnotationSynonyms v-if="!compact" :synonyms="synonyms" />
@@ -277,9 +284,9 @@ function summary(key: string): string | undefined {
         >
           <a
             v-if="info.chebi.structure && !structureFailed && info.identifier"
-            :href="identifierHref"
+            :href="identifierHref ?? undefined"
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
           >
             <img
               :src="annotationStructureUrl(info.identifier)"
@@ -327,10 +334,10 @@ function summary(key: string): string | undefined {
           <span data-testid="annotation-xrefs">
             <template v-for="(xref, i) in xrefs" :key="i">
               <a
-                v-if="xref.url"
-                :href="xref.url"
+                v-if="webHref(xref.url)"
+                :href="webHref(xref.url) ?? undefined"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 class="mr-2 inline-block max-w-full font-mono text-xs text-link hover:underline"
                 >{{ xref.label }}</a
               >
@@ -353,9 +360,9 @@ function summary(key: string): string | undefined {
             <template v-for="(provider, i) in providers" :key="i">
               <span v-if="i > 0"> · </span>
               <a
-                :href="provider.url"
+                :href="webHref(provider.url) ?? undefined"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 class="text-link hover:underline"
                 >{{ provider.name }}</a
               >

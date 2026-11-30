@@ -12,10 +12,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  // a report is built by the one backend of the tests and rendered by a browser per worker, both
-  // CPU bound: half the cores leave the machine room for the backend and for itself
+  // Browser parsing and rendering are CPU bound. Keep shared-machine concurrency bounded.
   workers: 4,
-  // the backend builds the report of every example the specs open before they run
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
@@ -43,7 +41,7 @@ export default defineConfig({
       use: PHONE,
     },
     // the walk over every example runs alone, after the other specs: creating a report is CPU
-    // bound in the backend, which the parallel workers of the other specs would compete for
+    // bound in a browser worker and benefits from running without competing browser tests
     {
       name: "examples-walk",
       testMatch: /examples-walk/,

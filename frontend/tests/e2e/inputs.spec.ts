@@ -3,16 +3,6 @@ import { readFileSync } from "node:fs";
 
 import { expectReport, query, REPRESSILATOR_FILE, serveModel } from "./helpers";
 
-let model: { url: string; close: () => Promise<void> };
-
-test.beforeAll(async () => {
-  model = await serveModel();
-});
-
-test.afterAll(async () => {
-  await model.close();
-});
-
 test("uploads a file", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles(REPRESSILATOR_FILE);
@@ -37,7 +27,7 @@ test("pastes SBML content", async ({ page }) => {
 });
 
 test("loads a url and remembers it", async ({ page }) => {
-  const url = model.url;
+  const { url } = await serveModel(page);
   await page.goto("/");
   await page.getByTestId("home-tab-url").click();
   await page.getByTestId("url-input").fill(url);

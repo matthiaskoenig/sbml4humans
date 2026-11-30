@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_SOURCE_BYTES, readSource } from "@/parsing/reader";
+import { readSource } from "@/parsing/reader";
+import { MAX_SOURCE_BYTES } from "@/parsing/limits";
 
 describe("browser source admission", () => {
   it("refuses an oversized file before reading or compiling it", async () => {

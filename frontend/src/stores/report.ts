@@ -1,13 +1,8 @@
 import { defineStore } from "pinia";
 import { computed, markRaw, ref, shallowRef } from "vue";
 
-import {
-  ApiError,
-  toApiError,
-  type OdeDownloadFile,
-  type OdeFormat,
-  type OdeRequestFormat,
-} from "@/api/client";
+import { type OdeDownloadFile, type OdeFormat, type OdeRequestFormat } from "@/api/client";
+import { AppError, toAppError } from "@/errors";
 import { exampleSource, fetchModelSource, preferredSourceEntry } from "@/parsing/sources";
 import { validateSource, antimonySource } from "@/parsing/services";
 import type { ReportResponse, ValidationResponse } from "@/api/types";
@@ -60,10 +55,10 @@ export const useReportStore = defineStore("report", () => {
   const preferredEntries = new WeakMap<ReportResponse, string>();
   const source = ref<ReportSource | null>(null);
   const loading = ref(false);
-  const error = ref<ApiError | null>(null);
+  const error = ref<AppError | null>(null);
   const indexes = shallowRef<Map<string, ReportIndex>>(new Map());
   const validationState = ref<ValidationState | null>(null);
-  const validationError = ref<ApiError | null>(null);
+  const validationError = ref<AppError | null>(null);
   const validations = shallowRef<Map<string, ValidationIndex>>(new Map());
   /** The load which is current: a load which a newer one followed drops its answers. */
   let generation = 0;
@@ -159,7 +154,7 @@ export const useReportStore = defineStore("report", () => {
           publish({ result, loading: false, error: null });
       } catch (failure) {
         if (current === generation && !controller.signal.aborted)
-          publish({ result: null, loading: false, error: toApiError(failure).message });
+          publish({ result: null, loading: false, error: toAppError(failure).message });
       } finally {
         signal?.removeEventListener("abort", cancel);
         if (pendingMath.get(key)?.controller === controller) {
@@ -218,7 +213,7 @@ export const useReportStore = defineStore("report", () => {
     } catch (caught) {
       // an aborted request rejects as well, its report is gone
       if (controller.signal.aborted) return;
-      validationError.value = toApiError(caught);
+      validationError.value = toAppError(caught);
       validationState.value = "failed";
     } finally {
       if (validationController === controller) validationController = null;
@@ -237,7 +232,7 @@ export const useReportStore = defineStore("report", () => {
    * the name of its file, fetched once per report. */
   function odeCode(format: OdeFormat, location: string, model?: string): Promise<OdeCode> {
     const request = download;
-    if (request === null) return Promise.reject(new ApiError("No report is loaded"));
+    if (request === null) return Promise.reject(new AppError("No report is loaded"));
     const key = JSON.stringify([location, model ?? null, format]);
     let code = codes.get(key);
     if (code === undefined) {
@@ -292,7 +287,7 @@ export const useReportStore = defineStore("report", () => {
       indexes.value = connected;
       response.value = result;
     } catch (caught) {
-      if (current === generation) error.value = toApiError(caught);
+      if (current === generation) error.value = toAppError(caught);
       return false;
     } finally {
       if (current === generation) loading.value = false;

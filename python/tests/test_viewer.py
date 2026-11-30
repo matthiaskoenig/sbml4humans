@@ -101,6 +101,19 @@ def test_source_and_total_bundle_are_bounded(
         report(source, companions=[companion])
 
 
+def test_companion_archive_overhead_is_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Manifest and ZIP metadata must fit even when source bytes fit the budget."""
+    monkeypatch.setattr(viewer, "MAX_SOURCE_BYTES", 16)
+    source = tmp_path / "root.xml"
+    source.write_bytes(b"root")
+    companion = tmp_path / "child.xml"
+    companion.write_bytes(b"child")
+    with pytest.raises(ValueError, match="archive exceeds"):
+        report(source, companions=[companion])
+
+
 def test_show_opens_a_file_without_starting_a_server(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

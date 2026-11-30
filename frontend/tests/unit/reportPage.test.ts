@@ -1,10 +1,9 @@
+import { AppError } from "@/errors";
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as apiClient from "@/api/client";
 import { validateSource } from "@/parsing/services";
-const client = { ...apiClient, getExample: readSource, getExampleValidation: validateSource };
 import { readSource } from "@/parsing/reader";
 import { vTooltip } from "@/directives/tooltip";
 import ReportPage from "@/pages/ReportPage.vue";
@@ -49,10 +48,10 @@ async function mountReport(query: Record<string, string> = {}) {
 describe("ReportPage", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    vi.mocked(client.getExample).mockReset();
+    vi.mocked(readSource).mockReset();
     vi.mocked(readSource).mockReset();
     // a validation which never answers unless a test answers it
-    for (const request of [client.getExampleValidation]) {
+    for (const request of [validateSource]) {
       vi.mocked(request)
         .mockReset()
         .mockReturnValue(new Promise(() => {}));
@@ -66,7 +65,7 @@ describe("ReportPage", () => {
   });
 
   it("shows the empty state on /report while the report of an example is loaded", async () => {
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("repressilator"));
+    vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadExample("BIOMD0000000012");
     expect(store.response).not.toBeNull();
@@ -76,11 +75,9 @@ describe("ReportPage", () => {
   });
 
   it("shows the validation of the report once it is answered, pending until then", async () => {
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("validation"));
+    vi.mocked(readSource).mockResolvedValue(loadFixture("validation"));
     let answer!: (response: ReturnType<typeof loadValidationFixture>) => void;
-    vi.mocked(client.getExampleValidation).mockReturnValue(
-      new Promise((resolve) => (answer = resolve)),
-    );
+    vi.mocked(validateSource).mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await router.push("/examples/validation");
     wrapper = mount(ReportPage, {
       global: { plugins: [router], directives: { tooltip: vTooltip } },
@@ -107,10 +104,8 @@ describe("ReportPage", () => {
   });
 
   it("leads from a failed validation to its details in the inspector of the document", async () => {
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("validation"));
-    vi.mocked(client.getExampleValidation).mockRejectedValue(
-      new client.ApiError("the validation failed", "Traceback (most recent call last)"),
-    );
+    vi.mocked(readSource).mockResolvedValue(loadFixture("validation"));
+    vi.mocked(validateSource).mockRejectedValue(new AppError("the validation failed"));
     await router.push("/examples/validation");
     wrapper = mount(ReportPage, {
       global: { plugins: [router], directives: { tooltip: vTooltip } },
@@ -121,14 +116,11 @@ describe("ReportPage", () => {
     await flushPromises();
     const failure = page.get("[data-testid=validation-failure]");
     expect(failure.text()).toContain("the validation failed");
-    await failure.get("[data-testid=validation-failure-toggle]").trigger("click");
-    expect(failure.get("[data-testid=validation-failure-traceback]").text()).toBe(
-      "Traceback (most recent call last)",
-    );
+    expect(failure.find("button").exists()).toBe(false);
   });
 
   it("shows the empty state on /report with an empty url", async () => {
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("repressilator"));
+    vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadExample("BIOMD0000000012");
     const page = await mountReport({ url: "" });
@@ -223,7 +215,7 @@ describe("ReportPage", () => {
   });
 
   it("selects nothing on a route which shows no report", async () => {
-    vi.mocked(client.getExample).mockResolvedValue(loadFixture("repressilator"));
+    vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const store = useReportStore();
     await store.loadExample("BIOMD0000000012");
     await mountReport();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import type { ApiError } from "@/api/client";
+import type { AppError } from "@/errors";
 import type { Model } from "@/api/types";
 import SelectInput from "@/components/input/SelectInput.vue";
 import SeverityIcon from "@/components/misc/SeverityIcon.vue";
@@ -17,7 +17,7 @@ const props = defineProps<{
   entry: string;
   model: Model | null;
   validationState: ValidationState | null;
-  validationError: ApiError | null;
+  validationError: AppError | null;
   workspace?: boolean;
 }>();
 const emit = defineEmits<{ validate: [] }>();
@@ -68,7 +68,7 @@ const title = computed(() => props.model?.name?.trim() || props.model?.id || "Mo
       </component>
     </h1>
     <!-- an archive of several entries picks the one to report, the single entry of a plain SBML
-    file is a name the backend gives it and the reader never chose, so it is not shown -->
+    file sources use the browser-selected filename and remain private -->
     <div
       v-if="entries.length > 1 || (model && index.models.length > 1)"
       class="flex min-w-0 items-center gap-2 max-sm:flex-1"

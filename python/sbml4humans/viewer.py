@@ -73,7 +73,10 @@ def _source(
             + "".join(declarations)
             + "</omexManifest>",
         )
-    return path.stem + ".omex", output.getvalue()
+    data = output.getvalue()
+    if len(data) > MAX_SOURCE_BYTES:
+        raise ValueError("The companion archive exceeds the browser source budget.")
+    return path.stem + ".omex", data
 
 
 def report(

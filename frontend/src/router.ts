@@ -5,7 +5,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
  * guard or another option added here does not run in the unit tests unless the mock carries it
  * too. */
 export const router = createRouter({
-  history: createWebHashHistory(import.meta.env.BASE_URL),
+  history: createWebHashHistory(),
   routes: [
     { path: "/", name: "home", component: () => import("@/pages/HomePage.vue") },
     { path: "/examples", name: "examples", component: () => import("@/pages/ExamplesPage.vue") },

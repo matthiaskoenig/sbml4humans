@@ -2,7 +2,8 @@
 import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
-import { type ApiError, type OdeFormat, toApiError } from "@/api/client";
+import { type OdeFormat } from "@/api/client";
+import { type AppError, toAppError } from "@/errors";
 import HelpButton from "@/components/help/HelpButton.vue";
 import ErrorState from "@/components/layout/ErrorState.vue";
 import { useReadability } from "@/readability";
@@ -13,12 +14,7 @@ import type { ReportIndex } from "@/report/index";
 import { useReportView } from "@/report/view";
 import { type OdeCode, useReportStore } from "@/stores/report";
 
-/** The code of the differential equations in a format of sbmlsim-core, the ODE system alone: the
- * backend writes it from the source of the report, which the store sends again once per format
- * and entry. Shiki supplies token colors to the source view, a code too long for it
- * is shown as text. Copy and download take the code shown; the help explains the code and links
- * the formats of sbmlsim-core, which writes custom exports. A failure, the code of a model with an
- * unsupported construct for example, is shown in place of the code. */
+/** Display original exports from retained source bytes; highlighting never changes downloads. */
 const props = defineProps<{ format: OdeFormat; location: string; index: ReportIndex }>();
 const store = useReportStore();
 const view = useReportView();
@@ -31,7 +27,7 @@ const ODE_FORMATS_URL = "https://matthiaskoenig.github.io/sbmlsim-core/odes/";
 
 const code = ref<OdeCode | null>(null);
 const syntax = shallowRef<Awaited<ReturnType<typeof highlight>>>(null);
-const error = ref<ApiError | null>(null);
+const error = ref<AppError | null>(null);
 const copied = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -193,7 +189,7 @@ watch(
       const highlighted = await highlight(fetched.text, format).catch(() => null);
       if (!stale) syntax.value = highlighted;
     } catch (caught) {
-      if (!stale) error.value = toApiError(caught);
+      if (!stale) error.value = toAppError(caught);
     }
   },
   { immediate: true },
@@ -276,13 +272,6 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
       </span>
     </div>
     <div v-if="error" data-testid="equations-code-error">
-      <p
-        v-if="format === 'antimony' && error.status === 422"
-        class="px-4 pt-3 text-xs text-gray-600"
-      >
-        Antimony could not represent this complete model. Check validation findings or choose a
-        flattened SBML entry for hierarchical models.
-      </p>
       <ErrorState :error="error" />
     </div>
     <p

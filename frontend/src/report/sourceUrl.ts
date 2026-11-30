@@ -1,3 +1,4 @@
+import { publicModelUrl } from "@/parsing/modelUrl";
 import { readStorage, removeStorage, writeStorage } from "@/storage";
 
 const LAST_URL = "sbml4humans.lastUrl";
@@ -5,7 +6,7 @@ const LAST_URL = "sbml4humans.lastUrl";
 /** Only public-looking HTTP(S) URLs are eligible for browser storage or a permalink. */
 export function isShareableModelUrl(value: string): boolean {
   try {
-    const url = new URL(value);
+    const url = publicModelUrl(value);
     return (
       (url.protocol === "https:" || url.protocol === "http:") &&
       !url.username &&

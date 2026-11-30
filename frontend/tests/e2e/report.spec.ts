@@ -228,7 +228,7 @@ test.describe("repressilator", () => {
 });
 
 test("the events table shows the assignments of an event", async ({ page }) => {
-  // the example is a COMBINE archive, whose entries the backend reports one by one before it
+  // the example is a COMBINE archive, whose entries the model reader reports one by one before it
   // answers, and on CI the parallel workers of the other specs compete for the runner's CPU
   // while it does, the same way the archive of the entry dropdown does
   await openExample(page, "BIOMD0000000007", 60_000);
@@ -262,12 +262,12 @@ test("the events table shows the assignments of an event", async ({ page }) => {
 });
 
 test("the archive dropdown switches the entry", async ({ page }) => {
-  // the backend builds one report per SBML entry of an archive before it answers, so an archive
+  // the model reader builds one report per SBML entry of an archive before it answers, so an archive
   // takes longer than a single model, and on CI the parallel workers of the other specs compete
   // for the runner's CPU while it does
   await openExample(page, "CompModels", 60_000);
   const select = page.getByRole("combobox", { name: "archive entry", exact: true });
-  // the order of the archive entries follows the file system of the backend, so the start entry is not fixed
+  // the order of the archive entries follows the file system of the model reader, so the start entry is not fixed
   const current = await select.inputValue();
   const target =
     current === "./models/omex_minimal.xml"
@@ -363,7 +363,7 @@ test.describe("a windowed table", () => {
   }
 
   test.beforeEach(async ({ page }) => {
-    // creating the report of this model is CPU bound in the backend, and on CI the parallel
+    // creating the report of this model is CPU bound in its browser worker, and on CI the parallel
     // workers of the other specs compete for the runner's CPU, so this example gets the same
     // two minutes as the walk over every example in `examples-walk.spec.ts`.
     test.setTimeout(150_000);

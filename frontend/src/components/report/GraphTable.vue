@@ -47,19 +47,33 @@ const shown = computed(() => new Set(options.value.columns ?? defaults[props.kin
 const columns = computed(() => allColumns.value.filter((column) => shown.value.has(column.id)));
 const selectedPk = computed(() => view.state.value.pk);
 
+const rowIndex = computed(() => {
+  const byId = new Map(allRows.value.map((row) => [row.id, row]));
+  const bySource = new Map<string | null, Map<string, Set<string>>>();
+  for (const row of allRows.value) {
+    if (!row.pk) continue;
+    let entry = bySource.get(row.entry);
+    if (!entry) {
+      entry = new Map();
+      bySource.set(row.entry, entry);
+    }
+    let ids = entry.get(row.pk);
+    if (!ids) {
+      ids = new Set();
+      entry.set(row.pk, ids);
+    }
+    ids.add(row.id);
+  }
+  return { byId, bySource };
+});
 const selectedIds = computed(() => {
-  const ids = new Set<string>();
   const target =
     props.kind === "edges" ? workspace?.selectedEdge.value : workspace?.selectedNode.value;
-  if (target && allRows.value.some((row) => row.id === target)) {
-    ids.add(target);
-    return ids;
-  }
-  if (!selectedPk.value) return ids;
-  for (const row of allRows.value) {
-    if (row.entry === props.index.location && row.pk === selectedPk.value) ids.add(row.id);
-  }
-  return ids;
+  if (target && rowIndex.value.byId.has(target)) return new Set([target]);
+  return selectedPk.value
+    ? (rowIndex.value.bySource.get(props.index.location)?.get(selectedPk.value) ??
+        new Set<string>())
+    : new Set<string>();
 });
 
 const filteredIds = computed(() => {
@@ -91,11 +105,13 @@ const filteredIds = computed(() => {
 const rows = computed(() => {
   const visible = filteredIds.value;
   if (!visible && !options.value.selectedOnly) return allRows.value;
-  return allRows.value.filter(
-    (row) =>
-      (!visible || visible.has(row.id)) &&
-      (!options.value.selectedOnly || selectedIds.value.has(row.id)),
-  );
+  const candidates = options.value.selectedOnly
+    ? [...selectedIds.value].flatMap((id) => {
+        const row = rowIndex.value.byId.get(id);
+        return row ? [row] : [];
+      })
+    : allRows.value;
+  return visible ? candidates.filter((row) => visible.has(row.id)) : candidates;
 });
 const sorted = computed(() =>
   sortRows(rows.value, options.value.sort ?? null, (row, key) => {

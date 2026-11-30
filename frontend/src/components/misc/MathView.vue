@@ -19,7 +19,7 @@ watch(
   },
 );
 
-/** Null when the math carries no latex at all, which the backend leaves out for a math it
+/** Null when the math carries no latex at all, which the model reader leaves out for a math it
  * cannot typeset, when the formula is too long to render by default and has not been forced
  * yet, or when KaTeX throws. */
 const html = computed(() =>

@@ -91,6 +91,8 @@ nav = [
   { "References" = "references.md" },
   { "Release notes" = "release-notes.md" },
   { "Development" = "development.md" },
+  { "GitHub Pages domain" = "github-pages-domain.md" },
+  { "Cleanup review" = "cleanup-review.md" },
   { "Browser runtimes" = "native-runtime.md" },
 ]
 

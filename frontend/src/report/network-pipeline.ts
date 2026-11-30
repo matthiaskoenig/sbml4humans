@@ -273,9 +273,20 @@ export function transferableNetwork(prepared: PreparedNetwork): {
   result: PreparedNetwork;
   transfer: ArrayBuffer[];
 } {
-  const result = structuredClone(prepared);
-  const buffers = new Set<ArrayBuffer>();
-  for (const value of [...Object.values(result.scene), ...Object.values(result.dark)])
-    if (value instanceof Float32Array) buffers.add(value.buffer as ArrayBuffer);
-  return { result, transfer: [...buffers] };
+  const copies = new Map<Float32Array, Float32Array>();
+  const copy = <T extends object>(record: T): T =>
+    Object.fromEntries(
+      Object.entries(record).map(([key, value]) => {
+        if (!(value instanceof Float32Array)) return [key, value];
+        let cloned = copies.get(value);
+        if (!cloned) {
+          cloned = value.slice();
+          copies.set(value, cloned);
+        }
+        return [key, cloned];
+      }),
+    ) as T;
+  // postMessage clones graph objects once; copy only buffers whose ownership is transferred.
+  const result = { ...prepared, scene: copy(prepared.scene), dark: copy(prepared.dark) };
+  return { result, transfer: [...copies.values()].map((value) => value.buffer as ArrayBuffer) };
 }

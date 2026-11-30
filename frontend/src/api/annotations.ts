@@ -108,7 +108,7 @@ export function resolveAnnotation(
     ).then(
       (value) => {
         // a resource whose web service failed is answered to its current callers but leaves the
-        // cache, so that the next resolve asks again, like the backend which does not keep it
+        // cache so that a later resolve can retry the provider
         if (value.errors?.length) {
           if (cache.get(resource) === created) cache.delete(resource);
         } else {

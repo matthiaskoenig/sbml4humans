@@ -2,6 +2,18 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.16.1
+
+### Static application cleanup
+
+- Remove unused analytics, server error fields, obsolete API documentation and redundant release lookups. Keep the Python helper free of runtime dependencies and remove unused pytest-xdist/execnet development packages.
+- Update frontend and transitive dependencies, immutable GitHub Actions pins, Node 26 LTS configuration uv 0.13.10 and Python 3.15 CI. Retain TypeScript 6 until Vue tooling supports TypeScript 7.
+- Restrict public model imports to credential-free HTTPS hostnames, reject local/IP targets and redirects, and enforce bounded downloads. Sanitize annotation links and tighten provider recognition.
+- Cap pure parser heaps at 1 GiB and terminate stalled parser or graph jobs after 60 seconds. Bound standalone payload inflation and companion archive size, release consumed embedded data and show startup errors.
+- Load standalone validation and Antimony WASM only on demand. Reuse network source workers across projection changes, coalesce queued work, reduce graph copying and index table selection.
+- Require browser runtime parity checks and reviewed release metadata. Restrict tag creation to administrators and PyPI publishing to release-shaped tags.
+- Bind development and preview servers to loopback. Use relative application assets and Pages-derived documentation URLs for project paths and custom-domain roots. Add a security/performance review and step-by-step domain cutover instructions. DNS and production servers remain unchanged.
+
 ## 0.16.0
 
 SBML4Humans runs entirely as a static browser application. Model exploration, full SBML validation, CellML conversion and all equation exports run on your own device.

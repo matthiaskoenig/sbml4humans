@@ -1,13 +1,8 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import {
-  type ApiError,
-  getExampleCatalog,
-  getExampleRelease,
-  getExamples,
-  toApiError,
-} from "@/api/client";
+import { getExampleCatalog, getExamples } from "@/api/client";
+import { AppError, toAppError } from "@/errors";
 import type { ExampleMetaData, ExampleRelease, ExampleRepository } from "@/api/types";
 
 export const useExamplesStore = defineStore("examples", () => {
@@ -15,13 +10,12 @@ export const useExamplesStore = defineStore("examples", () => {
   const repositories = ref<ExampleRepository[]>([]);
   const loading = ref(false);
   const catalogLoading = ref(false);
-  const error = ref<ApiError | null>(null);
-  const catalogError = ref<ApiError | null>(null);
+  const error = ref<AppError | null>(null);
+  const catalogError = ref<AppError | null>(null);
   let examplesLoaded = false;
   let catalogLoaded = false;
   let examplesRequest: Promise<void> | null = null;
   let catalogRequest: Promise<void> | null = null;
-  const releases = new Map<string, Promise<ExampleRelease>>();
 
   function loadBundled(): Promise<void> {
     if (examplesLoaded) return Promise.resolve();
@@ -33,7 +27,7 @@ export const useExamplesStore = defineStore("examples", () => {
         examples.value = await getExamples();
         examplesLoaded = true;
       } catch (caught) {
-        error.value = toApiError(caught);
+        error.value = toAppError(caught);
       } finally {
         loading.value = false;
         examplesRequest = null;
@@ -52,7 +46,7 @@ export const useExamplesStore = defineStore("examples", () => {
         repositories.value = await getExampleCatalog();
         catalogLoaded = true;
       } catch (caught) {
-        catalogError.value = toApiError(caught);
+        catalogError.value = toAppError(caught);
       } finally {
         catalogLoading.value = false;
         catalogRequest = null;
@@ -66,16 +60,12 @@ export const useExamplesStore = defineStore("examples", () => {
     await Promise.all([loadBundled(), loadCatalog()]);
   }
 
-  function resolveRepository(id: string): Promise<ExampleRelease> {
-    const current = releases.get(id);
-    if (current) return current;
-    const pending = getExampleRelease(id)
-      .catch((caught: unknown) => {
-        throw toApiError(caught);
-      })
-      .finally(() => releases.delete(id));
-    releases.set(id, pending);
-    return pending;
+  async function resolveRepository(id: string): Promise<ExampleRelease> {
+    await loadCatalog();
+    const release = repositories.value.find((row) => row.id === id)?.release;
+    if (!release)
+      throw catalogError.value ?? new AppError("This repository has no indexed release.");
+    return release;
   }
 
   return {

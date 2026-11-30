@@ -188,42 +188,26 @@ test("labels a cached release and offers its SBML model file", async ({ page }) 
   await expect(page).toHaveURL(/\/examples$/);
 });
 
-test("package badges follow the exact release assets they were measured against", async ({
+test("keeps package badges and opened files on the same indexed release snapshot", async ({
   page,
 }) => {
-  const names = ["liver.omex", "fasted.omex"];
   const catalog = repositories.map((model) => ({
     ...model,
     packages: ["fbc"],
-    release: release(model.id, names),
+    release: release(model.id, ["liver.omex", "fasted.omex"]),
   }));
-  const reordered = release(catalog[0]!.id, [...names].reverse());
-  const retagged = release(catalog[1]!.id, names, { tag: "v2.2.0" });
-  const changed = release(catalog[2]!.id, names);
-  changed.assets[0]!.size += 1;
-  const resolutions = [reordered, retagged, changed];
   let reads = 0;
-  await page.route("**/data/repositories.json", (route) =>
-    route.fulfill({
-      json:
-        ++reads === 1
-          ? catalog
-          : catalog.map((model, index) => ({ ...model, release: resolutions[index] })),
-    }),
-  );
-
+  await page.route("**/data/repositories.json", (route) => {
+    reads++;
+    return route.fulfill({ json: catalog });
+  });
   await page.goto("/examples");
-  for (const [index, model] of catalog.entries()) {
+  for (const model of catalog) {
     const card = page.locator(`[data-repository="${model.id}"]`);
-    const badge = card.getByText("fbc", { exact: true });
-    await expect(badge).toBeVisible();
+    await expect(card.getByText("fbc", { exact: true })).toBeVisible();
     await card.getByTestId("repository-open").click();
     await expect(card.getByTestId("repository-asset")).toHaveCount(2);
-    if (index === 0) {
-      await expect(badge).toBeVisible();
-    } else {
-      await expect(badge).toHaveCount(0);
-      await expect(card.getByText("Packages unknown", { exact: true })).toBeVisible();
-    }
+    await expect(card.getByText("fbc", { exact: true })).toBeVisible();
   }
+  expect(reads).toBe(1);
 });

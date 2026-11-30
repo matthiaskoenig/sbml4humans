@@ -2,8 +2,19 @@
  * definition url or an annotation resource through verbatim, so only `http(s)` is ever rendered
  * as a link, never a `javascript:` or other scheme. The text is trimmed and the scheme matched
  * case insensitively, the way a browser reads it. */
+export function webHref(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value.trim());
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function isHttpUrl(text: string | null | undefined): boolean {
-  return text !== null && text !== undefined && /^https?:\/\//i.test(text.trim());
+  return webHref(text) !== null;
 }
 
 /** The name a definition url is shown by: its last segment, behind the last `/` and the last

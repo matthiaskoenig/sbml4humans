@@ -1,3 +1,4 @@
+import { AppError } from "@/errors";
 import { config, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -159,7 +160,7 @@ describe("annotations", () => {
     vi.mocked(client.getAnnotationResource).mockImplementation(
       (resource: string) =>
         new Promise((_resolve, reject) => {
-          settlers.push(() => reject(new client.ApiError(`boom ${resource}`)));
+          settlers.push(() => reject(new AppError(`boom ${resource}`)));
         }),
     );
 
@@ -302,23 +303,21 @@ describe("annotations", () => {
   });
 
   it("keeps the resource text when the resolution fails", async () => {
-    vi.mocked(client.getAnnotationResource).mockRejectedValue(new client.ApiError("boom"));
+    vi.mocked(client.getAnnotationResource).mockRejectedValue(new AppError("boom"));
     const wrapper = mount(CvTermList, {
       props: { cvterms: [{ qualifier: "BQB_IS", resources: ["urn:miriam:x"] }] },
     });
     await flushPromises();
     const resource = wrapper.get("[data-testid=cvterm-resource]");
     expect(resource.get("[data-testid=annotation-identifier]").text()).toBe("urn:miriam:x");
-    expect(resource.get("[data-testid=annotation-identifier]").attributes("href")).toBe(
-      "https://identifiers.org/x",
-    );
+    expect(resource.get("[data-testid=annotation-identifier]").attributes("href")).toBeUndefined();
     expect(resource.findAll("[data-testid=annotation-warning]")).toHaveLength(1);
   });
 
   it("requests a rejected resource exactly once, also when show all resolves the rest of its term", async () => {
     vi.mocked(client.getAnnotationResource).mockImplementation((resource: string) =>
       resource === "urn:test:0"
-        ? Promise.reject(new client.ApiError("boom"))
+        ? Promise.reject(new AppError("boom"))
         : Promise.resolve({ ...info, resource }),
     );
     const resources = Array.from({ length: 60 }, (_, i) => `urn:test:${i}`);

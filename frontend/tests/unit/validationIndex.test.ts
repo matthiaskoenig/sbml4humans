@@ -99,7 +99,7 @@ describe("ValidationIndex", () => {
   });
 
   it("counts and lists an issue of an element the shown report does not hold", () => {
-    // the local server reads the file again for its validation, which may have changed since
+    // an independent validator can report different object keys for its validation, which may have changed since
     const index = new ValidationIndex(
       validationReport,
       withIssues([
@@ -164,7 +164,7 @@ describe("ValidationIndex", () => {
   });
 
   it("marks no type by an issue of an element of another entry", () => {
-    // the pk of an element of another report: the answer of a local server reads the files again
+    // the pk of an element of another report: the answer of an independent validator can report different object keys
     const events = new ReportIndex(loadReport("constraint_event"));
     const foreign = repressilatorReport.mainModel!.listOfSpecies![0]!.pk;
     expect(events.get(foreign)).toBeUndefined();
