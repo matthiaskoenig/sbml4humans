@@ -6,7 +6,7 @@ Review date: 2026-11-30. This review follows removal of the hosted Python API in
 
 Removed the unused analytics integration and its build settings, server-shaped error fields and traceback controls, repeated repository release lookups, and unused pytest-xdist/execnet development dependencies. Updated active development and architecture instructions that still described the removed API, containers and proxy.
 
-Frontend dependencies and immutable workflow action pins are current. Development uses Node 26 LTS, the Node 26 TypeScript configuration and uv 0.13.10. TypeScript intentionally remains on 6.0.3 because [Vue tooling does not yet support TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/). Dependency lifecycle scripts are disabled. Python runtime dependencies remain empty; pymetadata is unchanged.
+Frontend dependencies and immutable workflow action pins are current. Development uses Node 26 LTS, the Node 26 TypeScript configuration uv 0.13.10 and Python 3.15 in CI. The locked Python tools and all 125 helper/tool tests also pass on Python 3.15.2. TypeScript intentionally remains on 6.0.3 because [Vue tooling does not yet support TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/). Dependency lifecycle scripts are disabled. Python runtime dependencies remain empty; pymetadata is unchanged.
 
 Native pins retain the latest reviewed compatible implementations, including libSBML 5.21.2, Antimony 3.3.0 and Emscripten 7.0.1. Expat retains the reviewed security revision beyond its latest release. SBMLNetwork retains the newer reviewed revision needed for complete-model Antimony rather than downgrading to its older release tag. Generated artifacts are verified against source and hashes.
 

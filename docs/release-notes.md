@@ -7,7 +7,7 @@ What changed in every version of SBML4Humans, the newest first. The notes of a v
 ### Static application cleanup
 
 - Remove unused analytics, server error fields, obsolete API documentation and redundant release lookups. Keep the Python helper free of runtime dependencies and remove unused pytest-xdist/execnet development packages.
-- Update frontend and transitive dependencies, immutable GitHub Actions pins, Node 26 LTS configuration and uv 0.13.10. Retain TypeScript 6 until Vue tooling supports TypeScript 7.
+- Update frontend and transitive dependencies, immutable GitHub Actions pins, Node 26 LTS configuration uv 0.13.10 and Python 3.15 CI. Retain TypeScript 6 until Vue tooling supports TypeScript 7.
 - Restrict public model imports to credential-free HTTPS hostnames, reject local/IP targets and redirects, and enforce bounded downloads. Sanitize annotation links and tighten provider recognition.
 - Cap pure parser heaps at 1 GiB and terminate stalled parser or graph jobs after 60 seconds. Bound standalone payload inflation and companion archive size, release consumed embedded data and show startup errors.
 - Load standalone validation and Antimony WASM only on demand. Reuse network source workers across projection changes, coalesce queued work, reduce graph copying and index table selection.
