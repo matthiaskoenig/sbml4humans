@@ -13,7 +13,7 @@ The application is static. Development and deployment require no Python API, Doc
 
 ## Static application
 
-Use Node 24, then:
+Use Node 26 LTS, then:
 
 ```bash
 cd frontend
@@ -28,7 +28,7 @@ npm run build
 npm run preview
 ```
 
-Set `VITE_BASE_URL=/sbml4humans/` when building for the repository's GitHub Pages path. Hash routes keep model and selection links working on ordinary static hosting. The application can also be hosted at a domain root with `VITE_BASE_URL=/`.
+Relative assets and runtime documentation links support both GitHub Pages project paths and custom-domain roots with the same build. Hash routes need no server rewrites. GitHub Pages metadata supplies the canonical documentation URL. See the [domain cutover guide](github-pages-domain.md). TypeScript stays at version 6 until Vue tooling supports version 7. Dependency lifecycle scripts are disabled.
 
 ## Python package
 
@@ -102,14 +102,14 @@ The required `security` check audits locked npm, Python development and Rust dep
 uv run --project python python -m tools.glossary
 uv run --project python python -m tools.glossary --check
 uv run --project python python -m tools.releasenotes --check
-uv run --project python zensical build --clean --strict
+uv run --project python python -m tools.site
 ```
 
 The glossary owns names, explanations and references. Validation rule text comes from the pinned browser libSBML table through `scripts/export_validation_rules.mjs`. It is never written manually.
 
 ## Branches and pull requests
 
-Changes land on `develop` through a pull request. Required checks are `test`, `schema`, `frontend`, `e2e`, `ruff`, `ty`, `docs` and `security`. The browser runtime job additionally verifies source and artifact parity. `main` tracks the latest released tag and is fast-forwarded only by the release workflow.
+Changes land on `develop` through a pull request. Required checks are `test`, `schema`, `frontend`, `e2e`, `ruff`, `ty`, `docs` `security` and `browser runtime`. The browser runtime job verifies source and artifact parity. `main` tracks the latest released tag and is fast-forwarded only by the release workflow.
 
 ## Releases
 
@@ -119,4 +119,4 @@ Write `release-notes/<version>.md`, then run the version tool from `python/`:
 uv run bump-my-version bump minor
 ```
 
-The tool updates the Python version, frontend manifest and lock, and generated release notes. Do not edit versions or generated changelogs manually. Merge the version change through a pull request, then tag the merged `develop` commit with its unprefixed version. The tag workflow reruns checks, creates the GitHub release, builds the universal Python package and publishes it through the existing PyPI trusted publisher. Deployments publish static files to GitHub Pages; there is no server rollout script.
+The tool updates the Python version, frontend manifest and lock, and generated release notes. Do not edit versions or generated changelogs manually. Merge the version change through a pull request, then tag the merged `develop` commit with its unprefixed version. Only repository administrators can create tags. The release gate requires matching package versions, reviewed release notes and ancestry in protected `develop`. The PyPI environment accepts release tags only. The tag workflow reruns checks, creates the GitHub release, builds the universal Python package and publishes it through the existing PyPI trusted publisher. Deployments publish static files to GitHub Pages; there is no server rollout script.

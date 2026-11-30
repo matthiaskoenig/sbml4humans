@@ -22,7 +22,7 @@ test("a local file stays local when validation is requested", async ({ page }) =
 test("keeps a signed model URL out of address history and reuses its original bytes", async ({
   page,
 }) => {
-  const url = "https://example.invalid/model.xml?signature=temporary";
+  const url = "https://models.example.org/model.xml?signature=temporary";
   let downloads = 0;
   await page.addInitScript((value) => localStorage.setItem("sbml4humans.lastUrl", value), url);
   await page.route(url, (route) => {

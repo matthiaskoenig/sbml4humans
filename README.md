@@ -68,3 +68,5 @@ Matthias König is supported by the Federal Ministry of Education and Research (
 - Documentation: [CC BY-SA 4.0](http://creativecommons.org/licenses/by-sa/4.0/)
 
 &copy; 2021-2026 Matthias König
+
+Custom-domain migration instructions: [move sbml4humans.de to GitHub Pages](docs/github-pages-domain.md).

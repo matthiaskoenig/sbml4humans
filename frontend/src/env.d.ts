@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  /** Set to "on" to enable analytics in a production build. */
-  readonly VITE_ANALYTICS?: string;
-}
-
 /** The constants the `define` of `vite.config.ts` injects, see `src/build.ts`. */
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
+
+/** Present only in a generated standalone report. */
+// eslint-disable-next-line no-var
+declare var __SBML4HUMANS_READ_WASM__:
+  ((url: string) => Promise<Uint8Array<ArrayBuffer>>) | undefined;

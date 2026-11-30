@@ -15,7 +15,7 @@ function normalize(latex: string): string {
 }
 
 /** The one command KaTeX may trust, for a formula with links: `\htmlData{pk=<pk>}{<symbol>}`
- * of the differential equations, which the backend writes around a symbol of an element and
+ * of the differential equations, which the model reader writes around a symbol of an element and
  * which KaTeX renders as an element with `data-pk`. Every other command which writes html or a
  * link (`\href`, `\url`, `\htmlClass`, `\htmlId`, `\htmlStyle`), and `\htmlData` with any
  * attribute but `pk`, stays untrusted and renders as its text. */

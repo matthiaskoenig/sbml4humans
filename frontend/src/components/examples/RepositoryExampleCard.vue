@@ -3,7 +3,7 @@ import { ArrowUpRightIcon, LoaderCircleIcon } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, shallowRef, useId } from "vue";
 import { useRouter } from "vue-router";
 
-import { toApiError } from "@/api/client";
+import { toAppError } from "@/errors";
 import type { ExampleRelease, ExampleRepository } from "@/api/types";
 import logo from "@/assets/logo.png";
 import ExamplePackages from "@/components/examples/ExamplePackages.vue";
@@ -62,7 +62,7 @@ async function openModel(): Promise<void> {
     else if (resolved.stale || resolved.assets.length > 1) chooser.value = resolved;
     else await router.push(reportRoute(resolved.assets[0]!.url));
   } catch (error) {
-    if (mounted) problem.value = toApiError(error).message;
+    if (mounted) problem.value = toAppError(error).message;
   } finally {
     if (mounted) loading.value = false;
   }

@@ -14,7 +14,7 @@ import type {
   Uncertainty,
   UnitDefinition,
 } from "@/api/types";
-import { ApiError } from "@/api/client";
+import { AppError } from "@/errors";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
 import AttributesColumn from "@/components/inspector/AttributesColumn.vue";
 import InspectorPanel from "@/components/inspector/InspectorPanel.vue";
@@ -85,7 +85,7 @@ function mountWith(
   props: Record<string, unknown>,
   index: ReportIndex,
   validation: ValidationIndex | null = null,
-  failure: ApiError | null = null,
+  failure: AppError | null = null,
 ) {
   return mount(
     component as never,
@@ -348,7 +348,7 @@ describe("inspector", () => {
 
   it("shows an unresolved submodel conversion factor as plain text, not a link", () => {
     // no comp fixture sets a conversionFactor (`grep timeConversionFactor` over the resources
-    // finds no hits, per the backend follow-up), so every submodel exercises this negative case.
+    // finds no hits, per the model reader follow-up), so every submodel exercises this negative case.
     const compModels = new ReportIndex(loadReport("comp_models", "./models/omex_comp.xml"));
     const submodel = compModels.mainModel!.listOfSubmodels!.find(
       (sm) => sm.timeConversionFactor === null,
@@ -1692,33 +1692,22 @@ describe("inspector", () => {
       expect(list.find("[data-testid=validation-no-match]").exists()).toBe(true);
     });
 
-    it("shows the failure of the validation in the inspector of the document, its details behind a toggle", async () => {
-      const failure = new ApiError("the validation failed", "Traceback (most recent call last)");
+    it("shows the failure of the validation in the inspector of the document, without legacy server details", async () => {
+      const failure = new AppError("the validation failed");
       const wrapper = mountWith(InspectorPanel, { pk: report.document.pk }, report, null, failure);
       const block = wrapper.get("[data-testid=validation-failure]");
       expect(block.get("[data-testid=validation-failure-message]").text()).toContain(
         "the validation failed",
       );
       expect(block.find("[data-testid=validation-failure-traceback]").exists()).toBe(false);
-      const toggle = block.get("[data-testid=validation-failure-toggle]");
-      expect(toggle.text()).toBe("Show details");
-      expect(toggle.attributes("aria-expanded")).toBe("false");
-      await toggle.trigger("click");
-      expect(toggle.text()).toBe("Hide details");
-      expect(toggle.attributes("aria-expanded")).toBe("true");
-      expect(block.get("[data-testid=validation-failure-traceback]").text()).toBe(
-        "Traceback (most recent call last)",
-      );
-      await toggle.trigger("click");
-      expect(block.find("[data-testid=validation-failure-traceback]").exists()).toBe(false);
       expect(wrapper.find("[data-testid=validation-list]").exists()).toBe(false);
     });
 
     it("shows the failure without a toggle where it carries no details, and on the document alone", () => {
-      const failure = new ApiError("The backend at /api is not reachable");
+      const failure = new AppError("The browser library could not be loaded");
       const document = mountWith(InspectorPanel, { pk: report.document.pk }, report, null, failure);
       const block = document.get("[data-testid=validation-failure]");
-      expect(block.text()).toContain("The backend at /api is not reachable");
+      expect(block.text()).toContain("The browser library could not be loaded");
       expect(block.find("[data-testid=validation-failure-toggle]").exists()).toBe(false);
       const element = mountWith(InspectorPanel, { pk: k1 }, report, null, failure);
       expect(element.find("[data-testid=validation-failure]").exists()).toBe(false);
@@ -1733,7 +1722,7 @@ describe("inspector", () => {
     });
 
     it("lists an issue of an element the report does not hold by its pk, without a link", async () => {
-      // the local server reads the file again for the validation, which may have changed since
+      // an independent validator can report different object keys for the validation, which may have changed since
       const gone = new ValidationIndex(
         report,
         withIssues([{ pk: "validation/Species:gone", severity: "error", rule: 20601 }]),

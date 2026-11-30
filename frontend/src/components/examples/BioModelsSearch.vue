@@ -3,7 +3,8 @@ import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, SearchIcon } from "@lu
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import { getBioModelsModel, searchBioModels, toApiError } from "@/api/client";
+import { getBioModelsModel, searchBioModels } from "@/api/client";
+import { toAppError } from "@/errors";
 import type {
   BioModelsCuration,
   BioModelsDetail,
@@ -84,7 +85,7 @@ async function inspect(id: string, open = false): Promise<void> {
       if (!controller.signal.aborted) preview.value?.scrollIntoView?.({ block: "nearest" });
     }
   } catch (error) {
-    if (!controller.signal.aborted) detailError.value = toApiError(error).message;
+    if (!controller.signal.aborted) detailError.value = toAppError(error).message;
   } finally {
     if (detailRequest === controller) {
       detailRequest = undefined;
@@ -108,7 +109,7 @@ async function submit(offset = 0): Promise<void> {
     const next = await searchBioModels(query.value, curation.value, offset, controller.signal);
     if (!controller.signal.aborted) result.value = next;
   } catch (error) {
-    if (!controller.signal.aborted) searchError.value = toApiError(error).message;
+    if (!controller.signal.aborted) searchError.value = toAppError(error).message;
   } finally {
     if (searchRequest === controller) {
       searchRequest = undefined;

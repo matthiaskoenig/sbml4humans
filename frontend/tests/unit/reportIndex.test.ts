@@ -193,7 +193,7 @@ describe("ReportIndex", () => {
   });
 
   it("keys every species and modifier reference pk uniquely within its report", () => {
-    // the backend derives a nested reference's pk from its parent reaction, not a digest of its
+    // the model reader derives a nested reference's pk from its parent reaction, not a digest of its
     // own content, so that the edge of the reaction reaches exactly one reference.
     let checked = 0;
     for (const index of allReportIndexes()) {

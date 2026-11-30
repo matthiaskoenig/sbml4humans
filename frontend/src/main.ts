@@ -1,8 +1,9 @@
+import { startupError } from "@/startup";
+import { toAppError } from "@/errors";
+import { embeddedFile } from "@/parsing/embedded";
 import { createPinia } from "pinia";
 import { createApp } from "vue";
-import { createGtag } from "vue-gtag";
 
-import { analyticsEnabled, gtagSettings } from "@/analytics";
 import App from "@/App.vue";
 import { vTooltip } from "@/directives/tooltip";
 import { rememberedModelUrl } from "@/report/sourceUrl";
@@ -10,29 +11,28 @@ import { router } from "@/router";
 import "@/assets/main.css";
 
 const app = createApp(App);
-rememberedModelUrl(); // Clear sensitive URLs left in storage by older versions.
+rememberedModelUrl(); // Discard sensitive cached addresses.
 app.use(createPinia());
 app.use(router);
 app.directive("tooltip", vTooltip);
 
-if (analyticsEnabled(import.meta.env)) {
-  app.use(createGtag(gtagSettings(router)));
-}
-
 app.mount("#app");
 
-/** Portable reports contain only the explicitly supplied source, never a local server token. */
-const embedded = document.getElementById("sbml4humans-source");
-if (embedded?.textContent && !embedded.textContent.startsWith("__")) {
-  void (async () => {
-    const source = JSON.parse(embedded.textContent!) as { name: string; content: string };
-    const compressed = Uint8Array.from(atob(source.content), (c) => c.charCodeAt(0));
-    const bytes = await new Response(
-      new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip")),
-    ).arrayBuffer();
+/** Consume the inert payload once, then release its base64 text before parsing. */
+async function openEmbedded(element: HTMLElement): Promise<void> {
+  let payload = element.textContent!;
+  element.textContent = "";
+  element.remove();
+  try {
+    const file = await embeddedFile(payload);
+    payload = "";
     const { useReportStore } = await import("@/stores/report");
     await router.isReady();
-    await useReportStore().loadFile(new File([bytes], source.name));
+    await useReportStore().loadFile(file);
     await router.replace({ name: "report", query: router.currentRoute.value.query });
-  })();
+  } catch (error) {
+    startupError.value = toAppError(error);
+  }
 }
+const embedded = document.getElementById("sbml4humans-source");
+if (embedded?.textContent && !embedded.textContent.startsWith("__")) void openEmbedded(embedded);

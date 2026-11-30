@@ -1,4 +1,11 @@
-import { createReader, type Reader } from "@sbml4humans/core";
+import {
+  createReader,
+  type Reader,
+  type EquationExpansionOptions,
+  type ExpandedEquation,
+} from "@sbml4humans/core";
+export type { EquationExpansionOptions, ExpandedEquation } from "@sbml4humans/core";
+import { wasmBytes } from "./wasm";
 import { compileReader } from "@sbml4humans/core/wasm";
 
 import workerUrl from "@sbml4humans-runtime/worker.mjs?worker&url";
@@ -7,39 +14,44 @@ import type { ScopedModelMath } from "@/report/index";
 import type { ReportResponse } from "@/api/types";
 
 /** The browser source budget, passed explicitly to the shared source API. */
-export const MAX_SOURCE_BYTES = 100 * 1024 * 1024;
+import { MAX_SOURCE_BYTES, WORKER_TIMEOUT_MS } from "./limits";
 
 /** Shared immutable compiled code; each load owns and disposes its worker and memory. */
 let compiled: Promise<WebAssembly.Module> | undefined;
 
 function module(): Promise<WebAssembly.Module> {
   if (compiled === undefined) {
-    const pending = compileReader(wasmUrl).catch((error: unknown) => {
-      if (compiled === pending) compiled = undefined;
-      throw error;
-    });
+    const pending = wasmBytes(wasmUrl)
+      .then(compileReader)
+      .catch((error: unknown) => {
+        if (compiled === pending) compiled = undefined;
+        throw error;
+      });
     compiled = pending;
   }
   return compiled;
 }
 
-function aborted(): DOMException {
-  return new DOMException("The report was cancelled", "AbortError");
+function aborted(signal?: AbortSignal): Error {
+  return signal?.reason instanceof DOMException && signal.reason.name === "TimeoutError"
+    ? new Error("Model processing exceeded its 60 second limit.")
+    : new DOMException("The report was cancelled", "AbortError");
 }
 
 /** Cancel waiting even when byte reads or shared compilation cannot themselves be cancelled. */
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(aborted());
+  if (signal.aborted) return Promise.reject(aborted(signal));
   return new Promise((resolve, reject) => {
-    const cancel = () => reject(aborted());
+    const cancel = () => reject(aborted(signal));
     signal.addEventListener("abort", cancel, { once: true });
     promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
   });
 }
 
 async function withReader<T>(signal: AbortSignal, run: (reader: Reader) => Promise<T>): Promise<T> {
+  signal = AbortSignal.any([signal, AbortSignal.timeout(WORKER_TIMEOUT_MS)]);
   const code = await abortable(module(), signal);
-  if (signal.aborted) throw aborted();
+  if (signal.aborted) throw aborted(signal);
   const creating = createReader({
     source: code,
     workerFactory: () =>
@@ -54,7 +66,7 @@ async function withReader<T>(signal: AbortSignal, run: (reader: Reader) => Promi
     throw error;
   });
   try {
-    return await run(reader);
+    return await abortable(run(reader), signal);
   } finally {
     reader.dispose();
   }
@@ -66,7 +78,7 @@ export async function readSource(
   signal: AbortSignal,
   location?: string,
 ): Promise<ReportResponse> {
-  if (signal.aborted) throw aborted();
+  if (signal.aborted) throw aborted(signal);
   if ((typeof input === "string" ? input.length : input.size) > MAX_SOURCE_BYTES) {
     throw new Error("The source is larger than the 100 MB browser limit.");
   }
@@ -105,40 +117,13 @@ export async function readScopedMath(
   );
 }
 
-export interface EquationExpansionOptions {
-  section: "odes" | "reactions";
-  start: number;
-  count: number;
-  inlineRates: boolean;
-  inlineAssignments: boolean;
-}
-
-export interface ExpandedEquation {
-  position: number;
-  lines: string[] | null;
-}
-
-interface ExpansionReader {
-  expandEquations(
-    plan: string,
-    options: EquationExpansionOptions & { signal: AbortSignal },
-  ): Promise<ExpandedEquation[]>;
-}
-
-function supportsExpansion(reader: Reader): reader is Reader & ExpansionReader {
-  return "expandEquations" in reader && typeof reader.expandEquations === "function";
-}
-
 /** Render a page from the report's expression trees in an isolated, cancellable worker. */
 export function expandEquations(
   plan: string,
   options: EquationExpansionOptions,
   signal: AbortSignal,
 ): Promise<ExpandedEquation[]> {
-  return withReader(signal, (reader) => {
-    if (!supportsExpansion(reader)) throw new Error("This parser cannot expand equations.");
-    return reader.expandEquations(plan, { ...options, signal });
-  });
+  return withReader(signal, (reader) => reader.expandEquations(plan, { ...options, signal }));
 }
 
 /** Generate a download locally with the same admitted source and canonical scope. */

@@ -562,3 +562,42 @@ test("pressing a draggable glyph updates every dashboard panel before release", 
     new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
   ).toBe(pk);
 });
+
+test("reuses the source worker while rapid projection changes settle on the latest graph", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    const observed = { sourcePosts: 0 };
+    Object.assign(window, { networkWork: observed });
+    window.Worker = new Proxy(NativeWorker, {
+      construct(Target, args: ConstructorParameters<typeof Worker>) {
+        const worker = new Target(...args);
+        if (String(args[0]).includes("network-worker")) {
+          const post = worker.postMessage.bind(worker);
+          worker.postMessage = (
+            message: { reports?: Uint8Array },
+            transfer?: Transferable[] | StructuredSerializeOptions,
+          ) => {
+            if (message.reports) observed.sourcePosts++;
+            if (Array.isArray(transfer)) post(message, transfer);
+            else post(message, transfer);
+          };
+        }
+        return worker;
+      },
+    });
+  });
+  await page.goto(`/examples/BIOMD0000000012?view=network&pk=${encodeURIComponent(species.pk)}`);
+  await expect(page.getByTestId("network-counts")).toHaveText("18 objects · 18 links");
+  for (const kind of ["kinetic", "all", "base", "kinetic", "all"])
+    await page.getByTestId("network-kind").selectOption(kind);
+  await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("network-counts")).toHaveText("79 objects · 162 links");
+  await expect(page.getByTestId("inspector")).toContainText(species.id);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { networkWork: { sourcePosts: number } }).networkWork.sourcePosts,
+    ),
+  ).toBe(1);
+});

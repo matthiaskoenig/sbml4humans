@@ -24,7 +24,7 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 /** Lookups over the validation of one entry: the issues by element, the issues an element of a
  * table holds through the elements without a row of their own (`ReportIndex.holderOf`) and the
  * worst severity of a row and of a type. The validation is answered apart from the report and may
- * concern a pk the report does not hold (the local server reads the file again): such an issue is
+ * concern a pk the report does not hold (an independent validator can report different object keys): such an issue is
  * counted and listed and marks no row. */
 export class ValidationIndex {
   readonly report: ReportIndex;

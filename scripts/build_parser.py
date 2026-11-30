@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "frontend/vendor/sbml4humans-core"
+MAX_MEMORY_BYTES = 1024 * 1024 * 1024
 SDK = [
     "index.mjs",
     "wasm.mjs",
@@ -35,9 +37,9 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(arguments: list[str], cwd: Path) -> None:
+def run(arguments: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
     """Run a build command without interpreting shell text."""
-    subprocess.run(arguments, cwd=cwd, check=True)
+    subprocess.run(arguments, cwd=cwd, check=True, env=env)
 
 
 @contextmanager
@@ -102,6 +104,7 @@ def render(source: Path, destination: Path, pin: dict[str, str]) -> None:
     provenance = {
         **pin,
         "generator": "scripts/build_parser.py",
+        "maxMemoryBytes": MAX_MEMORY_BYTES,
         "schemaSha256": digest(schema),
         "files": {name: digest(destination / name) for name in sorted(files)},
     }
@@ -111,6 +114,8 @@ def render(source: Path, destination: Path, pin: dict[str, str]) -> None:
 def verify(pin: dict[str, str]) -> None:
     """Check committed artifacts without a compiler, network or external checkout."""
     provenance = json.loads((VENDOR / "SOURCE.json").read_text())
+    if provenance.get("maxMemoryBytes") != MAX_MEMORY_BYTES:
+        raise SystemExit("The parser memory policy differs from its reviewed build.")
     for key, value in pin.items():
         if provenance.get(key) != value:
             raise SystemExit(f"Parser provenance differs at {key}")
@@ -147,7 +152,11 @@ def main() -> None:
         return
     with checkout(pin, args.source) as source:
         if args.wasm or args.verify_build:
-            run(["node", "js/build.mjs"], source)
+            environment = dict(os.environ)
+            environment.pop("CARGO_ENCODED_RUSTFLAGS", None)
+            environment["RUSTFLAGS"] = f"-C link-arg=--max-memory={MAX_MEMORY_BYTES}"
+            environment["CARGO_BUILD_JOBS"] = "2"
+            run(["node", "js/build.mjs"], source, env=environment)
             if args.verify_build:
                 with tempfile.TemporaryDirectory(
                     prefix="sbml-parser-verify-"

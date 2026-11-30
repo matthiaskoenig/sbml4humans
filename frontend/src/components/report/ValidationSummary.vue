@@ -7,7 +7,7 @@ import {
 } from "@lucide/vue";
 import { computed } from "vue";
 
-import type { ApiError } from "@/api/client";
+import type { AppError } from "@/errors";
 import SeverityIcon from "@/components/misc/SeverityIcon.vue";
 import { useValidationIndex } from "@/report/context";
 import { conceptEntry } from "@/report/glossary";
@@ -25,7 +25,7 @@ import type { ValidationState } from "@/stores/report";
 defineProps<{
   index: ReportIndex;
   state: ValidationState | null;
-  error: ApiError | null;
+  error: AppError | null;
 }>();
 const emit = defineEmits<{ validate: [] }>();
 const view = useReportView();

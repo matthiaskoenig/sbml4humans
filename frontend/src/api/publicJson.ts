@@ -9,8 +9,10 @@ export async function publicJson(url: string, signal?: AbortSignal): Promise<unk
     headers: { Accept: "application/json" },
   });
   if (!response.ok) throw new Error(`Public metadata answered with HTTP ${response.status}.`);
-  if (Number(response.headers.get("content-length")) > limit)
+  if (Number(response.headers.get("content-length")) > limit) {
+    await response.body?.cancel();
     throw new Error("Public metadata exceeds its 2 MB download limit.");
+  }
   if (!response.body) throw new Error("The public metadata response is empty.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

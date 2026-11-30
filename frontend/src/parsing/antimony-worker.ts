@@ -5,8 +5,9 @@ interface Bundle {
   modelId: string | null;
   documents: { location: string; xml: string }[];
 }
-self.onmessage = async ({ data }: MessageEvent<{ bundle: Bundle; module: WebAssembly.Module }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ bundle: string; module: WebAssembly.Module }>) => {
   try {
+    const bundle = JSON.parse(data.bundle) as Bundle;
     const runtime = await createAntimony({
       instantiateWasm(imports, receive) {
         WebAssembly.instantiate(data.module, imports).then(receive);
@@ -20,7 +21,7 @@ self.onmessage = async ({ data }: MessageEvent<{ bundle: Bundle; module: WebAsse
       args: unknown[] = [],
     ) => runtime.ccall(name, result, types, args);
     runtime.FS.mkdir("/sources");
-    for (const document of data.bundle.documents) {
+    for (const document of bundle.documents) {
       // The admitted bundle is Unicode. libSBML's file reader requires an explicit
       // UTF-8 declaration, including for otherwise valid declaration-free XML.
       const xml = document.xml.replace(/^\uFEFF/, "").replace(/^<\?xml\s[^?]*\?>\s*/, "");
@@ -28,12 +29,12 @@ self.onmessage = async ({ data }: MessageEvent<{ bundle: Bundle; module: WebAsse
     }
     try {
       call("clearPreviousLoads", null);
-      if (Number(call("loadSBMLFile", "number", ["string"], [data.bundle.location])) < 0)
+      if (Number(call("loadSBMLFile", "number", ["string"], [bundle.location])) < 0)
         throw new Error(
           `Antimony could not convert this model. ${String(call("getLastError", "string") ?? "").trim()}`,
         );
       const warnings = [String(call("getWarnings", "string") ?? "")];
-      const model = data.bundle.modelId;
+      const model = bundle.modelId;
       if (model) {
         const count = Number(call("getNumModules", "number"));
         const names = Array.from({ length: count }, (_, i) =>

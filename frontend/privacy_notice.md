@@ -10,7 +10,7 @@ Reports, full SBML validation, CellML conversion and equation exports run in iso
 
 Loading a model URL downloads it directly from its source host, or from a checksum-verified public example mirror. That host sees the download request and connection information. The browser retains the downloaded bytes for validation and exports. Cross-origin restrictions may require downloading a file yourself and opening it locally.
 
-The app keeps URLs with query parameters, fragments or credentials out of stored input history and shareable report addresses. Plain HTTP(S) model URLs can be remembered locally or included in hash-route links. Credentials in model URLs are rejected.
+The app keeps URLs with query parameters, fragments or credentials out of stored input history and shareable report addresses. Public HTTPS model URLs can be remembered locally or included in hash-route links. Credentials, literal IP addresses, local hostnames and redirects are rejected.
 
 ## What information leaves your browser?
 
@@ -25,7 +25,7 @@ Model bytes stay in tab memory until the report is closed or replaced. The app d
 
 ## Analytics
 
-Standard builds disable Google Analytics. A site operator can enable it when building the web application. In that case, the integration sends page paths without URL query parameters or fragments. Google Analytics can collect usage information, including connection information and cookies.
+The application contains no analytics integration or tracking cookies.
 
 ## How do we use information about you and your models?
 

@@ -1,4 +1,5 @@
 import type { EntryValidation, ValidationResponse } from "@/api/types";
+import { wasmBytes } from "./wasm";
 import { exportSource } from "./reader";
 
 /** Native libraries are loaded only when requested, inside disposable bounded workers. */
@@ -13,9 +14,7 @@ async function nativeModule(kind: "validator" | "antimony"): Promise<WebAssembly
         kind === "validator"
           ? await import("./native/sbml4humans_validation.wasm?url")
           : await import("./native/antimony.wasm?url");
-      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-      if (!response.ok) throw new Error("The browser library could not be loaded.");
-      return WebAssembly.compile(await response.arrayBuffer());
+      return WebAssembly.compile(await wasmBytes(url));
     })();
     compiled.set(kind, module);
     void module.catch(() => {
@@ -91,6 +90,6 @@ export async function antimonySource(
       data.error
         ? finish(new Error(data.error as string))
         : finish(undefined, data.content as string);
-    worker.postMessage({ bundle: JSON.parse(bundle.content), module });
+    worker.postMessage({ bundle: bundle.content, module });
   });
 }

@@ -1,12 +1,17 @@
-import { ApiError } from "@/api/client";
-import { MAX_SOURCE_BYTES } from "./reader";
+import type { ExampleMetaData } from "@/api/types";
+import { AppError } from "@/errors";
+import { MAX_SOURCE_BYTES } from "./limits";
+import { publicJson } from "@/api/publicJson";
+import { staticUrl } from "@/hosting";
+import { publicModelUrl } from "./modelUrl";
+import { boundedBytes } from "./bytes";
 
 interface Asset {
   asset: string;
   sha256: string;
   filename?: string;
 }
-interface ExampleAsset extends Asset {
+interface ExampleAsset extends Asset, ExampleMetaData {
   id: string;
   location?: string | null;
 }
@@ -19,17 +24,9 @@ export function preferredSourceEntry(input: File | string): string | undefined {
   return typeof input === "string" ? undefined : preferredEntries.get(input);
 }
 let index: Promise<SourceIndex> | undefined;
-export function staticUrl(path: string): string {
-  if (location.protocol === "file:")
-    return new URL(path, "https://matthiaskoenig.github.io/sbml4humans/").href;
-  return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
-}
 export function sourceIndex(): Promise<SourceIndex> {
-  return (index ??= fetch(staticUrl("data/examples.json"))
-    .then(async (response) => {
-      if (!response.ok) throw new ApiError("The example catalog could not be loaded.");
-      return response.json() as Promise<SourceIndex>;
-    })
+  return (index ??= publicJson(staticUrl("data/examples.json"))
+    .then((value) => value as SourceIndex)
     .catch((error) => {
       index = undefined;
       throw error;
@@ -40,47 +37,28 @@ export async function fetchBounded(
   url: string,
   signal: AbortSignal,
   maxBytes = MAX_SOURCE_BYTES,
+  publicSource = false,
 ): Promise<Uint8Array> {
   const response = await fetch(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
     credentials: "omit",
     referrerPolicy: "no-referrer",
+    mode: "cors",
+    redirect: publicSource ? "error" : "follow",
   });
   if (!response.ok)
-    throw new ApiError(
+    throw new AppError(
       `The model source answered with status ${response.status}.`,
-      null,
-      [],
       response.status,
     );
-  if (Number(response.headers.get("content-length")) > maxBytes)
-    throw new ApiError("The source exceeds the 100 MB browser limit.");
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    await response.body?.cancel();
+    throw new AppError("The source exceeds the 100 MB browser limit.");
+  }
   if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > maxBytes) {
-        await reader.cancel();
-        throw new ApiError("The source exceeds the 100 MB browser limit.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let position = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, position);
-    position += chunk.length;
-  }
-  return bytes;
+  return boundedBytes(response.body, maxBytes, "The source exceeds the 100 MB browser limit.");
 }
+
 async function fileFromAsset(asset: Asset, signal: AbortSignal): Promise<File> {
   const bytes = await fetchBounded(staticUrl(asset.asset), signal);
   const digest = Array.from(
@@ -88,7 +66,7 @@ async function fileFromAsset(asset: Asset, signal: AbortSignal): Promise<File> {
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
   if (digest !== asset.sha256)
-    throw new ApiError("The example checksum does not match its published catalog.");
+    throw new AppError("The example checksum does not match its published catalog.");
   return new File(
     [bytes as Uint8Array<ArrayBuffer>],
     asset.filename ?? asset.asset.split("/").at(-1) ?? "model.xml",
@@ -96,27 +74,30 @@ async function fileFromAsset(asset: Asset, signal: AbortSignal): Promise<File> {
 }
 export async function exampleSource(id: string, signal: AbortSignal): Promise<File> {
   const asset = (await sourceIndex()).examples.find((item) => item.id === id);
-  if (!asset) throw new ApiError("This example is not in the static catalog.");
+  if (!asset) throw new AppError("This example is not in the static catalog.");
   const file = await fileFromAsset(asset, signal);
   if (asset.location) preferredEntries.set(file, asset.location);
   return file;
 }
 export async function fetchModelSource(value: string, signal: AbortSignal): Promise<File> {
-  const url = new URL(value);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
-    throw new ApiError("Use an HTTP or HTTPS model URL without credentials.");
-  const mirror = (await sourceIndex().catch(() => undefined))?.sources?.[url.href];
+  const url = publicModelUrl(value);
+  // Only hosts represented by our public mirrors need the source catalog.
+  const mirroredHost = ["github.com", "models.physiomeproject.org"].includes(url.hostname);
+  const mirror = mirroredHost
+    ? (await sourceIndex().catch(() => undefined))?.sources?.[url.href]
+    : undefined;
+  if (signal.aborted) throw new DOMException("Download cancelled", "AbortError");
   if (mirror) return fileFromAsset(mirror, signal);
   try {
-    const bytes = await fetchBounded(url.href, signal);
+    const bytes = await fetchBounded(url.href, signal, MAX_SOURCE_BYTES, true);
     return new File(
       [bytes as Uint8Array<ArrayBuffer>],
       decodeURIComponent(url.pathname.split("/").at(-1) || "model.xml"),
     );
   } catch (error) {
-    if (signal.aborted || error instanceof ApiError) throw error;
-    throw new ApiError(
-      "The browser cannot download this URL. The source may block cross-origin requests (CORS). Download the file, then open it here.",
+    if (signal.aborted || error instanceof AppError) throw error;
+    throw new AppError(
+      "The browser cannot download this URL. Use a direct HTTPS file URL without redirects and with cross-origin access (CORS). Download the file, then open it here.",
     );
   }
 }

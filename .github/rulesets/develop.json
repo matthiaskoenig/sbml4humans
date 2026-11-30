@@ -65,6 +65,9 @@
           },
           {
             "context": "security"
+          },
+          {
+            "context": "browser runtime"
           }
         ]
       }

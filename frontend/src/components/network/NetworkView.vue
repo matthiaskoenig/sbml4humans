@@ -38,6 +38,7 @@ import {
   encodeNetworkInput,
   type Palette,
   type PreparedNetwork,
+  type NetworkRequest,
 } from "@/report/network-pipeline";
 import {
   useNetworkMetadata,
@@ -292,7 +293,9 @@ const selectedVisible = computed(() => !selected.value || !!selectedAnchor.value
 let viewer: CosmosViewer | null = null,
   worker: Worker | null = null,
   generation = 0;
-let workerIndex: ReportIndex | null = null;
+let workerIndex: object | null = null;
+let pendingNetwork: { generation: number; request: NetworkRequest } | null = null;
+let workerTimer: ReturnType<typeof setTimeout> | undefined;
 let workerBusy = false;
 let sceneReady = false;
 let pendingStyles = false;
@@ -628,6 +631,25 @@ function toggleCofactor(id: string): void {
   setCofactors(next);
 }
 
+function sendNetwork(
+  job: { generation: number; request: NetworkRequest },
+  reports?: Uint8Array,
+): void {
+  workerBusy = true;
+  clearTimeout(workerTimer);
+  workerTimer = setTimeout(() => {
+    worker?.terminate();
+    worker = null;
+    workerIndex = null;
+    workerBusy = false;
+    pendingNetwork = null;
+    status.value = "failed";
+    error.value = "Network preparation exceeded its 60 second limit.";
+    if (workspace) workspace.loading.value = false;
+  }, 60_000);
+  worker!.postMessage({ ...job, reports }, reports ? [reports.buffer as ArrayBuffer] : []);
+}
+
 function rebuild(): void {
   if (!viewer) return;
   const current = ++generation;
@@ -648,16 +670,28 @@ function rebuild(): void {
   status.value = "layout";
   try {
     let reports;
-    if (!worker || workerBusy || workerIndex !== props.index) {
+    if (!worker || workerIndex !== props.index.networkIdentity()) {
       worker?.terminate();
+      clearTimeout(workerTimer);
+      pendingNetwork = null;
+      workerBusy = false;
       worker = new NetworkWorker();
-      workerIndex = props.index;
+      workerIndex = props.index.networkIdentity();
+      const activeWorker = worker;
       reports = encodeNetworkInput(networkInput(props.index));
       worker.onmessage = (
         event: MessageEvent<{ generation: number; result?: PreparedNetwork; error?: string }>,
       ) => {
-        if (event.data.generation !== generation || !viewer) return;
+        if (worker !== activeWorker || !viewer) return;
+        clearTimeout(workerTimer);
         workerBusy = false;
+        if (pendingNetwork) {
+          const next = pendingNetwork;
+          pendingNetwork = null;
+          sendNetwork(next);
+          return;
+        }
+        if (event.data.generation !== generation) return;
         if (event.data.error || !event.data.result) {
           status.value = "failed";
           error.value = event.data.error ?? "The network could not be prepared.";
@@ -682,6 +716,10 @@ function rebuild(): void {
         drawGraph(true);
       };
       worker.onerror = () => {
+        if (worker !== activeWorker) return;
+        clearTimeout(workerTimer);
+        workerBusy = false;
+        pendingNetwork = null;
         status.value = "failed";
         error.value = "The network could not be prepared.";
         worker?.terminate();
@@ -690,24 +728,24 @@ function rebuild(): void {
         if (workspace) workspace.loading.value = false;
       };
     }
-    workerBusy = true;
-    worker.postMessage(
-      {
-        generation: current,
-        reports,
-        request: {
-          entry: props.index.location,
-          model: props.model?.pk ?? null,
-          kind: kind.value,
-          biological: layout.value === "biological",
-          spacing: Number(spacing.value),
-          neighborhood: neighborhood.value ?? undefined,
-          collapsed: [...collapsed.value],
-        },
+    const job = {
+      generation: current,
+      request: {
+        entry: props.index.location,
+        model: props.model?.pk ?? null,
+        kind: kind.value,
+        biological: layout.value === "biological",
+        spacing: Number(spacing.value),
+        neighborhood: neighborhood.value ?? undefined,
+        collapsed: [...collapsed.value],
       },
-      reports ? [reports.buffer as ArrayBuffer] : [],
-    );
+    };
+    if (workerBusy) pendingNetwork = job;
+    else sendNetwork(job, reports);
   } catch (cause) {
+    clearTimeout(workerTimer);
+    workerBusy = false;
+    pendingNetwork = null;
     status.value = "failed";
     error.value = cause instanceof Error ? cause.message : "The network could not be prepared.";
     worker?.terminate();
@@ -806,6 +844,8 @@ watch([graphLabels, labels], () => {
 });
 watch([theme, () => workspace?.mappings.value], applyMapping, { deep: true });
 onBeforeUnmount(() => {
+  clearTimeout(workerTimer);
+  pendingNetwork = null;
   generation++;
   worker?.terminate();
   viewer?.destroy();

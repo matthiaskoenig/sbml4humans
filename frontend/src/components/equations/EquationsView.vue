@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
-import { ApiError, type OdeFormat } from "@/api/client";
+import { type OdeFormat } from "@/api/client";
+import { AppError } from "@/errors";
 import type { OdeEquation, OdeEvent } from "@/api/types";
 import EquationCode from "@/components/equations/EquationCode.vue";
 import EquationEvent from "@/components/equations/EquationEvent.vue";
@@ -57,7 +58,7 @@ const heading = computed(() => (props.embedded ? (navigation?.target.value ?? nu
 
 const system = computed(() => props.index.odeSystem);
 const failure = computed(() =>
-  props.index.odeError === null ? null : new ApiError(props.index.odeError),
+  props.index.odeError === null ? null : new AppError(props.index.odeError),
 );
 const selected = computed(() => view.state.value.pk);
 const modelId = computed(() => props.index.equationModel?.id ?? null);

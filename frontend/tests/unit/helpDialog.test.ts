@@ -285,7 +285,7 @@ describe("HelpDialog", () => {
     expect(has("help-skeleton")).toBe(false);
     expect(text("help-summary")).toContain("chemical entity");
     expect(dialog().get("[data-testid=help-docs-link]").attributes("href")).toContain(
-      "matthiaskoenig.github.io",
+      new URL("docs/", document.baseURI).href,
     );
     expect(load).toHaveBeenCalledTimes(1);
 

@@ -169,6 +169,11 @@ export class ReportIndex {
     return indexes;
   }
 
+  /** Shared identity survives selected-model wrappers of the same immutable source. */
+  networkIdentity(): object {
+    return this.entries.size ? this.entries : this.report;
+  }
+
   /** Reports of this archive, for compact network preparation in a worker. */
   networkEntries(): [string | null, Report][] {
     return this.entries.size

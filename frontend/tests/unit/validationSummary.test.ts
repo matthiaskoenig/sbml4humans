@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { ref } from "vue";
 
-import { ApiError } from "@/api/client";
+import { AppError } from "@/errors";
 import ValidationSummary from "@/components/report/ValidationSummary.vue";
 import { vTooltip } from "@/directives/tooltip";
 import { ValidationIndexKey } from "@/report/context";
@@ -26,7 +26,7 @@ let wrapper: ReturnType<typeof mount> | null = null;
 function mountSummary(
   of: ValidationIndex | null,
   state: ValidationState | null = "done",
-  error: ApiError | null = null,
+  error: AppError | null = null,
   index: ReportIndex = of?.report ?? validationReport,
 ) {
   wrapper = mount(ValidationSummary, {
@@ -123,14 +123,14 @@ describe("ValidationSummary", () => {
     const summary = mountSummary(
       null,
       "failed",
-      new ApiError("The backend at /api is not reachable"),
+      new AppError("The browser library could not be loaded"),
     );
     const chip = summary.get("[data-testid=validation-failed]");
     expect(chip.text()).toBe("validation failed");
     expect(chip.attributes("aria-label")).toBe("validation failed");
     await chip.trigger("mouseenter");
     expect(document.getElementById("app-tooltip")?.textContent).toBe(
-      "The backend at /api is not reachable",
+      "The browser library could not be loaded",
     );
     expect(summary.find("[data-testid=validation-pending]").exists()).toBe(false);
     // the inspector of the document shows the failure with its details

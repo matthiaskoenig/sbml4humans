@@ -2,13 +2,8 @@ import { expect, test } from "./test";
 
 import { openExample } from "./helpers";
 
-// The `examples-walk` project of `playwright.config.ts` runs this spec alone, after the other
-// specs: it opens every example, and creating a report is CPU bound in the backend, so sharing
-// the backend with the parallel workers of the other specs makes the reports arrive late.
-// Every example gets two minutes: the largest one, Recon3D, is a 75 MB gzipped model whose
-// report creation, transfer and indexing take far longer than the configured expect timeout on
-// a two core CI runner. The walk takes minutes and is tagged `@slow`: it runs locally with every
-// `npm run test:e2e`, continuous integration leaves it out with `--grep-invert @slow`.
+// Walk large public examples separately to avoid contention with the regular browser suite.
+// Admission, parsing and validation limits still apply to every example.
 test("every example renders its sections", { tag: "@slow" }, async ({ page, request }) => {
   const response = await request.get("/data/examples.json");
   const { examples } = (await response.json()) as { examples: { id: string }[] };

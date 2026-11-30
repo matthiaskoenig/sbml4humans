@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getExampleCatalog, getExampleRelease, getExamples } from "@/api/client";
+import { getExampleCatalog, getExamples } from "@/api/client";
 import type * as client from "@/api/client";
 import type { ExampleMetaData, ExampleRelease, ExampleRepository } from "@/api/types";
 import { useExamplesStore } from "@/stores/examples";
@@ -10,7 +10,6 @@ vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof client>()),
   getExamples: vi.fn(),
   getExampleCatalog: vi.fn(),
-  getExampleRelease: vi.fn(),
 }));
 
 const example: ExampleMetaData = {
@@ -83,21 +82,15 @@ describe("examples catalog loading", () => {
     expect(store.repositories).toEqual([repository]);
   });
 
-  it("coalesces double clicks and resolves a fresh release on the next open", async () => {
-    let complete!: (value: ExampleRelease) => void;
-    vi.mocked(getExampleRelease)
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          complete = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({ ...release, releaseTag: "2.0" });
+  it("opens the indexed release without refetching its catalog", async () => {
+    vi.mocked(getExamples).mockResolvedValue([example]);
+    vi.mocked(getExampleCatalog).mockResolvedValue([{ ...repository, release }]);
     const store = useExamplesStore();
-    const first = store.resolveRepository("model");
-    const second = store.resolveRepository("model");
-    expect(getExampleRelease).toHaveBeenCalledTimes(1);
-    complete(release);
-    expect(await Promise.all([first, second])).toEqual([release, release]);
-    expect((await store.resolveRepository("model")).releaseTag).toBe("2.0");
+    await store.loadExamples();
+    expect(
+      await Promise.all([store.resolveRepository("model"), store.resolveRepository("model")]),
+    ).toEqual([release, release]);
+    expect(getExampleCatalog).toHaveBeenCalledTimes(1);
+    await expect(store.resolveRepository("missing")).rejects.toThrow("no indexed release");
   });
 });

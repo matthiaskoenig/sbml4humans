@@ -16,15 +16,14 @@ const coreRoot = previewCore
   ? resolve(previewCore)
   : fileURLToPath(new URL("./vendor/sbml4humans-core", import.meta.url));
 /** The version the footer shows, the `version` of `package.json`, which follows the version of
- * the backend package. */
+ * the Python package. */
 function version(): string {
   const manifest = JSON.parse(readFileSync(`${root}package.json`, "utf8")) as { version: string };
   return manifest.version;
 }
 
-/** The commit the footer links: the one the build passes in `VITE_COMMIT`, which the production
- * image takes as a build argument, otherwise the head of the repository. A build which has
- * neither, for example a container which copies the sources without the repository, leaves it
+/** The commit the footer links: the one the build passes in `VITE_COMMIT`, otherwise the head of the repository. A source build which has
+ * neither leaves it
  * empty and the footer shows the version alone. */
 function commit(): string {
   const passed = process.env.VITE_COMMIT?.trim();
@@ -41,7 +40,7 @@ function commit(): string {
 }
 
 export default defineConfig(({ mode, command }) => ({
-  base: process.env.VITE_BASE_URL || "/",
+  base: process.env.VITE_BASE_URL || "./",
   // a chunk above `CHUNK_SIZE_LIMIT` fails every build, the one of the CI among them
   plugins: [
     vue(),
@@ -55,7 +54,7 @@ export default defineConfig(({ mode, command }) => ({
             tag: "meta",
             attrs: {
               "http-equiv": "Content-Security-Policy",
-              content: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' http: https:${command === "serve" ? " ws: wss:" : ""}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`,
+              content: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:${command === "serve" ? " ws: wss:" : ""}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`,
             },
             injectTo: "head-prepend",
           },
