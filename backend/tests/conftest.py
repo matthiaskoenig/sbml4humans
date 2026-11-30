@@ -7,7 +7,9 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, nullcontext
 from multiprocessing.util import Finalize
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from sbml4humans import isolation, limits
 from sbml4humans.api import api
+from sbml4humans.http_policy import metadata_clients, source_clients
 from sbml4humans.model import Report
 from sbml4humans.report import report_for_path
 from sbml4humans.resources import BIOMODELS_CURATED_PATH
@@ -64,10 +67,36 @@ def client() -> Iterator[TestClient]:
     """Test client of the api.
 
     Server exceptions are not raised, so that the error contract of the api
-    (an error payload with status 200) can be tested.
+    (a structured payload on a non-success status) can be tested.
     """
     with TestClient(api, raise_server_exceptions=False) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def reset_client_budgets() -> None:
+    """Keep a reused peer's spent request tokens local to its test."""
+    source_clients.clear()
+    metadata_clients.clear()
+
+
+@pytest.fixture
+def mock_model_download(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[Path], list[str]]:
+    """Hand the API a local stand-in for a downloaded source and record calls."""
+
+    def install(path: Path) -> list[str]:
+        urls: list[str] = []
+
+        def downloaded(url: str) -> AbstractContextManager[Path]:
+            urls.append(url)
+            return nullcontext(path)
+
+        monkeypatch.setattr("sbml4humans.api.download_path", downloaded)
+        return urls
+
+    return install
 
 
 # -------------------------------------------------------------------------------------

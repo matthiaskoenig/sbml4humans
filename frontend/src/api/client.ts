@@ -10,31 +10,33 @@ import type {
 } from "@/api/types";
 import type { AnnotationResource } from "@/types/annotation";
 
-const API_URL: string = import.meta.env.VITE_API_URL;
+const API_URL = "/api";
 
 /** The status of a response which refuses a client beyond the limits of the proxy in front of
- * the backend (`nginx/`): the proxy answers it, outside the error contract of the backend. */
+ * the backend: the proxy answers it, outside the error contract of the backend. */
 export const TOO_MANY_REQUESTS = 429;
 
 /** A failure reported by the backend or a failure to reach it. `status` is the http status of a
- * response which is not the error contract (which always answers 200), null for the error
- * contract and where no response arrived. */
+ * response, or null where no response arrived. */
 export class ApiError extends Error {
   readonly traceback: string | null;
   readonly warnings: string[];
   readonly status: number | null;
+  readonly validationBusy: boolean;
 
   constructor(
     message: string,
     traceback: string | null = null,
     warnings: string[] = [],
     status: number | null = null,
+    validationBusy = false,
   ) {
     super(message);
     this.name = "ApiError";
     this.traceback = traceback;
     this.warnings = warnings;
     this.status = status;
+    this.validationBusy = validationBusy;
   }
 }
 
@@ -51,7 +53,7 @@ interface ErrorBody {
   info: Record<string, string>;
 }
 
-/** The error contract: status 200 with a non-empty errors list and the info of the request. */
+/** Structured details of an unsuccessful API response. */
 function isErrorBody(body: unknown): body is ErrorBody {
   if (typeof body !== "object" || body === null) return false;
   const candidate = body as Partial<ErrorBody>;
@@ -63,33 +65,59 @@ function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
+async function fetchApi(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, init);
+  } catch (error) {
+    throw new ApiError(
+      "The backend is not reachable",
+      error instanceof Error ? error.message : null,
+    );
+  }
+  if (response.ok) return response;
+
+  // A reverse proxy can answer with HTML, without the API error payload.
+  const contentType = response.headers.get("Content-Type") ?? "";
+  const body: unknown = contentType.includes("json")
+    ? await response.json().catch(() => null)
+    : null;
+  const status = response.status;
+  const validationBusy =
+    status === 503 &&
+    typeof body === "object" &&
+    body !== null &&
+    "skipped" in body &&
+    body.skipped === "busy";
+  if (isErrorBody(body)) {
+    throw new ApiError(
+      body.errors[0] ?? "Unknown error",
+      body.errors[1] ?? null,
+      body.warnings,
+      status,
+      validationBusy,
+    );
+  }
+  const detail =
+    typeof body === "object" && body !== null && "detail" in body && typeof body.detail === "string"
+      ? body.detail
+      : null;
+  const message =
+    status === TOO_MANY_REQUESTS
+      ? "The server answered with status 429: too many requests from this address, try again later"
+      : `The backend answered with status ${status}`;
+  throw new ApiError(detail ?? message, null, [], status, validationBusy);
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
   observe?: (response: Response, body: T) => void,
 ): Promise<T> {
-  const url = `${API_URL}${path}`;
-  let response: Response;
+  const response = await fetchApi(path, init);
+  let body: T;
   try {
-    response = await fetch(url, init);
-  } catch (error) {
-    throw new ApiError(
-      `The backend at ${API_URL} is not reachable`,
-      error instanceof Error ? error.message : null,
-    );
-  }
-  // the proxy answers a rate limit with a page of its own, which is not read
-  if (response.status === TOO_MANY_REQUESTS) {
-    throw new ApiError(
-      "The server answered with status 429: too many requests from this address, try again later",
-      null,
-      [],
-      response.status,
-    );
-  }
-  let body: unknown;
-  try {
-    body = await response.json();
+    body = (await response.json()) as T;
   } catch {
     throw new ApiError(
       `The backend answered with status ${response.status} and no JSON body`,
@@ -98,26 +126,8 @@ async function request<T>(
       response.status,
     );
   }
-  if (isErrorBody(body)) {
-    throw new ApiError(body.errors[0] ?? "Unknown error", body.errors[1] ?? null, body.warnings);
-  }
-  if (!response.ok) {
-    const detail =
-      typeof body === "object" &&
-      body !== null &&
-      "detail" in body &&
-      typeof body.detail === "string"
-        ? body.detail
-        : null;
-    throw new ApiError(
-      detail ?? `The backend answered with status ${response.status}`,
-      null,
-      [],
-      response.status,
-    );
-  }
-  observe?.(response, body as T);
-  return body as T;
+  observe?.(response, body);
+  return body;
 }
 
 const sourceSnapshots = new WeakMap<ReportResponse, string>();
@@ -164,42 +174,7 @@ async function requestFile(
   format: OdeFormat,
   init: RequestInit = {},
 ): Promise<OdeDownloadFile> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, init);
-  } catch (error) {
-    throw new ApiError(
-      `The backend at ${API_URL} is not reachable`,
-      error instanceof Error ? error.message : null,
-    );
-  }
-  // the proxy answers a rate limit with a page of its own, which is not read
-  if (response.status === TOO_MANY_REQUESTS) {
-    throw new ApiError(
-      "The server answered with status 429: too many requests from this address, try again later",
-      null,
-      [],
-      response.status,
-    );
-  }
-  const type = response.headers.get("Content-Type") ?? "";
-  if (type.startsWith("application/json") || !response.ok) {
-    let body: unknown = null;
-    try {
-      body = await response.json();
-    } catch {
-      // a page of the proxy, a rate limit for example, is no error of the contract
-    }
-    if (isErrorBody(body)) {
-      throw new ApiError(body.errors[0] ?? "Unknown error", body.errors[1] ?? null, body.warnings);
-    }
-    throw new ApiError(
-      `The backend answered with status ${response.status}`,
-      null,
-      [],
-      response.status,
-    );
-  }
+  const response = await fetchApi(path, init);
   const filename = filenameOf(response) ?? `model${ODE_FORMATS[format]}`;
   return { filename, blob: await response.blob() };
 }
@@ -230,13 +205,12 @@ export function getExampleOde(
 export function getUrlOde(
   url: string,
   format: OdeFormat,
-  location?: string | null,
-  snapshot?: string,
+  location: string | null | undefined,
+  snapshot: string,
 ): Promise<OdeDownloadFile> {
-  return requestFile(
-    `/ode/url?${odeQuery(format, location, snapshot ? { url, snapshot } : { url })}`,
-    format,
-  );
+  return requestFile(`/ode/url?${odeQuery(format, location, { url, snapshot })}`, format, {
+    cache: "no-store",
+  });
 }
 
 export function getUploadOde(
@@ -322,7 +296,7 @@ export function getExample(id: string, signal?: AbortSignal): Promise<ReportResp
 export function getUrl(url: string, signal?: AbortSignal): Promise<ReportResponse> {
   return request<ReportResponse>(
     `/url?url=${encodeURIComponent(url)}`,
-    { signal },
+    { signal, cache: "no-store" },
     (response, body) => {
       const snapshot = response.headers.get("X-SBML4Humans-Source");
       if (snapshot && /^[A-Za-z0-9_-]{22}$/.test(snapshot) && body && typeof body === "object")
@@ -370,18 +344,14 @@ export function getExampleValidation(
   });
 }
 
-/** The validation of the SBML (or COMBINE archive) at a url, downloaded again. */
+/** Validate exactly the retained source of a URL report. */
 export function getUrlValidation(
   url: string,
-  signal?: AbortSignal,
-  snapshot?: string,
+  signal: AbortSignal | undefined,
+  snapshot: string,
 ): Promise<ValidationResponse> {
-  return request<ValidationResponse>(
-    `/validation/url?url=${encodeURIComponent(url)}${snapshot ? `&snapshot=${encodeURIComponent(snapshot)}` : ""}`,
-    {
-      signal,
-    },
-  );
+  const query = new URLSearchParams({ url, snapshot });
+  return request<ValidationResponse>(`/validation/url?${query}`, { signal, cache: "no-store" });
 }
 
 /** The validation of a file, uploaded again. */

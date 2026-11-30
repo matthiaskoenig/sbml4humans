@@ -34,7 +34,7 @@ The application checks the runtime's compiled source revision and required host 
 
 For package builds, `SBML4HUMANS_NATIVE_WHEEL` can name a previously built runtime wheel or a directory containing one. The build hook verifies its revision, capabilities and ABI3 tag before bundling it. `SBML4HUMANS_CORE_SOURCE` can select a clean local checkout at the exact pin when building from source. These are build inputs, not runtime parser modes.
 
-Remove obsolete `SBML4HUMANS_PARSER=python` and `SBML4HUMANS_PARSER=auto` settings. Rust is mandatory. No Python libSBML, lxml, NumPy, Pint or sbmlsim-core package is installed by the backend.
+Rust is mandatory; the retired parser selection setting has been removed. No Python libSBML, lxml, NumPy, Pint or sbmlsim-core package is installed by the backend.
 
 ## Work and memory
 
@@ -58,6 +58,6 @@ Cold example reports and ODE exports use the same isolated workers and admission
 
 Upload storage reserves source and compressed report bytes in a SQLite transaction before writing. The default limits are 5 GiB and 10,000 entries, shared across API processes using the same directory. Upload identifiers remain opaque, random 128-bit tokens. Reports are reused only for matching native revisions and limits. Sources and reports expire together after 24 hours. Pending writes retain their quota reservation until cleanup. Active workers lease a source so concurrent expiry cannot remove their input.
 
-URL reports return an opaque `X-SBML4Humans-Source` header. The frontend supplies this handle as the optional `snapshot` parameter when requesting validation or ODE exports. Those operations use the exact downloaded bytes shown in the report. Handles are bound to the URL, native revision and limits; expired handles ask the user to reload. Fresh report loads download afresh. URL snapshots expire after 15 minutes and use a separate 512 MiB, 1,024-entry store, which evicts the oldest snapshots when full. `SBML4HUMANS_SNAPSHOTS` selects this directory. The default upload and snapshot directories are private user-cache directories; `SBML4HUMANS_UPLOADS` still overrides upload storage.
+URL reports return an opaque `X-SBML4Humans-Source` header. The frontend supplies this handle as the required `snapshot` parameter when requesting validation or ODE exports. Those operations use the exact downloaded bytes shown in the report. Handles are bound to the URL, native revision and limits; expired handles ask the user to reload. Fresh report loads download afresh. URL snapshots expire after 15 minutes and use a separate 512 MiB, 1,024-entry store, which evicts the oldest snapshots when full. `SBML4HUMANS_SNAPSHOTS` selects this directory. The default upload and snapshot directories are private user-cache directories; `SBML4HUMANS_UPLOADS` still overrides upload storage.
 
 Superseded browser loads abort HTTP fetches. Disconnect cancellation interrupts established download sockets and native workers. DNS attempts and connection/TLS handshakes retain their existing concurrency and time bounds. Local viewer subprocesses start Python with `-I`, preventing imports from the caller's current directory.

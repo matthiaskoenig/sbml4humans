@@ -1,0 +1,85 @@
+name: runtime image security
+
+on:
+  workflow_call:
+    inputs:
+      backend-artifact:
+        description: Backend image already built and smoke-tested by CI
+        required: false
+        type: string
+        default: ''
+  schedule:
+    - cron: '47 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Scan final ${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, web]
+    env:
+      TARGET: ${{ matrix.image }}
+      TRIVY_DISABLE_VEX_NOTICE: true
+      TRIVY_SKIP_VERSION_CHECK: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Reuse the backend image smoke-tested by CI
+        if: matrix.image == 'backend' && inputs.backend-artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.backend-artifact }}
+          path: ${{ runner.temp }}/backend-image/
+      - name: Load the staged backend image
+        if: matrix.image == 'backend' && inputs.backend-artifact
+        run: docker load --input "$RUNNER_TEMP/backend-image/backend-image.tar.gz"
+      - name: Build the backend runtime for a standalone scan
+        if: matrix.image == 'backend' && !inputs.backend-artifact
+        run: docker build --pull -t sbml4humans-parser-check .
+      - name: Build the web runtime
+        if: matrix.image == 'web'
+        run: docker build --pull -f frontend/Dockerfile-production -t sbml4humans-web-security .
+      - name: Scan the runtime and generate its CycloneDX SBOM
+        run: |
+          bash scripts/security-tools.sh trivy "$RUNNER_TEMP/audit-tools"
+          trivy="$RUNNER_TEMP/audit-tools/trivy"
+          report="$RUNNER_TEMP/image-audit"
+          mkdir -p "$report"
+          case "$TARGET" in
+            backend) image=sbml4humans-parser-check ;;
+            web) image=sbml4humans-web-security ;;
+          esac
+          docker image inspect "$image" --format '{{.Id}}' > "$report/image-id.txt"
+          "$trivy" image --image-src docker --scanners vuln --list-all-pkgs \
+            --ignorefile /dev/null --ignore-unfixed=false --exit-code 0 \
+            --format json --output "$report/trivy.json" --timeout 15m "$image"
+          "$trivy" convert --format cyclonedx --output "$report/sbom.cdx.json" "$report/trivy.json"
+          if [ "$TARGET" = backend ]; then
+            python3 scripts/security_native.py add-image-component "$report/sbom.cdx.json"
+            docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+              | grep -E '^PYTHON_(VERSION|SHA256)=' > "$report/python-source.env"
+            python3 scripts/security_expat.py add-image-component "$report/sbom.cdx.json" \
+              --python-source "$report/python-source.env"
+          fi
+      - name: Gate HIGH and CRITICAL runtime findings
+        run: |
+          python3 scripts/security_image_gate.py .github/security-exceptions.json \
+            "$TARGET" "$RUNNER_TEMP/image-audit/trivy.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: '!cancelled()'
+        with:
+          name: runtime-audit-${{ matrix.image }}
+          path: ${{ runner.temp }}/image-audit/
+          retention-days: 14
+
+defaults:
+  run:
+    shell: bash

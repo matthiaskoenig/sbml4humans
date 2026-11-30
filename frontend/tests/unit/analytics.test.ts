@@ -74,10 +74,12 @@ describe("gtagSettings", () => {
 });
 
 describe("analyticsEnabled", () => {
-  it("reports for the production build of the site alone", () => {
-    expect(analyticsEnabled({ PROD: true })).toBe(true);
+  it("reports only when a production build explicitly opts in", () => {
+    expect(analyticsEnabled({ PROD: true, VITE_ANALYTICS: "on" })).toBe(true);
+    expect(analyticsEnabled({ PROD: true })).toBe(false);
     expect(analyticsEnabled({ PROD: false })).toBe(false);
-    // the build of the python package serves one machine and reports nothing
+    expect(analyticsEnabled({ PROD: false, VITE_ANALYTICS: "on" })).toBe(false);
     expect(analyticsEnabled({ PROD: true, VITE_ANALYTICS: "off" })).toBe(false);
+    expect(analyticsEnabled({ PROD: true, VITE_ANALYTICS: "true" })).toBe(false);
   });
 });

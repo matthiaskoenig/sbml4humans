@@ -65,8 +65,6 @@ def _input_size(content: SourceInput) -> int:
         return 0
 
 
-# location of a single SBML file in the archive created for it
-SBML_LOCATION = "./model.xml"
 # the level the JSON of a report is gzipped at, by the child of a report and by
 # the api. A moderate level: the reports compress about 20 fold already at this
 # level, and a higher one costs time on every large report for a few percent
@@ -122,7 +120,7 @@ def isolated_report_for_path(
     return run.results[0][1]
 
 
-def report_for_sbml(source: Path | str, uid: str = "") -> ReportEntry:
+def report_for_sbml(source: Path | str) -> ReportEntry:
     """Report standalone source content or a path through the Rust reader."""
     response = (
         report_for_bytes(source.encode())
@@ -358,7 +356,7 @@ def validate_source(job: SourceJob) -> Iterator[tuple[str, Any]]:
         for location in locations:
             yield (
                 location,
-                EntryValidation.model_validate_json(session.entry_json(location)),
+                session.entry_json(location),
             )
 
 
@@ -401,7 +399,7 @@ def validation_for_path(
         if key == _LOCATIONS:
             locations = value
         else:
-            validated[key] = value
+            validated[key] = EntryValidation.model_validate_json(value)
     entries = {
         location: validated.get(location, EntryValidation(skipped=run.interruption))
         for location in locations

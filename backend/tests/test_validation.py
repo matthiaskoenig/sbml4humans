@@ -330,7 +330,8 @@ def test_validate_source_in_this_process() -> None:
     results = list(validate_source(job))
     assert results[0] == ("", ["./model.xml"])
     assert [key for key, _ in results[1:]] == ["./model.xml"]
-    assert 10601 in {issue.rule for issue in results[1][1].issues}
+    entry = EntryValidation.model_validate_json(results[1][1])
+    assert 10601 in {issue.rule for issue in entry.issues}
 
 
 # -------------------------------------------------------------------------------------

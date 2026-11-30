@@ -21,10 +21,12 @@ class WorkCache[R]:
         maxsize: int = 32,
         maxbytes: int = 64 * 1024**2,
         budget: isolation.Budget = isolation.REPORT_BUDGET,
+        cacheable: Callable[[R], bool] = lambda _: True,
     ) -> None:
         """Bound stored bytes and entries; callers retain normal work admission."""
         self.maxsize, self.maxbytes = maxsize, maxbytes
         self.weight, self.budget = weight, budget
+        self.cacheable = cacheable
         self._lock = threading.Lock()
         self._entries: OrderedDict[str, tuple[R, int]] = OrderedDict()
         self._pending: dict[str, Future[R]] = {}
@@ -73,7 +75,11 @@ class WorkCache[R]:
             with self._lock:
                 if self._pending.get(key) is future:
                     del self._pending[key]
-                if generation == self._generation and weight <= self.maxbytes:
+                if (
+                    generation == self._generation
+                    and weight <= self.maxbytes
+                    and self.cacheable(value)
+                ):
                     self._entries[key] = value, weight
                     self._bytes += weight
                     while (

@@ -34,3 +34,6 @@ docs/superpowers/
 
 # prototypes of the user interface, reviewed with lavish-axi
 .lavish/
+
+# Resolved, host-specific deployment state and rollback snapshots
+/.deployment/

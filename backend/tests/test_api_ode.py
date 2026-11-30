@@ -5,12 +5,13 @@ import logging
 import os
 import time
 from collections.abc import Callable, Iterator
-from typing import Any
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
-from sbml4humans import api, isolation, limits, report
+from sbml4humans import isolation, limits, report
 from sbml4humans.limits import ContentTooLargeError
 from sbml4humans.report import (
     OdeFile,
@@ -19,6 +20,7 @@ from sbml4humans.report import (
     ode_for_path,
 )
 from sbml4humans.resources import EXAMPLES_DIR, OMEX_ICGMODEL, REPRESSILATOR_SBML
+from sbml4humans.sourcecache import SOURCE_HEADER
 
 
 EXAMPLE = "BIOMD0000000012"
@@ -28,7 +30,7 @@ LATEX_FILE = f"{EXAMPLE}.tex"
 LATEX_CONTENT = r"\begin{document}"
 
 
-def _check_download(response: Any, filename: str, contains: str) -> None:
+def _check_download(response: Response, filename: str, contains: str) -> None:
     """The response is a file of the system, an attachment."""
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
@@ -38,12 +40,12 @@ def _check_download(response: Any, filename: str, contains: str) -> None:
     assert contains in response.text
 
 
-def _check_error(response: Any, message: str) -> None:
-    """The response is an error of the error contract."""
-    assert response.status_code == 200
-    data = response.json()
-    assert set(data) == {"errors", "warnings", "info"}
-    assert message in data["errors"][0]
+def _check_error(response: Response, status: int, message: str) -> None:
+    """An export failure is redacted JSON rather than a downloadable attachment."""
+    assert response.status_code == status
+    assert response.json() == {"errors": [message], "warnings": [], "info": {}}
+    assert "content-disposition" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize(
@@ -85,7 +87,9 @@ def test_ode_of_example_archive_entries(client: TestClient) -> None:
 
     missing = "./models/not-present.xml"
     _check_error(
-        client.get(url, params={"format": "python", "location": missing}), missing
+        client.get(url, params={"format": "python", "location": missing}),
+        422,
+        "The source or request is invalid.",
     )
 
 
@@ -121,17 +125,18 @@ def test_ode_of_content(client: TestClient) -> None:
     _check_download(response, "BIOMD0000000012.md", "$$")
 
 
-def test_ode_of_url(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A model behind a url, downloaded as for its report."""
-    urls: list[str] = []
-
-    def download(url: str) -> bytes:
-        urls.append(url)
-        return REPRESSILATOR_SBML.read_bytes()
-
-    monkeypatch.setattr(api, "download", download)
+def test_ode_of_url(
+    client: TestClient, mock_model_download: Callable[[Path], list[str]]
+) -> None:
+    """The export uses the URL report's retained source without downloading again."""
+    urls = mock_model_download(REPRESSILATOR_SBML)
     url = "https://example.org/model.xml"
-    response = client.get("/api/ode/url", params={"url": url, "format": "r"})
+    report = client.get("/api/url", params={"url": url})
+    assert report.status_code == 200
+    response = client.get(
+        "/api/ode/url",
+        params={"url": url, "format": "r", "snapshot": report.headers[SOURCE_HEADER]},
+    )
     assert urls == [url]
     _check_download(response, "BIOMD0000000012.R", "function(")
 
@@ -163,13 +168,13 @@ def test_ode_of_unknown_location(client: TestClient) -> None:
         params={"format": "python", "location": "./missing.xml"},
         files={"source": ("model.omex", OMEX_ICGMODEL.read_bytes())},
     )
-    _check_error(response, "./missing.xml")
+    _check_error(response, 422, "The source or request is invalid.")
 
 
 def test_ode_of_unknown_format(client: TestClient) -> None:
     """A format sbmlsim-core does not write is an error."""
     response = client.get(f"/api/ode/examples/{EXAMPLE}", params={"format": "pdf"})
-    _check_error(response, "pdf")
+    _check_error(response, 422, "The source or request is invalid.")
 
 
 def test_ode_of_unsupported_model(client: TestClient) -> None:
@@ -179,7 +184,7 @@ def test_ode_of_unsupported_model(client: TestClient) -> None:
         params={"format": "python"},
         content=(EXAMPLES_DIR / "algebraic_rule.xml").read_bytes(),
     )
-    _check_error(response, "algebraic rule")
+    _check_error(response, 422, "The source or request is invalid.")
 
 
 def test_ode_of_a_model_beyond_the_expanded_size(
@@ -187,16 +192,15 @@ def test_ode_of_a_model_beyond_the_expanded_size(
 ) -> None:
     """A document whose comp submodels expand beyond the budget is an error.
 
-    The download flattens the model as the report does, so it is gated like
-    the report: the client reads why the equations were not built instead of
-    the sentence of a child which ran out of memory.
+    The download flattens the model as the report does. The API reports a
+    rejected source without including the native exception.
     """
     response = client.post(
         "/api/ode/content",
         params={"format": "python"},
         content=fan_out_document(5),
     )
-    _check_error(response, "expands by its comp submodels to 222,268 elements")
+    _check_error(response, 422, "The source or request is invalid.")
 
 
 def test_ode_routes_are_documented(client: TestClient) -> None:
@@ -248,19 +252,20 @@ def test_the_ode_file_of_untrusted_content_runs_in_a_child(
 
 
 def test_every_ode_download_runs_in_a_child(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, spy_children: list[int]
+    client: TestClient,
+    mock_model_download: Callable[[Path], list[str]],
+    spy_children: list[int],
 ) -> None:
     """Content, file, url and upload each write their file in a child process."""
     content = REPRESSILATOR_SBML.read_bytes()
-
-    def download(url: str) -> bytes:
-        return content
-
-    monkeypatch.setattr(api, "download", download)
+    urls = mock_model_download(REPRESSILATOR_SBML)
+    url = "https://example.org/model.xml"
+    report = client.get("/api/url", params={"url": url})
+    assert report.status_code == 200
     upload_id = client.post(
         "/api/upload", files={"source": ("model.xml", content)}
     ).json()["id"]
-    # the upload was reported by a child of its own before the store kept it
+    # Creating the URL and upload reports already ran in children.
     vetted = len(spy_children)
     responses = [
         client.post("/api/ode/content", params={"format": "latex"}, content=content),
@@ -271,22 +276,30 @@ def test_every_ode_download_runs_in_a_child(
         ),
         client.get(
             "/api/ode/url",
-            params={"url": "https://example.org/model.xml", "format": "latex"},
+            params={
+                "url": url,
+                "snapshot": report.headers[SOURCE_HEADER],
+                "format": "latex",
+            },
         ),
         client.get(f"/api/ode/upload/{upload_id}", params={"format": "latex"}),
     ]
     for response in responses:
         _check_download(response, LATEX_FILE, LATEX_CONTENT)
     assert len(spy_children) == vetted + len(responses)
+    assert urls == [url]
 
 
 def test_the_ode_file_of_an_example_forks_no_child(
     client: TestClient, spy_children: list[int]
 ) -> None:
-    """A trusted source pays nothing for the isolation of a request."""
-    response = client.get(f"/api/ode/examples/{EXAMPLE}", params={"format": "latex"})
-    _check_download(response, LATEX_FILE, LATEX_CONTENT)
-    assert spy_children == []
+    """A warmed example export is returned without starting another child."""
+    path = f"/api/ode/examples/{EXAMPLE}"
+    parameters = {"format": "latex"}
+    _check_download(client.get(path, params=parameters), LATEX_FILE, LATEX_CONTENT)
+    children = len(spy_children)
+    _check_download(client.get(path, params=parameters), LATEX_FILE, LATEX_CONTENT)
+    assert len(spy_children) == children
 
 
 def test_an_ode_file_whose_child_crashes_is_an_error_body(
@@ -304,6 +317,7 @@ def test_an_ode_file_whose_child_crashes_is_an_error_body(
     )
     _check_error(
         response,
+        422,
         "The document could not be written as an ODE system: the process which "
         "read it ended unexpectedly.",
     )
@@ -349,8 +363,9 @@ def test_an_ode_file_beyond_the_admission_is_busy(
             content=REPRESSILATOR_SBML.read_bytes(),
         )
     _check_error(
-        response, "The server is busy with other requests, try again in a moment."
+        response, 503, "The server is busy with other requests, try again in a moment."
     )
+    assert response.headers["retry-after"] == "5"
 
 
 def test_an_ode_file_which_fails_logs_its_time(

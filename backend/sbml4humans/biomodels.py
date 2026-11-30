@@ -14,6 +14,9 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from pydantic.alias_generators import to_camel
 
+from sbml4humans.bounded_http import aiter_body
+from sbml4humans.limits import ContentTooLargeError
+
 
 BASE_URL = "https://www.biomodels.org"
 PAGE_SIZE = 20
@@ -312,13 +315,17 @@ class BioModelsClient:
                     )
                 response.raise_for_status()
                 payload = bytearray()
-                async for chunk in response.aiter_bytes(64 * 1024):
+                async for chunk in aiter_body(response, MAX_RESPONSE_BYTES):
                     if len(payload) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise BioModelsUnavailable(
                             "The BioModels response exceeded the size limit. Try a narrower search or open BioModels directly."
                         )
                     payload.extend(chunk)
                 return bytes(payload)
+        except ContentTooLargeError as exc:
+            raise BioModelsUnavailable(
+                "The BioModels response exceeded the size limit. Try a narrower search or open BioModels directly."
+            ) from exc
         except (httpx.HTTPError, TimeoutError) as exc:
             logger.info("BioModels request failed: %s", type(exc).__name__)
             raise BioModelsUnavailable(

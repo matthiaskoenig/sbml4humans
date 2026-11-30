@@ -4,6 +4,12 @@
 backend/.venv
 frontend
 nginx
+caddy
+.deployment
+backend/sbml4humans/resources/frontend
+backend/tests
+backend/dist
+backend/.cache
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache

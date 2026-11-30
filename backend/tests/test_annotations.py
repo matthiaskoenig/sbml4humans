@@ -151,7 +151,7 @@ def test_uniprot(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_errors_are_a_short_text_and_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A failing request of OLS is shown as a short text, its raw message is logged."""
+    """Show a generic provider failure and keep request details out of logs."""
     raw = (
         "Service is not reachable for 'https://www.ebi.ac.uk/ols4/api/x': "
         "HTTPSConnectionPool(host='www.ebi.ac.uk', port=443)"
@@ -165,7 +165,9 @@ def test_errors_are_a_short_text_and_logged(
         info = resolve_resource("https://identifiers.org/GO:0006096")
     assert info.errors == ["The Ontology Lookup Service could not be reached."]
     assert info.warnings == ["1"]
-    assert "HTTPSConnectionPool" in caplog.text
+    assert "Ontology lookup failed." in caplog.text
+    assert "HTTPSConnectionPool" not in caplog.text
+    assert "GO:0006096" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -370,6 +372,21 @@ def test_oldest_entry_is_evicted() -> None:
     cache.get("a")
     cache.get("b")
     assert resolver.calls == 4
+
+
+def test_cache_bytes_are_bounded() -> None:
+    """Evict entries by serialized bytes even when the entry count has room."""
+    resolver = Resolver()
+    weight = len(AnnotationResource(resource="a").model_dump_json().encode())
+    cache = ResourceCache(resolver, max_bytes=weight)
+    cache.get("a")
+    assert cache.peek("a") is not None
+    cache.get("b")
+    assert cache.peek("a") is None
+    assert cache.peek("b") is not None
+    cache.get("c" * 300)
+    assert cache.peek("b") is not None
+    assert cache.peek("c" * 300) is None
 
 
 class WaiterFuture(Future[AnnotationResource]):

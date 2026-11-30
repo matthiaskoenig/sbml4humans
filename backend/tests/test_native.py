@@ -25,6 +25,20 @@ REFERENCE = json.loads(
 SOURCES = REFERENCE["sources"]
 
 
+def test_validation_admission_rejects_dtd_before_creating_a_session(
+    tmp_path: Path,
+) -> None:
+    """A future core update must preserve the DTD boundary cited by the security review."""
+    source = tmp_path / "with-dtd.xml"
+    source.write_text(
+        '<!DOCTYPE sbml [<!ENTITY label "example">]><sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2"><model id="test" name="&label;"/></sbml>'
+    )
+    with pytest.raises(ValueError, match=r"(?i)dtd"):
+        native.validation_source(
+            source, limits.ContentLimits.current(), limits.MAX_EXPANDED_ELEMENTS
+        )
+
+
 def normalized(response: BaseModel) -> dict:
     """Compare original report fields separately from the new optional expansion plan."""
     value = json.loads(response.model_dump_json(by_alias=True))
@@ -105,15 +119,14 @@ def test_complete_graph_contains_every_reported_object(source: dict) -> None:
 
 
 @pytest.mark.parametrize("setting", ["python", "auto", "unknown"])
-def test_removed_parser_modes_fail_clearly(
+def test_removed_parser_setting_cannot_change_the_native_runtime(
     setting: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No request or environment setting can select a Python parser."""
+    """The retired setting has no code path; Rust provenance remains mandatory."""
     native._reader.cache_clear()
     monkeypatch.setenv("SBML4HUMANS_PARSER", setting)
     try:
-        with pytest.raises(RuntimeError, match="Rust is the only backend"):
-            native._reader()
+        assert native._reader().HOST_CONTRACT == "host/1"
     finally:
         native._reader.cache_clear()
 

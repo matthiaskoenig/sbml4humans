@@ -4,7 +4,7 @@ The backend is a FastAPI transport around one required Rust implementation. Comm
 
 ## Native runtime
 
-`native.py` loads `_sbml4humans_runtime`, checks its compiled revision against the generated `native-source.json`, and checks the host, validation and ODE contracts. Missing or mismatched binaries stop startup. There is no optional parser, Python engine or runtime compilation. Obsolete `SBML4HUMANS_PARSER=python` and `auto` settings fail explicitly.
+`native.py` loads `_sbml4humans_runtime`, checks its compiled revision against the generated `native-source.json`, and checks the host, validation and ODE contracts. Missing or mismatched binaries stop startup. There is no optional parser, Python engine or runtime compilation.
 
 `parser-source.json` is the single source pin. `scripts/build_parser.py --wasm` generates the installed manifest, license copies and browser SDK. `--check` verifies them; `--verify-build` rebuilds WASM and checks every artifact. `backend/build_native.py` builds or validates the exact ABI3 runtime; `hatch_build.py` bundles it privately in platform wheels and editable installs. The private package contains the original native package and its repaired libraries beneath one owner, preserving relative library paths and avoiding collisions with a standalone core distribution. Wheels require no compiler; source builds need the documented Rust/C++ toolchain. Build cache, artifact and local-source overrides are build inputs only. See `docs/native-runtime.md`.
 
@@ -18,9 +18,9 @@ The process is a resource boundary, not a filesystem or network sandbox. Rust co
 
 ## HTTP and caches
 
-`api.py` keeps the existing report, validation, ODE, example, upload and annotation endpoints. Report endpoints return final serialized bytes and retain `response_model` for OpenAPI. `report_response` sends gzip directly when accepted and decompresses in the threadpool otherwise. The middleware, traceback policy and image exception follow the repository error contract. Startup validates the native runtime, loads lightweight Rust example metadata and starts the forkserver.
+`api.py` keeps the existing report, validation, ODE, example, upload and annotation endpoints. Report endpoints return final serialized bytes and retain `response_model` for OpenAPI. `report_response` sends gzip directly when accepted and decompresses in the threadpool otherwise. The middleware uses real HTTP error codes, sanitized errors and no-store private responses. Per-client fairness runs before body parsing; only exact trusted proxies may supply the client address. Startup validates the native runtime, loads lightweight Rust example metadata and starts the forkserver.
 
-`examples.py` creates lightweight example DTOs from native metadata. The API keeps immutable example reports as compressed bytes. `local.py` also keeps local report tokens as compressed bytes, with paths for later validation/export; neither cache stores a second Python object graph.
+`examples.py` creates lightweight example DTOs from native metadata. The API keeps immutable example reports as compressed bytes and completed validations as JSON bytes, with byte limits and concurrent-work coalescing. `local.py` also keeps local report tokens as compressed bytes, with paths for later validation/export; neither cache stores a second Python object graph.
 
 `download.py` enforces deadlines, redirect limits and public addresses, connects only to checked addresses, and prevents DNS rebinding. `limits.py` owns source/body limits and the comp budget. `SBML4HUMANS_ALLOW_PRIVATE_URLS=1` is for local tests only. `uploads.py` owns upload lifetime and cleanup.
 

@@ -29,6 +29,7 @@ import type { ReportResponse, ValidationResponse } from "@/api/types";
 import { readSource } from "@/parsing/reader";
 import { ReportIndex } from "@/report/index";
 import { ValidationIndex } from "@/report/validationIndex";
+import { isShareableModelUrl } from "@/report/sourceUrl";
 
 /** The download of the differential equations of a report in a format, see `odeCode`. */
 type OdeDownload = (
@@ -67,7 +68,12 @@ export interface ReportSource {
 /** The validation of the report shown: requested once the report has loaded, `pending` until it
  * is answered, `done` with a `ValidationIndex` for every entry, `failed` with its error; null
  * without a report. */
-export type ValidationState = "pending" | "done" | "failed";
+export type ValidationState = "not-requested" | "pending" | "done" | "failed";
+
+function requireSourceSnapshot(snapshot: string | undefined): string {
+  if (snapshot) return snapshot;
+  throw new ApiError("The source is no longer available. Load the model URL again.");
+}
 
 function sameSource(a: ReportSource, b: ReportSource): boolean {
   if (a.kind !== b.kind) return false;
@@ -91,6 +97,7 @@ export const useReportStore = defineStore("report", () => {
   let generation = 0;
   /** Aborts the validation request of the current report. */
   let validationController: AbortController | null = null;
+  let requestValidation: (() => Promise<void>) | null = null;
   /** Cancels the current parser worker when another load or clear supersedes it. */
   let reportController: AbortController | null = null;
 
@@ -117,9 +124,14 @@ export const useReportStore = defineStore("report", () => {
   function resetValidation(): void {
     validationController?.abort();
     validationController = null;
+    requestValidation = null;
     validationState.value = null;
     validationError.value = null;
     validations.value = new Map();
+  }
+
+  async function validateCurrent(): Promise<void> {
+    if (validationState.value === "not-requested") await requestValidation?.();
   }
 
   /** Request the validation of the report which has just loaded, with the same source. An entry
@@ -140,7 +152,11 @@ export const useReportStore = defineStore("report", () => {
       try {
         result = await request(controller.signal);
       } catch (caught) {
-        if (!(caught instanceof ApiError) || caught.status !== TOO_MANY_REQUESTS) throw caught;
+        if (
+          !(caught instanceof ApiError) ||
+          (caught.status !== TOO_MANY_REQUESTS && !caught.validationBusy)
+        )
+          throw caught;
         result = { entries: {}, skipped: "busy" };
       }
       if (controller.signal.aborted) return;
@@ -203,7 +219,7 @@ export const useReportStore = defineStore("report", () => {
     const current = ++generation;
     reportController?.abort();
     const controller = (reportController = new AbortController());
-    download = ode;
+    download = null;
     codes = new Map();
     resetValidation();
     loading.value = true;
@@ -229,11 +245,11 @@ export const useReportStore = defineStore("report", () => {
       if (current === generation) loading.value = false;
     }
     // a file and pasted content are not part of the url of the page, a reload loses them
-    void validate(
-      connected,
-      (signal) => validation(signal, snapshot),
-      next.kind !== "file" && next.kind !== "content",
-    );
+    const localSource = next.kind === "file" || next.kind === "content";
+    requestValidation = () =>
+      validate(connected, (signal) => validation(signal, snapshot), !localSource);
+    if (localSource) validationState.value = "not-requested";
+    else void requestValidation();
     return true;
   }
 
@@ -246,12 +262,11 @@ export const useReportStore = defineStore("report", () => {
     );
   const loadUrl = (url: string) =>
     load(
-      { kind: "url", url, name: url },
+      { kind: "url", url, name: isShareableModelUrl(url) ? url : "the remote model" },
       (signal) => getUrl(url, signal),
-      (signal, snapshot) =>
-        snapshot ? getUrlValidation(url, signal, snapshot) : getUrlValidation(url, signal),
-      (format, location, snapshot) =>
-        snapshot ? getUrlOde(url, format, location, snapshot) : getUrlOde(url, format, location),
+      async (signal, snapshot) => getUrlValidation(url, signal, requireSourceSnapshot(snapshot)),
+      async (format, location, snapshot) =>
+        getUrlOde(url, format, location, requireSourceSnapshot(snapshot)),
     );
   const loadLocal = (token: string) =>
     load(
@@ -306,6 +321,7 @@ export const useReportStore = defineStore("report", () => {
     indexFor,
     validationState,
     validationError,
+    validateCurrent,
     validationFor,
     loadExample,
     loadUrl,

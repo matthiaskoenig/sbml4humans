@@ -5,6 +5,7 @@ import http.server
 import ipaddress
 import threading
 import time
+import tracemalloc
 from collections.abc import Iterator
 
 import httpx
@@ -28,6 +29,7 @@ MODEL = REPRESSILATOR_SBML.read_bytes()
 PUBLIC_HOST = "models.example"
 # a name which resolves to an address of the internal network
 INTERNAL_HOST = "internal.example"
+BOUNDED_BOMB = gzip.compress(b"x" * (8 * 1024 * 1024))
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -64,6 +66,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif self.path == "/bounded-bomb":
+            self.send_response(200)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(BOUNDED_BOMB)))
+            self.end_headers()
+            self.wfile.write(BOUNDED_BOMB)
         elif self.path == "/slow":
             self.send_response(200)
             self.send_header("Content-Length", "100")
@@ -269,6 +277,21 @@ def test_the_size_is_limited(
     monkeypatch.setattr(limits, "MAX_CONTENT_SIZE", 1024)
     with pytest.raises(ContentTooLargeError):
         download(f"http://{PUBLIC_HOST}:{server}{path}")
+
+
+def test_encoded_download_is_refused_without_expanding_it_in_memory(
+    server: int, resolved: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tiny encoded response cannot allocate its entire expanded body before refusal."""
+    monkeypatch.setattr(limits, "MAX_CONTENT_SIZE", 64 * 1024)
+    tracemalloc.start()
+    try:
+        with pytest.raises(ContentTooLargeError):
+            download(f"http://{PUBLIC_HOST}:{server}/bounded-bomb")
+        _, peak = tracemalloc.get_traced_memory()
+        assert peak < 4 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
 
 
 def test_the_time_is_limited(

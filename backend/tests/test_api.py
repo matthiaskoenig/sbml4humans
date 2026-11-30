@@ -14,13 +14,16 @@ from typing import Any
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from starlette.responses import StreamingResponse
 
 from sbml4humans import __version__, annotations, api, isolation, limits, report
 from sbml4humans.annotations import AnnotationResource, OntologyTerm
 from sbml4humans.examples import load_examples, report_for_example
+from sbml4humans.http_policy import source_clients
 from sbml4humans.model import ReportResponse
 from sbml4humans.resources import EXAMPLES_DIR, OMEX_ICGMODEL, REPRESSILATOR_SBML
+from sbml4humans.sourcecache import SOURCE_HEADER
 from sbml4humans.uploads import UploadStore, upload_store
 
 
@@ -37,15 +40,17 @@ def _strict_json(content: bytes) -> Any:
     return json.loads(content, parse_constant=refuse)
 
 
-def _check_error(data: dict[str, Any], info: dict[str, str] | None = None) -> None:
-    """Check the error payload of the api."""
+def _check_error(response: Response, status: int) -> dict[str, Any]:
+    """Check the public error status, redacted payload and cache policy."""
+    assert response.status_code == status
+    data = response.json()
     assert set(data) == {"errors", "warnings", "info"}
-    # the message alone, the traceback is logged by the server
     assert len(data["errors"]) == 1
     assert "Traceback" not in data["errors"][0]
     assert data["warnings"] == []
-    if info is not None:
-        assert data["info"] == info
+    assert data["info"] == {}
+    assert response.headers["cache-control"] == "no-store"
+    return data
 
 
 def _check_validation(data: dict[str, Any], entries: int = 1) -> None:
@@ -137,17 +142,15 @@ def test_cors_error_response(client: TestClient) -> None:
     response = client.get(
         "/api/examples/nope", headers={"Origin": "https://example.org"}
     )
-    assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
-    _check_error(response.json(), info={})
+    _check_error(response, 404)
 
 
 def test_cors_validation_error_response(client: TestClient) -> None:
     """A validation error payload also carries the CORS headers of the request origin."""
     response = client.get("/api/url", headers={"Origin": "https://example.org"})
-    assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
-    _check_error(response.json(), info={})
+    _check_error(response, 422)
 
 
 def test_examples(client: TestClient) -> None:
@@ -248,7 +251,9 @@ def test_example_is_built_once(client: TestClient) -> None:
     first = client.get(f"/api/examples/{example}").json()
     second = client.get(f"/api/examples/{example}").json()
     assert first == second
-    assert api.example_report_gzip.cache_info().hits == 1
+    cached = api.example_report_gzip.cache_info()
+    assert cached.misses == 1
+    assert cached.currsize == 1
 
 
 def test_example_without_gzip(client: TestClient) -> None:
@@ -284,14 +289,14 @@ def test_gzip(
 
 
 def test_gzip_error_response(client: TestClient) -> None:
-    """An error response is gzipped like any other and keeps its CORS headers."""
+    """A large input path does not inflate the public error body."""
     response = client.get(
         "/api/examples/" + "x" * 2000,
         headers={"Accept-Encoding": "gzip", "Origin": "https://example.org"},
     )
-    assert response.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in response.headers
     assert response.headers["access-control-allow-origin"] == "*"
-    _check_error(response.json())
+    _check_error(response, 404)
 
 
 def test_example_with_special_characters(client: TestClient) -> None:
@@ -304,10 +309,8 @@ def test_example_with_special_characters(client: TestClient) -> None:
 def test_example_missing(client: TestClient) -> None:
     """An unknown example results in an error payload."""
     response = client.get("/api/examples/does_not_exist")
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
-    assert "does_not_exist" in data["errors"][0]
+    data = _check_error(response, 404)
+    assert data["errors"] == ["The requested source does not exist or has expired."]
 
 
 def test_file_sbml(client: TestClient) -> None:
@@ -331,17 +334,14 @@ def test_file_omex(client: TestClient) -> None:
 def test_file_invalid(client: TestClient) -> None:
     """Invalid content results in an error payload."""
     response = client.post("/api/file", files={"source": ("model.xml", b"garbage")})
-    assert response.status_code == 200
-    _check_error(response.json(), info={})
+    _check_error(response, 422)
 
 
 def test_file_missing(client: TestClient) -> None:
     """A request without file results in an error payload."""
     response = client.post("/api/file", files={"other": ("model.xml", b"<sbml/>")})
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
-    assert "source" in data["errors"][0]
+    data = _check_error(response, 422)
+    assert data["errors"] == ["Invalid request parameters."]
 
 
 def test_content(client: TestClient) -> None:
@@ -374,44 +374,40 @@ def test_content_without_a_reaction_id_keeps_its_report_without_a_traceback(
 def test_content_invalid(client: TestClient) -> None:
     """Invalid content results in an error payload."""
     response = client.post("/api/content", content=b"garbage")
-    assert response.status_code == 200
-    _check_error(response.json(), info={})
+    _check_error(response, 422)
 
 
-def test_url(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_url(
+    client: TestClient, mock_model_download: Callable[[Path], list[str]]
+) -> None:
     """A model behind a url is downloaded and reported."""
-    urls: list[str] = []
-
-    def download(url: str) -> bytes:
-        urls.append(url)
-        return bytes(OMEX_ICGMODEL.read_bytes())
-
-    monkeypatch.setattr(api, "download", download)
+    urls = mock_model_download(OMEX_ICGMODEL)
     response = client.get("/api/url", params={"url": "https://example.org/model.omex"})
     assert response.status_code == 200
     assert urls == ["https://example.org/model.omex"]
     _check_report(response.json())
+    assert len(response.headers[SOURCE_HEADER]) == 22
 
 
 def test_url_failing(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failing download results in an error payload with the url."""
+    """An upstream exception does not echo its source URL."""
 
-    def download(url: str) -> bytes:
+    def failed_download(url: str) -> contextlib.AbstractContextManager[Path]:
         raise ConnectionError(f"could not download {url}")
 
-    monkeypatch.setattr(api, "download", download)
+    monkeypatch.setattr(api, "download_path", failed_download)
     response = client.get("/api/url", params={"url": "https://example.org/missing"})
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={"url": "https://example.org/missing"})
-    assert "could not download" in data["errors"][0]
+    data = _check_error(response, 502)
+    assert data["errors"] == [
+        "The source service could not provide the requested content."
+    ]
+    assert "https://example.org/missing" not in response.text
 
 
 def test_url_missing_parameter(client: TestClient) -> None:
     """The url parameter is required."""
     response = client.get("/api/url")
-    assert response.status_code == 200
-    _check_error(response.json(), info={})
+    _check_error(response, 422)
 
 
 def test_annotation_resource_is_typed(
@@ -460,27 +456,36 @@ def test_annotation_resource_with_warnings_is_cached_ten_minutes(
 def test_annotation_resource_too_long(client: TestClient) -> None:
     """A resource longer than 2,000 characters is refused by the error contract."""
     response = client.get("/api/annotation_resource", params={"resource": "x" * 2001})
-    assert response.status_code == 200
-    assert "2000" in response.json()["errors"][0]
+    data = _check_error(response, 422)
+    assert data["errors"] == ["The source or request is invalid."]
 
 
-def test_annotation_resource_unknown_collection(client: TestClient) -> None:
+def test_annotation_resource_unknown_collection(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """An unknown collection is answered by the error contract."""
+
+    def unknown_collection(resource: str) -> AnnotationResource:
+        raise ValueError(f"Unknown collection in {resource}")
+
+    monkeypatch.setattr(annotations.resource_cache(), "get", unknown_collection)
     response = client.get(
         "/api/annotation_resource",
         params={"resource": "https://identifiers.org/notacollection:1"},
     )
-    assert response.status_code == 200
-    assert response.json()["errors"]
+    _check_error(response, 422)
 
 
 def test_annotation_structure(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The structure is an svg which cannot run a script."""
-    monkeypatch.setattr(
-        annotations.ChebiQuery, "structure", staticmethod(lambda chebi: b"<svg/>")
-    )
+
+    async def structure(chebi: str) -> bytes:
+        assert chebi == "CHEBI:15377"
+        return b"<svg/>"
+
+    monkeypatch.setattr(api, "lookup_structure", structure)
     response = client.get("/api/annotation_structure/CHEBI:15377")
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/svg+xml"
@@ -504,9 +509,11 @@ def test_annotation_structure_missing(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A compound without a structure answers 404."""
-    monkeypatch.setattr(
-        annotations.ChebiQuery, "structure", staticmethod(lambda chebi: None)
-    )
+
+    async def missing_structure(chebi: str) -> None:
+        assert chebi == "CHEBI:1"
+
+    monkeypatch.setattr(api, "lookup_structure", missing_structure)
     response = client.get("/api/annotation_structure/CHEBI:1")
     assert response.status_code == 404
     assert response.headers["cache-control"] == "no-store"
@@ -524,9 +531,7 @@ def test_annotation_structure_missing(
 def test_url_of_the_internal_network_is_refused(client: TestClient, url: str) -> None:
     """The server downloads from public addresses alone, nothing of its network."""
     response = client.get("/api/url", params={"url": url})
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={"url": url})
+    data = _check_error(response, 403)
     assert "not downloaded" in data["errors"][0]
 
 
@@ -547,9 +552,7 @@ def test_the_size_of_a_body_is_limited(
     response = client.post(
         "/api/content", content=_chunks(content) if chunked else content
     )
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 413)
     assert "limit of 1024 bytes" in data["errors"][0]
     # the response of an error carries the CORS headers like any other
     response = client.post(
@@ -557,10 +560,8 @@ def test_the_size_of_a_body_is_limited(
         files={"source": ("model.xml", content)},
         headers={"Origin": "https://example.org"},
     )
-    assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 413)
     assert "limit of 1024 bytes" in data["errors"][0]
     # an upload without content length is refused while it is read
     boundary = "sbml4humans-test"
@@ -578,9 +579,7 @@ def test_the_size_of_a_body_is_limited(
         content=_chunks(body),
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 413)
     assert "limit of 1024 bytes" in data["errors"][0]
 
 
@@ -620,7 +619,7 @@ def test_upload(client: TestClient, uploads: UploadStore) -> None:
 def test_upload_invalid(client: TestClient, uploads: UploadStore) -> None:
     """An upload which cannot be reported is an error and not stored."""
     response = client.post("/api/upload", files={"source": ("model.xml", b"garbage")})
-    _check_error(response.json(), info={})
+    _check_error(response, 422)
     assert list(uploads.directory.iterdir()) == []
 
 
@@ -630,18 +629,16 @@ def test_upload_too_large(
     """An upload above the limit of the content is an error and not stored."""
     monkeypatch.setattr(limits, "MAX_CONTENT_SIZE", 1024)
     response = client.post("/api/upload", files={"source": ("model.xml", b"x" * 2048)})
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 413)
     assert "larger than" in data["errors"][0]
     assert list(uploads.directory.iterdir()) == []
 
 
 def test_upload_unknown(client: TestClient, uploads: UploadStore) -> None:
-    """An unknown id is an error which says how long uploads are kept."""
+    """An unknown or expired upload is reported as missing."""
     response = client.get("/api/upload/unknown_id_of_22_chars")
-    data = response.json()
-    _check_error(data, info={})
-    assert "kept for 24 hours" in data["errors"][0]
+    data = _check_error(response, 404)
+    assert data["errors"] == ["The requested source does not exist or has expired."]
 
 
 def test_cleanup_continues_after_a_failure(
@@ -777,7 +774,7 @@ def test_a_report_without_gzip_is_not_expanded_on_the_event_loop(
 def test_every_report_endpoint_answers_the_same_report(
     client: TestClient,
     uploads: UploadStore,
-    monkeypatch: pytest.MonkeyPatch,
+    mock_model_download: Callable[[Path], list[str]],
     spy_children: list[int],
 ) -> None:
     """One document is one report through content, file, url and upload.
@@ -788,10 +785,7 @@ def test_every_report_endpoint_answers_the_same_report(
     """
     content = REPRESSILATOR_SBML.read_bytes()
 
-    def download(url: str) -> bytes:
-        return content
-
-    monkeypatch.setattr(api, "download", download)
+    mock_model_download(REPRESSILATOR_SBML)
     upload_id = client.post(
         "/api/upload", files={"source": ("model.xml", content)}
     ).json()["id"]
@@ -823,37 +817,33 @@ def test_a_report_beyond_the_admission_is_busy(
     with isolation.admission(isolation.REPORT_BUDGET) as admitted:
         assert admitted
         response = client.post("/api/content", content=REPRESSILATOR_SBML.read_bytes())
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 503)
+    assert response.headers["retry-after"] == "5"
     assert data["errors"][0] == (
         "The server is busy with other reports, try again in a moment."
     )
 
 
 def test_a_busy_report_of_a_url_downloads_nothing(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_model_download: Callable[[Path], list[str]],
 ) -> None:
     """A report is admitted before its source is downloaded.
 
     A client which loops over large urls would otherwise cost a full server
     the download of every report it refuses.
     """
-    urls: list[str] = []
-
-    def download(url: str) -> bytes:
-        urls.append(url)
-        return REPRESSILATOR_SBML.read_bytes()
-
-    monkeypatch.setattr(api, "download", download)
+    urls = mock_model_download(REPRESSILATOR_SBML)
     monkeypatch.setattr(isolation.REPORT_BUDGET, "concurrency", 1)
     monkeypatch.setattr(isolation.REPORT_BUDGET, "waiting", 0)
     url = "https://example.org/model.xml"
     with isolation.admission(isolation.REPORT_BUDGET) as admitted:
         assert admitted
-        data = client.get("/api/url", params={"url": url}).json()
-    _check_error(data, info={"url": url})
+        response = client.get("/api/url", params={"url": url})
+    data = _check_error(response, 503)
     assert "busy" in data["errors"][0]
+    assert response.headers["retry-after"] == "5"
     assert urls == []
 
 
@@ -863,9 +853,7 @@ def test_a_report_which_crashes_is_an_error_body(
     """A document which ends the process which reads it is an error of its request."""
     monkeypatch.setattr(report, "report_gzip", _crashing_child)
     response = client.post("/api/content", content=REPRESSILATOR_SBML.read_bytes())
-    assert response.status_code == 200
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 422)
     assert data["errors"][0] == (
         "The document could not be reported: the process which read it ended "
         "unexpectedly."
@@ -880,8 +868,7 @@ def test_an_upload_whose_report_crashes_is_not_kept(
     response = client.post(
         "/api/upload", files={"source": ("model.xml", REPRESSILATOR_SBML.read_bytes())}
     )
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 422)
     assert "ended unexpectedly" in data["errors"][0]
     assert list(uploads.directory.iterdir()) == []
 
@@ -1093,9 +1080,8 @@ def test_validation_of_an_example_is_trusted(client: TestClient) -> None:
 def test_validation_of_a_missing_example(client: TestClient) -> None:
     """An unknown example results in an error payload."""
     response = client.get("/api/validation/examples/does_not_exist")
-    data = response.json()
-    _check_error(data, info={})
-    assert "does_not_exist" in data["errors"][0]
+    data = _check_error(response, 404)
+    assert data["errors"] == ["The requested source does not exist or has expired."]
 
 
 def test_validation_of_a_file(client: TestClient) -> None:
@@ -1136,15 +1122,15 @@ def test_validation_of_content_without_a_model(client: TestClient) -> None:
         b'<?xml version="1.0" encoding="UTF-8"?><sbml xmlns="http://www.sbml.org/'
         b'sbml/level3/version1/core" level="3" version="1"></sbml>'
     )
-    data = client.post("/api/validation/content", content=content).json()
-    _check_error(data, info={})
-    assert "No SBML model" in data["errors"][0]
+    response = client.post("/api/validation/content", content=content)
+    data = _check_error(response, 422)
+    assert data["errors"] == ["The source or request is invalid."]
 
 
 def test_validation_of_invalid_content(client: TestClient) -> None:
     """Content which is no SBML is an error."""
-    data = client.post("/api/validation/content", content=b"garbage").json()
-    _check_error(data, info={})
+    response = client.post("/api/validation/content", content=b"garbage")
+    _check_error(response, 422)
 
 
 def test_validation_of_content_beyond_the_limit(
@@ -1152,8 +1138,8 @@ def test_validation_of_content_beyond_the_limit(
 ) -> None:
     """The body of a validation is limited like the body of a report."""
     monkeypatch.setattr(limits, "MAX_CONTENT_SIZE", 1024)
-    data = client.post("/api/validation/content", content=b"x" * 2048).json()
-    _check_error(data, info={})
+    response = client.post("/api/validation/content", content=b"x" * 2048)
+    data = _check_error(response, 413)
     assert "larger than" in data["errors"][0]
 
 
@@ -1164,8 +1150,8 @@ def test_validation_of_content_beyond_the_decompression_limit(
     monkeypatch.setattr(limits, "MAX_CONTENT_SIZE", 4096)
     content = gzip.compress(COMP_DELETION.read_bytes())
     assert len(content) < 4096 < len(gzip.decompress(content))
-    data = client.post("/api/validation/content", content=content).json()
-    _check_error(data, info={})
+    response = client.post("/api/validation/content", content=content)
+    data = _check_error(response, 413)
     assert "4096 bytes" in data["errors"][0]
 
 
@@ -1176,34 +1162,34 @@ def test_validation_of_an_archive_beyond_the_limits(
     monkeypatch.setattr(limits, "MAX_ARCHIVE_ENTRIES", 1)
     with OMEX_ICGMODEL.open("rb") as f:
         response = client.post("/api/validation/file", files={"source": ("m.omex", f)})
-    data = response.json()
-    _check_error(data, info={})
+    data = _check_error(response, 413)
     assert "more than 1 entries" in data["errors"][0]
 
 
 def test_validation_of_a_url(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, mock_model_download: Callable[[Path], list[str]]
 ) -> None:
     """A model behind a url is downloaded and validated untrusted."""
-    urls: list[str] = []
-
-    def download(url: str) -> bytes:
-        urls.append(url)
-        return COMP_DELETION.read_bytes()
-
-    monkeypatch.setattr(api, "download", download)
+    urls = mock_model_download(COMP_DELETION)
     url = "https://example.org/comp_deletion.xml"
-    data = client.get("/api/validation/url", params={"url": url}).json()
+    report = client.get("/api/url", params={"url": url})
+    assert report.status_code == 200
+    response = client.get(
+        "/api/validation/url",
+        params={"url": url, "snapshot": report.headers[SOURCE_HEADER]},
+    )
+    assert response.status_code == 200
+    data = response.json()
     assert urls == [url]
     _check_validation(data)
     assert 1090101 in _rules(data)
 
 
 def test_validation_of_a_url_of_the_internal_network(client: TestClient) -> None:
-    """The download of a validation is the one of a report, public addresses only."""
+    """Validation without an admitted source is rejected without making a request."""
     url = "http://127.0.0.1:1/model.xml"
-    data = client.get("/api/validation/url", params={"url": url}).json()
-    _check_error(data, info={"url": url})
+    response = client.get("/api/validation/url", params={"url": url})
+    _check_error(response, 422)
 
 
 def test_validation_of_an_upload(client: TestClient, uploads: UploadStore) -> None:
@@ -1219,10 +1205,10 @@ def test_validation_of_an_upload(client: TestClient, uploads: UploadStore) -> No
 def test_validation_of_an_unknown_upload(
     client: TestClient, uploads: UploadStore
 ) -> None:
-    """An unknown id is an error which says how long uploads are kept."""
-    data = client.get("/api/validation/upload/unknown_id_of_22_chars").json()
-    _check_error(data, info={})
-    assert "kept for 24 hours" in data["errors"][0]
+    """An unknown or expired upload is reported as missing."""
+    response = client.get("/api/validation/upload/unknown_id_of_22_chars")
+    data = _check_error(response, 404)
+    assert data["errors"] == ["The requested source does not exist or has expired."]
 
 
 def test_a_skipped_validation_is_answered(client: TestClient) -> None:
@@ -1264,28 +1250,41 @@ def test_a_validation_beyond_the_admission_is_busy_at_once(
         )
     # no waiting place is left, so the request could only wait for the held
     # child, which this test never frees: the answer is the proof of no wait
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "5"
     assert response.json() == {"entries": {}, "skipped": "busy"}
 
 
-def test_a_busy_validation_of_a_url_downloads_nothing(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_busy_url_validation_does_not_lease_the_source(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_model_download: Callable[[Path], list[str]],
 ) -> None:
-    """A validation is admitted before its source is downloaded."""
-    urls: list[str] = []
+    """Validation admission precedes looking up the exact retained source."""
+    urls = mock_model_download(COMP_DELETION)
+    url = "https://example.org/comp_deletion.xml"
+    report = client.get("/api/url", params={"url": url})
+    assert report.status_code == 200
+    parameters = {"url": url, "snapshot": report.headers[SOURCE_HEADER]}
+    leased: list[str] = []
 
-    def download(url: str) -> bytes:
-        urls.append(url)
-        return COMP_DELETION.read_bytes()
+    def lease(
+        model_url: str, snapshot: str, variant: str
+    ) -> contextlib.AbstractContextManager[Path]:
+        leased.append(snapshot)
+        return contextlib.nullcontext(COMP_DELETION)
 
-    monkeypatch.setattr(api, "download", download)
+    monkeypatch.setattr(api, "snapshot_path", lease)
     monkeypatch.setattr(isolation.VALIDATION_BUDGET, "concurrency", 1)
     monkeypatch.setattr(isolation.VALIDATION_BUDGET, "waiting", 0)
-    url = "https://example.org/comp_deletion.xml"
     with isolation.admission(isolation.VALIDATION_BUDGET) as admitted:
         assert admitted
-        data = client.get("/api/validation/url", params={"url": url}).json()
-    assert data == {"entries": {}, "skipped": "busy"}
-    assert urls == []
+        response = client.get("/api/validation/url", params=parameters)
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "5"
+    assert response.json() == {"entries": {}, "skipped": "busy"}
+    assert leased == []
+    assert urls == [url]
 
 
 def test_the_forkserver_is_started_with_the_api(
@@ -1310,6 +1309,8 @@ def test_reports_are_answered_while_validations_are_saturated(
     """
     from anyio import to_thread
 
+    # The four requests in this test probe the independent server budgets.
+    monkeypatch.setattr(source_clients, "concurrency", 4)
     monkeypatch.setattr(isolation.VALIDATION_BUDGET, "concurrency", 1)
     monkeypatch.setattr(isolation.VALIDATION_BUDGET, "waiting", 1)
     timeout = 3.0
@@ -1329,29 +1330,35 @@ def test_reports_are_answered_while_validations_are_saturated(
     ):
         assert local_client.portal is not None
         local_client.portal.call(one_thread)
-        answers: list[dict[str, Any]] = []
+        answers: list[Response] = []
 
         def validate() -> None:
-            response = local_client.post("/api/validation/content", content=content)
-            answers.append(response.json())
+            answers.append(
+                local_client.post("/api/validation/content", content=content)
+            )
 
         threads = [threading.Thread(target=validate) for _ in range(2)]
         for thread in threads:
             thread.start()
-        waited = time.perf_counter()
-        while validations_admitted() < 2 and time.perf_counter() - waited < 10:
-            time.sleep(0.01)
-        assert validations_admitted() == 2
+        try:
+            waited = time.perf_counter()
+            while validations_admitted() < 2 and time.perf_counter() - waited < 10:
+                time.sleep(0.01)
+            assert validations_admitted() == 2
 
-        start = time.perf_counter()
-        report = local_client.post("/api/content", content=content)
-        busy = local_client.post("/api/validation/content", content=content)
-        elapsed = time.perf_counter() - start
-        _check_report(report.json())
-        assert busy.json() == {"entries": {}, "skipped": "busy"}
-        # the report and the busy one are answered before the waiting ones
-        # give up, which is the bound the test configures
-        assert elapsed < timeout
-        for thread in threads:
-            thread.join()
-    assert answers == [{"entries": {}, "skipped": "busy"}] * 2
+            start = time.perf_counter()
+            report = local_client.post("/api/content", content=content)
+            busy = local_client.post("/api/validation/content", content=content)
+            elapsed = time.perf_counter() - start
+            _check_report(report.json())
+            assert busy.status_code == 503
+            assert busy.json() == {"entries": {}, "skipped": "busy"}
+            # The report and the busy validation return before the queued validations time out.
+            assert elapsed < timeout
+        finally:
+            for thread in threads:
+                thread.join()
+    assert len(answers) == 2
+    for response in answers:
+        assert response.status_code == 503
+        assert response.json() == {"entries": {}, "skipped": "busy"}

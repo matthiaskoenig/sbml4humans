@@ -11,6 +11,7 @@ import AppFooter from "@/components/layout/AppFooter.vue";
 import ErrorState from "@/components/layout/ErrorState.vue";
 import LoadingState from "@/components/layout/LoadingState.vue";
 import { useReportStore } from "@/stores/report";
+import { isShareableModelUrl } from "@/report/sourceUrl";
 
 type Tab = "upload" | "url" | "paste";
 const TABS: { id: Tab; label: string }[] = [
@@ -31,7 +32,10 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
   store.clear();
   const loaded = await load();
   if (active && loaded && !store.error)
-    await router.push({ name: "report", query: route.url ? { url: route.url } : {} });
+    await router.push({
+      name: "report",
+      query: route.url && isShareableModelUrl(route.url) ? { url: route.url } : {},
+    });
 }
 </script>
 
@@ -105,6 +109,10 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
         </button>
       </div>
       <template v-else>
+        <p v-if="tab !== 'url'" class="mb-3 text-sm text-gray-600">
+          Reports are built in this browser. Server validation and code exports send the model to
+          the server when requested.
+        </p>
         <FileUpload
           v-if="tab === 'upload'"
           @submit="(file) => submit(() => store.loadFile(file))"

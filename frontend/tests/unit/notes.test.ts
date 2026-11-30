@@ -93,11 +93,13 @@ describe("sanitizeNotes", () => {
   it("keeps the markup and attributes the real notes of the examples use", () => {
     const html = sanitizeNotes(REAL_NOTES);
     expect(html).toContain('<td bgcolor="#eeeeee" align="center">');
-    expect(html).toContain('style="color: #4183C4"');
-    expect(html).toContain('<a href="https://example.invalid/page" title="a title">');
-    expect(html).toContain('src="https://example.invalid/badge.svg"');
+    expect(html).not.toContain('style="color: #4183C4"');
+    expect(html).toContain(
+      '<a href="https://example.invalid/page" title="a title" rel="noreferrer noopener">',
+    );
+    expect(html).not.toContain('src="https://example.invalid/badge.svg"');
     expect(html).toContain('alt="a badge"');
-    expect(html).toContain('style="max-width: 100%;"');
+    expect(html).not.toContain('style="max-width: 100%;"');
   });
 
   it("sets referrerpolicy on the image so it never reaches the third party via the referrer", () => {
@@ -107,6 +109,16 @@ describe("sanitizeNotes", () => {
 });
 
 describe("XhtmlView", () => {
+  it("loads external images only for the current notes after consent", async () => {
+    const wrapper = mount(XhtmlView, { props: { xhtml: REAL_NOTES } });
+    expect(wrapper.find("img[src]").exists()).toBe(false);
+    await wrapper.get('[data-testid="notes-load-images"]').trigger("click");
+    expect(wrapper.get("img").attributes("src")).toBe("https://example.invalid/badge.svg");
+    expect(wrapper.get("img").attributes("referrerpolicy")).toBe("no-referrer");
+    await wrapper.setProps({ xhtml: REAL_NOTES.replace("badge.svg", "other.svg") });
+    expect(wrapper.find("img[src]").exists()).toBe(false);
+  });
+
   it("renders the sanitised notes and forbids the style element the profile alone would keep", () => {
     const wrapper = mount(XhtmlView, {
       props: {

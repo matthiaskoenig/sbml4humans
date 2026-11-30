@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 
 /** The api the end to end tests run against, the backend started with
  * `SBML4HUMANS_ALLOW_PRIVATE_URLS=1` on port 1444. */
-const API_URL = "http://localhost:1444/api";
+const backendOrigin = process.env.SBML4HUMANS_DEV_API_ORIGIN || "http://127.0.0.1:1444";
+const API_URL = `${backendOrigin.replace(/\/$/, "")}/api`;
 const SPECS_DIR = new URL("./", import.meta.url);
 
 /** Every string of the specs, decoded where it is a part of a url: the ids of the examples they

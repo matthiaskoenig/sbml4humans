@@ -16,11 +16,12 @@ const props = defineProps<{
   index: ReportIndex;
   entries: string[];
   entry: string;
-  model: Model;
+  model: Model | null;
   validationState: ValidationState | null;
   validationError: ApiError | null;
   workspace?: boolean;
 }>();
+const emit = defineEmits<{ validate: [] }>();
 const view = useReportView();
 const validation = useValidationIndex();
 function issue(pk: string): "warning" | "error" | null {
@@ -53,7 +54,7 @@ const packages = computed(() => props.index.document.packages?.map((pkg) => pkg.
       @update:model-value="(value: string) => view.setEntry(value)"
     />
     <button
-      v-if="workspace"
+      v-if="workspace && model"
       type="button"
       class="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 font-mono text-xs text-gray-700 hover:bg-gray-100"
       :aria-label="`Inspect ${model.id ?? 'model'}`"
@@ -67,7 +68,7 @@ const packages = computed(() => props.index.document.packages?.map((pkg) => pkg.
       /></span>
     </button>
     <SelectInput
-      v-if="index.models.length > 1"
+      v-if="model && index.models.length > 1"
       :model-value="model.id ?? ''"
       :options="modelOptions"
       aria-label="model"
@@ -76,7 +77,7 @@ const packages = computed(() => props.index.document.packages?.map((pkg) => pkg.
     />
     <!-- a narrow window leaves the name to the type bar, which carries it as well -->
     <span
-      v-else-if="!workspace"
+      v-else-if="!workspace && model"
       class="truncate font-mono text-gray-700 max-md:hidden"
       data-testid="model-name"
       >{{ model.id }}</span
@@ -107,6 +108,11 @@ const packages = computed(() => props.index.document.packages?.map((pkg) => pkg.
         >{{ pkg }}</span
       >
     </span>
-    <ValidationSummary :index="index" :state="validationState" :error="validationError" />
+    <ValidationSummary
+      :index="index"
+      :state="validationState"
+      :error="validationError"
+      @validate="emit('validate')"
+    />
   </div>
 </template>

@@ -105,7 +105,7 @@ def test_listing_and_unknown_ids_do_not_request_github(monkeypatch: pytest.Monke
     assert repos[0]["release"]["releaseTag"] == "v2"
     unknown = client.get("/api/example-catalog/other-model/latest")
     assert unknown.status_code == 404
-    assert "not in the example catalog" in unknown.json()["detail"]
+    assert "not in the example catalog" in unknown.json()["errors"][0]
 
 
 def test_latest_assets_etag_and_package_verification(monkeypatch: pytest.MonkeyPatch):
@@ -210,7 +210,9 @@ def test_unavailable_release_clears_the_snapshot(
     )
     response = client.get(LATEST)
     assert response.status_code == 404
-    assert message in response.json()["detail"]
+    assert message in response.json()["errors"][0]
+    assert response.json()["info"] == {}
+    assert response.headers["cache-control"] == "no-store"
     assert (
         client.get("/api/example-catalog").json()["repositories"][0]["release"] is None
     )
@@ -226,7 +228,7 @@ def test_rate_limit_without_snapshot_returns_503(monkeypatch: pytest.MonkeyPatch
     )
     response = client.get(LATEST)
     assert response.status_code == 503
-    assert "temporarily unavailable" in response.json()["detail"]
+    assert "temporarily unavailable" in response.json()["errors"][0]
 
 
 def test_github_cannot_supply_a_different_download_host(

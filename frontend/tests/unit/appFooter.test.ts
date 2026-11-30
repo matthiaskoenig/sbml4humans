@@ -37,6 +37,9 @@ describe("AppFooter", () => {
     const wrapper = mount(AppFooter);
     expect(wrapper.get("[data-testid=app-footer]").text()).toContain("SBML4Humans 1.2.3");
     expect(wrapper.find("[data-testid=footer-commit]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=footer-privacy]").attributes("href")).toBe(
+      "https://github.com/matthiaskoenig/sbml4humans/blob/1.2.3/frontend/privacy_notice.md",
+    );
   });
 
   it("cites the concept DOI and the citation of the documentation", () => {
@@ -58,8 +61,8 @@ describe("AppFooter", () => {
     expect(wrapper.get("[data-testid=footer-lab]").attributes("href")).toBe(
       "https://livermetabolism.com",
     );
-    expect(wrapper.get("[data-testid=footer-privacy]").attributes("href")).toContain(
-      "privacy_notice.md",
+    expect(wrapper.get("[data-testid=footer-privacy]").attributes("href")).toBe(
+      `https://github.com/matthiaskoenig/sbml4humans/blob/${COMMIT}/frontend/privacy_notice.md`,
     );
     expect(wrapper.get("[data-testid=app-footer]").text()).toContain("© 2021-2026 Matthias König");
   });

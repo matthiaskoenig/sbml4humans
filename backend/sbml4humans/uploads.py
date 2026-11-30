@@ -15,6 +15,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import stat
 import tempfile
 import time
 from collections.abc import Generator
@@ -23,6 +24,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from platformdirs import user_cache_path
+
+from sbml4humans import isolation
 
 
 logger = logging.getLogger(__name__)
@@ -161,6 +164,16 @@ class UploadStore:
         """The immutable report sidecar, never an independently public identifier."""
         return self.directory / f"{upload_id}.report.gz"
 
+    def _available_source(self, upload_id: str) -> Path:
+        """Check the original source and its expiry without opening its bytes."""
+        source = self.directory / upload_id
+        status = source.lstat()
+        if not stat.S_ISREG(status.st_mode) or self._expired(
+            status.st_mtime, time.time()
+        ):
+            raise FileNotFoundError
+        return source
+
     def put(
         self,
         content: bytes | Path,
@@ -282,18 +295,13 @@ class UploadStore:
             target = Path(temporary) / "model"
             with self._database() as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                source = self.directory / upload_id
                 row = connection.execute(
                     "SELECT 1 FROM uploads WHERE id=?", (upload_id,)
                 ).fetchone()
                 try:
-                    written = source.stat().st_mtime
-                    if (
-                        row is None
-                        or self._expired(written, time.time())
-                        or source.is_symlink()
-                    ):
+                    if row is None:
                         raise FileNotFoundError
+                    source = self._available_source(upload_id)
                     try:
                         os.link(source, target)
                     except OSError:
@@ -309,17 +317,45 @@ class UploadStore:
             yield target
 
     def get_report(self, upload_id: str, variant: str = "") -> bytes | None:
-        """Reuse a report only for the same source and native runtime/options."""
-        with self.lease(upload_id), self._database() as connection:
+        """Lease only the cached sidecar while the original source is available."""
+        if not ID_PATTERN.fullmatch(upload_id):
+            raise UploadNotFoundError(upload_id)
+        isolation.check_cancelled()
+        with self._database() as connection:
             row = connection.execute(
                 "SELECT report_key FROM uploads WHERE id=?", (upload_id,)
             ).fetchone()
-            if row is None or row[0] != variant:
+            if row is None:
+                raise UploadNotFoundError(upload_id)
+            try:
+                self._available_source(upload_id)
+            except FileNotFoundError:
+                self._discard(connection, upload_id)
+                raise UploadNotFoundError(upload_id) from None
+            if row[0] != variant:
+                return None
+            report = self._report_path(upload_id)
+            if report.is_symlink():
                 return None
             try:
-                return self._report_path(upload_id).read_bytes()
+                descriptor = os.open(
+                    report,
+                    os.O_RDONLY
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_NONBLOCK", 0)
+                    | getattr(os, "O_BINARY", 0),
+                )
             except FileNotFoundError:
                 return None
+        # An open descriptor pins the report across unlink/expiry. No SQLite
+        # lock or lease of the larger model is needed while reading the bytes.
+        with os.fdopen(descriptor, "rb") as cached:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                return None
+            isolation.check_cancelled()
+            content = cached.read()
+            isolation.check_cancelled()
+            return content
 
     def matches(self, upload_id: str, cache_key: str) -> bool:
         """Bind an opaque snapshot to its original URL and report semantics."""

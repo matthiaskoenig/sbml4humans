@@ -46,6 +46,7 @@ test("the report of an upload keeps its id while it is read and after a reload",
 test("an expired upload says how long uploads are kept", async ({ page }) => {
   await page.route("**/api/upload/*", (route) =>
     route.fulfill({
+      status: 404,
       contentType: "application/json",
       body: JSON.stringify({
         errors: ["The upload 'gone' is not available: uploads are kept for 24 hours.", ""],

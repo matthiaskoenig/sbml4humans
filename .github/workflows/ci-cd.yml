@@ -20,6 +20,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dependency_security:
+    uses: ./.github/workflows/security.yml
+
+  image_security:
+    needs: parser
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/security-images.yml
+    with:
+      backend-artifact: backend-runtime-image
+
+  security:
+    name: security
+    needs: [dependency_security, image_security]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce the dependency and release image checks
+        env:
+          DEPENDENCY_RESULT: ${{ needs.dependency_security.result }}
+          IMAGE_RESULT: ${{ needs.image_security.result }}
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          if [[ "$DEPENDENCY_RESULT" != success ]]; then
+            echo "::error::Dependency security checks did not pass ($DEPENDENCY_RESULT)."
+            exit 1
+          fi
+          if [[ "$IS_RELEASE" == true && "$IMAGE_RESULT" != success ]]; then
+            echo "::error::Release runtime image checks did not pass ($IMAGE_RESULT)."
+            exit 1
+          fi
+
   native:
     name: native runtime
     runs-on: ubuntu-latest
@@ -27,13 +59,13 @@ jobs:
     env:
       SBML4HUMANS_BUILD_CACHE: /tmp/sbml4humans-build
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -43,14 +75,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes g++ cmake make libexpat1-dev zlib1g-dev libbz2-dev
       - name: Cache the pinned native validation library
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@v6  # zizmor: ignore[cache-poisoning]
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # zizmor: ignore[cache-poisoning] (v6)
         with:
           path: /tmp/sbml4humans-build/libsbml/**/prefix
-          key: libsbml-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/sbml4humans/native-source.json') }}
-          restore-keys: libsbml-${{ runner.os }}-${{ runner.arch }}-
+          key: libsbml-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/sbml4humans/native-source.json', 'backend/libsbml-source.json') }}
       - name: Rebuild and verify the pinned browser package; build the native wheel
-        run: python3 scripts/build_parser.py --check --verify-build --wheel-out /tmp/parser-wheels
-      - uses: actions/upload-artifact@v7
+        run: |
+          python3 scripts/security_native.py prepare "$RUNNER_TEMP/pinned-core"
+          python3 scripts/build_parser.py --source "$RUNNER_TEMP/pinned-core" --check --verify-build --wheel-out /tmp/parser-wheels
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-runtime
           path: /tmp/parser-wheels/*.whl
@@ -65,11 +98,11 @@ jobs:
     env:
       SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -77,7 +110,7 @@ jobs:
           # the interpreter is cached with the packages instead of downloaded by every run
           cache-python: true
       - name: Download the exact native runtime
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-runtime
           path: /tmp/sbml4humans-native-runtime
@@ -97,11 +130,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -123,10 +156,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -161,11 +194,11 @@ jobs:
     env:
       SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -173,7 +206,7 @@ jobs:
           # the interpreter is cached with the packages instead of downloaded by every run
           cache-python: true
       - name: Download the exact native runtime
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-runtime
           path: /tmp/sbml4humans-native-runtime
@@ -188,7 +221,7 @@ jobs:
         run: |
           uv run uvicorn sbml4humans.api:api --port 1444 &
           for i in $(seq 1 30); do curl -fs http://localhost:1444/api/examples > /dev/null && break; sleep 1; done
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -197,7 +230,7 @@ jobs:
         # the chromium of the Playwright release in the lock file, downloaded once; a
         # release run restores no cache, which zizmor cannot tell from the condition
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@v6  # zizmor: ignore[cache-poisoning]
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # zizmor: ignore[cache-poisoning] (v6)
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
@@ -212,7 +245,7 @@ jobs:
         # the walk over every example is tagged `@slow` and runs locally only
         working-directory: frontend
         run: npm run test:e2e -- --grep-invert @slow
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: playwright-report
@@ -229,10 +262,10 @@ jobs:
     env:
       SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: frontend/.nvmrc
           # a release run restores no cache, which zizmor cannot tell from the
@@ -240,7 +273,7 @@ jobs:
           cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'npm' || '' }}  # zizmor: ignore[cache-poisoning]
           cache-dependency-path: frontend/package-lock.json
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -254,7 +287,7 @@ jobs:
           npm ci
           npm run build:package
       - name: Download the exact native runtime
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-runtime
           path: /tmp/sbml4humans-native-runtime
@@ -281,7 +314,7 @@ jobs:
           report="${url%%/report*}/api/local/reports/${url##*local=}"
           curl --fail --silent "$report" | grep --quiet '"./unit_definitions.xml"'
           venv/bin/sbml4humans --stop
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist
           path: dist/
@@ -293,35 +326,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Build the production Rust-only backend image
         run: |
-          docker build -t sbml4humans-parser-check .
+          docker build --pull -t sbml4humans-parser-check .
           docker run --rm --entrypoint python sbml4humans-parser-check -c 'import sys; import sbml4humans.api; from sbml4humans.native import _reader; c = _reader(); assert c.HOST_CONTRACT == "host/1"; assert not ({"libsbml", "lxml", "numpy", "pint", "sbmlsim_core"} & set(sys.modules))'
+      - name: Stage the exact backend runtime for its release scan
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -o pipefail
+          docker save sbml4humans-parser-check | gzip -1 > "$RUNNER_TEMP/backend-image.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: backend-runtime-image
+          path: ${{ runner.temp }}/backend-image.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   ruff:
     # required by the branch protection, see .github/rulesets/develop.json
     name: ruff
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # the ruff version is read from the dev dependencies in backend/pyproject.toml
+      - name: Install uv and set the python version
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          python-version: "3.14"
       - name: Lint
-        # astral-sh/ruff-action publishes no floating major tag beyond v3
-        uses: astral-sh/ruff-action@v4.1.0
-        with:
-          src: backend
-          args: check --output-format=github
+        run: uv run --locked --only-group dev ruff check --output-format=github
       - name: Format
-        uses: astral-sh/ruff-action@v4.1.0
-        with:
-          src: backend
-          args: format --check --diff
+        run: uv run --locked --only-group dev ruff format --check --diff
 
   ty:
     # required by the branch protection, see .github/rulesets/develop.json
@@ -329,11 +375,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -359,11 +405,11 @@ jobs:
     env:
       SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
@@ -371,7 +417,7 @@ jobs:
           # the interpreter is cached with the packages instead of downloaded by every run
           cache-python: true
       - name: Download the exact native runtime
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-runtime
           path: /tmp/sbml4humans-native-runtime
@@ -389,7 +435,7 @@ jobs:
       - name: Upload the site
         # only the branch which deploys needs the artifact
         if: github.ref == 'refs/heads/develop'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
 
@@ -408,21 +454,21 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
   release:
-    needs: [test, schema, frontend, e2e, parser, docs, ruff, ty, package]
+    needs: [test, schema, frontend, e2e, parser, docs, ruff, ty, package, security]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write  # create the GitHub release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           body_path: "release-notes/${{ github.ref_name }}.md"
           draft: false
@@ -437,7 +483,7 @@ jobs:
     permissions:
       contents: write  # fast-forward main to the released commit
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # a shallow clone cannot be pushed to another branch
           fetch-depth: 0
@@ -459,9 +505,9 @@ jobs:
     permissions:
       id-token: write  # the identity PyPI trusts
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
           path: dist/
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@v1.14.3
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

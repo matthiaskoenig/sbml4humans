@@ -23,6 +23,8 @@ from pymetadata.core.miriam import BQB
 from pymetadata.webservices.chebi import ChebiQuery
 from pymetadata.webservices.uniprot import UniprotQuery
 
+from sbml4humans.annotation_workers import MetadataUnavailable as MetadataUnavailable
+from sbml4humans.annotation_workers import fetch_metadata, metadata_workers
 from sbml4humans.model import ReportModel
 
 
@@ -38,7 +40,7 @@ CHEBI_ID = re.compile(r"CHEBI:\d{1,9}")
 HTML_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>")
 # the schemes of an url the report links; an url of another scheme (`javascript:`) is dropped
 URL_SCHEMES = ("http://", "https://")
-# what the card says where a web service failed; the raw message stays in the log
+# what the card says where a web service failed
 OLS_ERROR = "The Ontology Lookup Service could not be reached."
 
 
@@ -46,8 +48,7 @@ def configure_cache() -> None:
     """Point the disk cache of pymetadata to `SBML4HUMANS_CACHE` where it is set.
 
     The deployment keeps the answers of OLS, ChEBI, UniProt and the registry on
-    a volume, so that they survive a restart of the container (a deploy removes
-    the volume and starts empty); elsewhere pymetadata keeps its default,
+    a volume, so that they survive a restart and deployment. Elsewhere pymetadata keeps its default,
     `~/.cache/pymetadata`.
     """
     path = os.environ.get(CACHE_VARIABLE)
@@ -237,10 +238,9 @@ def resolve_resource(resource: str) -> AnnotationResource:
         annotation=RDFAnnotation(qualifier=BQB.IS, resource=resource)
     )
     warnings = _messages(data.warnings)
-    # the errors of a resource are those of OLS: logged as they are, shown as a short text
     errors = _messages(data.errors)
     if errors:
-        logger.warning("OLS failed for '%s': %s", resource, errors)
+        logger.warning("Ontology lookup failed.")
     term = _text(data.term)
     label = _plain(data.label)
     iri = _url(data.iri)
@@ -299,15 +299,19 @@ class ResourceCache:
         found_seconds: float = 24 * 3600,
         missing_seconds: float = 600,
         clock: Callable[[], float] = time.monotonic,
+        *,
+        max_bytes: int = 16 * 1024**2,
     ) -> None:
         """Keep the resources `resolve` answers."""
         self._resolve = resolve
         self._max_entries = max_entries
+        self._max_bytes = max_bytes
+        self._bytes = 0
         self._found_seconds = found_seconds
         self._missing_seconds = missing_seconds
         self._clock = clock
         self._lock = threading.Lock()
-        self._entries: OrderedDict[str, tuple[float, AnnotationResource]] = (
+        self._entries: OrderedDict[str, tuple[float, AnnotationResource, int]] = (
             OrderedDict()
         )
         self._pending: dict[str, Future[AnnotationResource]] = {}
@@ -318,15 +322,28 @@ class ResourceCache:
             return None
         return self._missing_seconds if value.warnings else self._found_seconds
 
+    def _cached(self, resource: str) -> AnnotationResource | None:
+        entry = self._entries.get(resource)
+        if entry is None:
+            return None
+        if entry[0] > self._clock():
+            self._entries.move_to_end(resource)
+            return entry[1]
+        self._bytes -= entry[2]
+        del self._entries[resource]
+        return None
+
+    def peek(self, resource: str) -> AnnotationResource | None:
+        """Return a fresh cache entry without claiming a worker slot."""
+        with self._lock:
+            return self._cached(resource)
+
     def get(self, resource: str) -> AnnotationResource:
         """The resolved resource, from the cache while it lives."""
         with self._lock:
-            entry = self._entries.get(resource)
+            entry = self._cached(resource)
             if entry is not None:
-                if entry[0] > self._clock():
-                    self._entries.move_to_end(resource)
-                    return entry[1]
-                del self._entries[resource]
+                return entry
             future = self._pending.get(resource)
             owner = future is None
             if future is None:
@@ -337,13 +354,19 @@ class ResourceCache:
         try:
             value = self._resolve(resource)
             lifetime = self._lifetime(value)
+            size = len(value.model_dump_json().encode()) if lifetime is not None else 0
             with self._lock:
                 self._pending.pop(resource, None)
-                if lifetime is not None:
-                    self._entries[resource] = (self._clock() + lifetime, value)
+                if lifetime is not None and size <= self._max_bytes:
+                    self._entries[resource] = (self._clock() + lifetime, value, size)
+                    self._bytes += size
                     self._entries.move_to_end(resource)
-                    while len(self._entries) > self._max_entries:
-                        self._entries.popitem(last=False)
+                    while (
+                        len(self._entries) > self._max_entries
+                        or self._bytes > self._max_bytes
+                    ):
+                        _, (_, _, evicted) = self._entries.popitem(last=False)
+                        self._bytes -= evicted
         except BaseException as err:
             with self._lock:
                 if self._pending.get(resource) is future:
@@ -357,4 +380,34 @@ class ResourceCache:
 @functools.cache
 def resource_cache() -> ResourceCache:
     """The cache of the resolved resources of this process."""
-    return ResourceCache(resolve_resource)
+    return ResourceCache(_load_resource)
+
+
+def _load_resource(resource: str) -> AnnotationResource:
+    payload = fetch_metadata("resource", resource)
+    if payload is None:
+        raise MetadataUnavailable("The metadata service did not return a resource.")
+    return AnnotationResource.model_validate_json(payload)
+
+
+async def lookup_resource(resource: str) -> AnnotationResource:
+    """Resolve a resource through the independent metadata admission budget."""
+    cache = resource_cache()
+    value = cache.peek(resource)
+    if value is not None:
+        return value
+    try:
+        return await metadata_workers().lookup(
+            ("resource", resource), lambda: cache.get(resource)
+        )
+    except MetadataUnavailable as error:
+        return AnnotationResource(resource=resource, errors=[str(error)])
+
+
+async def lookup_structure(chebi: str) -> bytes | None:
+    """Resolve one ChEBI SVG through the same bounded metadata workers."""
+    if not CHEBI_ID.fullmatch(chebi):
+        return None
+    return await metadata_workers().lookup(
+        ("structure", chebi), lambda: fetch_metadata("structure", chebi)
+    )

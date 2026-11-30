@@ -1,45 +1,35 @@
-# -----------------------------------------------------------------------------
-# DOCKER COMPOSE DEVELOPMENT
-# -----------------------------------------------------------------------------
-#
-# build containers
-#   sudo docker compose -f docker-compose-develop.yml build --no-cache
-#   sudo docker compose -f docker-compose-develop.yml build
-# serve containers
-#   sudo docker compose -f docker-compose-develop.yml up --detach
-#   sudo docker compose -f docker-compose-develop.yml up
-# -----------------------------------------------------------------------------
+name: sbml4humans-dev
+
 volumes:
   uploads:
-    driver: local
+  cache:
   node_modules:
-    driver: local
 
 services:
-
   backend:
-    restart: always
     build: .
+    command: [uvicorn, "sbml4humans.api:api", --host, 0.0.0.0, --port, "1444", --no-access-log, --reload, --reload-dir, /code/backend/sbml4humans]
     volumes:
-      # the working tree, read-only: the container runs as an unprivileged user and writes nothing
-      # but the uploads
-      - .:/code:ro
-      # the uploads of other tools, kept for 24 hours (POST /api/upload)
+      - ./backend/sbml4humans:/code/backend/sbml4humans:ro
       - uploads:/uploads
+      - cache:/cache
     environment:
+      PYTHONPATH: /code/backend
       SBML4HUMANS_UPLOADS: /uploads
-    expose:
-      - "1444"
+      SBML4HUMANS_CACHE: /cache
+      SBML4HUMANS_SNAPSHOTS: /cache/sources
     ports:
-      - "1444:1444"
+      - "127.0.0.1:1444:1444"
 
   frontend:
-    restart: always
     build:
       context: ./frontend
       dockerfile: Dockerfile-develop
+    environment:
+      VITE_API_URL: /api
+      SBML4HUMANS_DEV_API_ORIGIN: http://backend:1444
     ports:
-      - "8083:3456"
+      - "127.0.0.1:8083:3456"
     volumes:
-      - ./frontend:/app
-      - node_modules:/app/node_modules/
+      - ./frontend:/app:ro
+      - node_modules:/app/node_modules

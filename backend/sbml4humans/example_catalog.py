@@ -23,6 +23,9 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+from sbml4humans.bounded_http import aiter_body
+from sbml4humans.limits import ContentTooLargeError
+
 
 logger = logging.getLogger(__name__)
 FRESH_SECONDS = 300
@@ -263,10 +266,11 @@ async def _bounded_json[Model: BaseModel](
     response: httpx.Response, model: type[Model]
 ) -> Model:
     content = bytearray()
-    async for chunk in response.aiter_bytes(chunk_size=16 * 1024):
-        if len(content) + len(chunk) > MAX_RELEASE_BYTES:
-            raise CatalogUnavailable("GitHub metadata exceeded its size limit.")
-        content.extend(chunk)
+    try:
+        async for chunk in aiter_body(response, MAX_RELEASE_BYTES):
+            content.extend(chunk)
+    except ContentTooLargeError as error:
+        raise CatalogUnavailable("GitHub metadata exceeded its size limit.") from error
     return model.model_validate_json(content)
 
 

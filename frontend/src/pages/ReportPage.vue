@@ -27,6 +27,7 @@ import type { SearchHit } from "@/report/global-search";
 import { createReportSearch, ReportFilterKey, ReportSearchKey } from "@/report/search-state";
 import type { ValidationIndex } from "@/report/validationIndex";
 import { useReportView } from "@/report/view";
+import { isShareableModelUrl } from "@/report/sourceUrl";
 import { LOCAL_PING_INTERVAL, useReportStore } from "@/stores/report";
 import { useTheme } from "@/theme";
 import { InspectionNavigationKey, type InspectionTarget } from "@/report/inspection-navigation";
@@ -162,7 +163,11 @@ watch(
     else if (name !== "report") return;
     else if (typeof local === "string" && local) void store.loadLocal(local);
     else if (typeof upload === "string" && upload) void store.loadUpload(upload);
-    else if (typeof url === "string" && url) void store.loadUrl(url);
+    else if (typeof url === "string" && url) {
+      if (!isShareableModelUrl(url))
+        void router.replace({ path: route.path, query: { ...route.query, url: undefined } });
+      void store.loadUrl(url);
+    }
   },
   { immediate: true },
 );
@@ -194,8 +199,12 @@ const showsReport = computed(() => {
     (value) => typeof value === "string" && value !== "",
   );
   if (route.name !== "report" || named) return true;
-  const kind = store.source?.kind;
-  return kind === "file" || kind === "content";
+  const source = store.source;
+  return (
+    source?.kind === "file" ||
+    source?.kind === "content" ||
+    (source?.kind === "url" && !!source.url && !isShareableModelUrl(source.url))
+  );
 });
 
 /** The entry of the route if it exists, else the default entry. */
@@ -370,7 +379,7 @@ watch([selectedPk, index], ([pk, current]) => {
     </template>
     <template #context>
       <ContextBar
-        v-if="index && model && entry"
+        v-if="index && entry"
         :index="index"
         :entries="store.entries"
         :entry="entry"
@@ -378,6 +387,7 @@ watch([selectedPk, index], ([pk, current]) => {
         :validation-state="store.validationState"
         :validation-error="store.validationError"
         :workspace="showsDashboard && !narrow"
+        @validate="store.validateCurrent"
       />
     </template>
   </AppBar>
@@ -446,6 +456,7 @@ watch([selectedPk, index], ([pk, current]) => {
       :location="entry"
       :sections="workspaceSections"
       :empty-message="emptyMessage"
+      :validation-state="store.validationState"
       :reveal="searchSelection"
       :equation-reveal="inspectionEquation"
       :source-request="sourceRequest"

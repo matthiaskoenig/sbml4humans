@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-import { readStorage, writeStorage } from "@/storage";
-
-const STORAGE_KEY = "sbml4humans.lastUrl";
+import { rememberedModelUrl, rememberModelUrl } from "@/report/sourceUrl";
 
 const emit = defineEmits<{ submit: [url: string] }>();
-const url = ref(readStorage(STORAGE_KEY) ?? "");
+const url = ref(rememberedModelUrl());
 
 function submit(): void {
   const value = url.value.trim();
   if (!value) return;
-  writeStorage(STORAGE_KEY, value);
+  rememberModelUrl(value);
   emit("submit", value);
 }
 </script>
@@ -21,6 +19,8 @@ function submit(): void {
     <input
       v-model="url"
       type="url"
+      autocomplete="off"
+      :spellcheck="false"
       required
       placeholder="https://example.org/model.xml"
       class="flex-1 rounded border border-gray-300 px-3 py-1.5 text-sm focus:border-link focus:outline-none"
