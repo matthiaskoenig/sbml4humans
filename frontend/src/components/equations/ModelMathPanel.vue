@@ -230,8 +230,7 @@ function onInspectTerms(event: MouseEvent): void {
         :to="mainModelRoute"
         :data-pk="mainModel.pk"
         class="font-mono text-link hover:underline"
-        >{{ elementLabel(index, mainModel.pk) }}</RouterLink
-      >.
+        >{{ elementLabel(index, mainModel.pk) }}</RouterLink>.
     </p>
     <p v-else-if="noMatches" class="text-gray-600" data-testid="math-no-filter-results">
       No model mathematics matches this search.

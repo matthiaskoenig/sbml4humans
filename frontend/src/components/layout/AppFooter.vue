@@ -40,8 +40,9 @@ const release = computed(() => releaseUrl(APP_VERSION));
     >
       <span class="truncate"
         >SBML4Humans
-        <a :href="release" class="text-link" data-testid="footer-release">{{ APP_VERSION }}</a
-        ><template v-if="APP_COMMIT">
+        <a :href="release" class="text-link" data-testid="footer-release">{{
+          APP_VERSION
+        }}</a><template v-if="APP_COMMIT">
           ·
           <a :href="commit" class="text-link" data-testid="footer-commit">{{
             shortCommit
@@ -58,8 +59,7 @@ const release = computed(() => releaseUrl(APP_VERSION));
         SBML4Humans
         <a :href="release" class="text-link hover:underline" data-testid="footer-release">{{
           APP_VERSION
-        }}</a
-        ><template v-if="APP_COMMIT">
+        }}</a><template v-if="APP_COMMIT">
           (<a :href="commit" class="text-link hover:underline" data-testid="footer-commit">{{
             shortCommit
           }}</a

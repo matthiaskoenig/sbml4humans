@@ -242,8 +242,7 @@ function signOf(influence: Input | Output): string | null | undefined {
   <!-- the equation of a reaction of a genome scale model is longer than any pane: it is capped
   at the width of its column and cut off with an ellipsis, and the inspector shows it whole -->
   <span v-else-if="column.field === 'equation'" class="block max-w-96 truncate font-mono">
-    <template v-if="text">{{ text }}</template
-    ><MissingValue v-else />
+    <template v-if="text">{{ text }}</template><MissingValue v-else />
   </span>
   <ValueText v-else :value="text" />
 </template>
