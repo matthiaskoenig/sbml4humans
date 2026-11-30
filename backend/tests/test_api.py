@@ -1062,7 +1062,10 @@ def test_validation_of_an_example_with_a_timeout_is_not_kept(
     # another validation holds the one child
     semaphore = isolation._semaphore(isolation.VALIDATION_BUDGET)
     with semaphore:
-        data = client.get("/api/validation/examples/species (species.xml)").json()
+        response = client.get("/api/validation/examples/species (species.xml)")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "5"
+    data = response.json()
     assert data["skipped"] == "busy"
     monkeypatch.undo()
     data = client.get("/api/validation/examples/species (species.xml)").json()

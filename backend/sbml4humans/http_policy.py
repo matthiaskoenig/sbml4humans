@@ -124,7 +124,10 @@ class HTTPPolicyMiddleware:
             ("/api/annotation_", "/api/biomodels", "/api/example-catalog")
         )
         expensive = self.expensive(scope)
-        cached = path.startswith("/api/examples/") and not expensive
+        cached = (
+            path.startswith(("/api/examples/", "/api/validation/examples/"))
+            and not expensive
+        )
         budget = (
             metadata_clients
             if metadata

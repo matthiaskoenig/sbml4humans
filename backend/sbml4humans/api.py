@@ -543,7 +543,12 @@ def expensive_request(scope: Scope) -> bool:
             example_id in load_examples()
             and example_report_gzip.peek(example_id) is None
         )
-    if path.startswith(("/api/validation/examples/", "/api/ode/examples/")):
+    if path.startswith("/api/validation/examples/"):
+        return (
+            example_validations.get(path.removeprefix("/api/validation/examples/"))
+            is None
+        )
+    if path.startswith("/api/ode/examples/"):
         return True
     return path in {
         "/api/file",
@@ -1083,7 +1088,7 @@ class ExampleValidations:
     def __init__(
         self, limit: int = EXAMPLE_CACHE_SIZE, maxbytes: int = 16 * 1024**2
     ) -> None:
-        """Bound retained JSON bytes and coalesce concurrent cold validations."""
+        """Bound compressed JSON bytes and coalesce concurrent cold validations."""
         self.cache = WorkCache[_ValidationArtifact](
             weight=lambda value: len(value.content),
             maxsize=limit,
@@ -1098,15 +1103,21 @@ class ExampleValidations:
         return value.content if value is not None else None
 
     def build(self, example: ExampleMetaData) -> bytes:
-        """Serialize once and retain completed results without their Python object graph."""
+        """Serialize and compress once without retaining the Python object graph."""
 
         def create() -> _ValidationArtifact:
             validation = validation_for_example(example)
+            if validation.skipped == "busy":
+                raise ValidationBusyError
             complete = validation.skipped is None and all(
                 entry.skipped is None for entry in validation.entries.values()
             )
             return _ValidationArtifact(
-                validation.model_dump_json(by_alias=True).encode(), complete
+                gzip.compress(
+                    validation.model_dump_json(by_alias=True).encode(),
+                    compresslevel=GZIP_LEVEL,
+                ),
+                complete,
             )
 
         return self.cache.get(f"{report_variant()}:{example.id}", create).content
@@ -1131,13 +1142,13 @@ async def validation_of_example(
     """The validation of an example, kept after the first request for it."""
     validation = example_validations.get(example_id)
     if validation is not None:
-        return Response(validation, media_type="application/json")
+        return await report_response(request, validation)
     example: ExampleMetaData | None = load_examples().get(example_id)
     if example is None:
         raise ExampleNotFoundError(example_id)
     validation = await run_validation(request, example_validations.build, example)
     return (
-        Response(validation, media_type="application/json")
+        await report_response(request, validation)
         if isinstance(validation, bytes)
         else validation
     )

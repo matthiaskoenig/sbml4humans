@@ -1,5 +1,6 @@
 """Validation caches retain bounded immutable bytes and share expensive work."""
 
+import gzip
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,9 +23,17 @@ def test_serialized_validation_cache_is_byte_bounded(
     """Two individually admissible entries cannot exceed their combined budget."""
     monkeypatch.setattr(api, "report_variant", lambda: "fixed")
     monkeypatch.setattr(api, "validation_for_example", lambda _: ValidationResponse())
-    size = len(ValidationResponse().model_dump_json(by_alias=True).encode())
+    size = len(
+        gzip.compress(
+            ValidationResponse().model_dump_json(by_alias=True).encode(),
+            compresslevel=api.GZIP_LEVEL,
+        )
+    )
     cache = api.ExampleValidations(limit=10, maxbytes=size)
-    assert cache.build(example("first")) == b'{"entries":{},"skipped":null}'
+    assert (
+        gzip.decompress(cache.build(example("first")))
+        == b'{"entries":{},"skipped":null}'
+    )
     cache.build(example("second"))
     assert cache.get("first") is None
     assert cache.get("second") is not None
@@ -71,7 +80,9 @@ def test_concurrent_validation_subscribers_share_one_build_and_retry_skips(
     assert len(calls) == 1
     monkeypatch.setattr(api, "validation_for_example", lambda _: ValidationResponse())
     assert (
-        ValidationResponse.model_validate_json(cache.build(example("shared"))).skipped
+        ValidationResponse.model_validate_json(
+            gzip.decompress(cache.build(example("shared")))
+        ).skipped
         is None
     )
     assert cache.get("shared") is not None

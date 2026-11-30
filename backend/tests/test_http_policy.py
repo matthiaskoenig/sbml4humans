@@ -14,14 +14,22 @@ from sbml4humans.http_policy import ClientBudget
 
 
 @pytest.mark.parametrize("capacity", [1, 2], ids=["global", "per-client"])
+@pytest.mark.parametrize("kind", ["report", "validation"])
 def test_cached_report_admission_survives_stream_cancellation(
-    capacity: int, monkeypatch: pytest.MonkeyPatch
+    capacity: int, kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Bound open cached responses and recover both limits when a client leaves."""
     content = b'{"uid":"cached"}'
     cache = api.CachedWork(lambda _: gzip.compress(content), weight=len)
     cache("repressilator")
     monkeypatch.setattr(api, "example_report_gzip", cache)
+    if kind == "validation":
+        content = b'{"entries":{},"skipped":null}'
+        monkeypatch.setattr(
+            api,
+            "example_validations",
+            SimpleNamespace(get=lambda _: gzip.compress(content)),
+        )
     monkeypatch.setattr(
         http_policy, "cached_requests", threading.BoundedSemaphore(capacity)
     )
@@ -30,8 +38,17 @@ def test_cached_report_admission_survives_stream_cancellation(
         "cached_clients",
         ClientBudget(burst=10, per_minute=10, concurrency=1),
     )
-    monkeypatch.setattr(isolation.REPORT_BUDGET, "concurrency", 1)
-    monkeypatch.setattr(isolation.REPORT_BUDGET, "waiting", 0)
+    budget = (
+        isolation.VALIDATION_BUDGET if kind == "validation" else isolation.REPORT_BUDGET
+    )
+    monkeypatch.setattr(budget, "concurrency", 1)
+    monkeypatch.setattr(budget, "waiting", 0)
+    exhausted = ClientBudget(burst=1, per_minute=1, concurrency=1)
+    for address in ("192.0.2.10", "192.0.2.20"):
+        key = exhausted.acquire({"client": (address, 1)})
+        assert key is not None
+        exhausted.release(key)
+    monkeypatch.setattr(http_policy, "source_clients", exhausted)
 
     async def exercise() -> None:
         """Hold the application's outgoing body without a network listener."""
@@ -54,13 +71,17 @@ def test_cached_report_admission_survives_stream_cancellation(
                 headers={"Accept-Encoding": "identity"},
             )
 
-        path = "/api/examples/repressilator"
+        path = (
+            "/api/validation/examples/repressilator"
+            if kind == "validation"
+            else "/api/examples/repressilator"
+        )
         async with (
             client(stalled, "192.0.2.10") as slow,
             client(api.api, "192.0.2.10") as same,
             client(api.api, "192.0.2.20") as other,
         ):
-            with isolation.admission(isolation.REPORT_BUDGET) as occupied:
+            with isolation.admission(budget) as occupied:
                 assert occupied
                 pending = asyncio.create_task(slow.get(path))
                 try:

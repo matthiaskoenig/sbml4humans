@@ -20,7 +20,7 @@ The process is a resource boundary, not a filesystem or network sandbox. Rust co
 
 `api.py` keeps the existing report, validation, ODE, example, upload and annotation endpoints. Report endpoints return final serialized bytes and retain `response_model` for OpenAPI. `report_response` sends gzip directly when accepted and decompresses in the threadpool otherwise. The middleware uses real HTTP error codes, sanitized errors and no-store private responses. Per-client fairness runs before body parsing; only exact trusted proxies may supply the client address. Startup validates the native runtime, loads lightweight Rust example metadata and starts the forkserver.
 
-`examples.py` creates lightweight example DTOs from native metadata. The API keeps immutable example reports as compressed bytes and completed validations as JSON bytes, with byte limits and concurrent-work coalescing. `local.py` also keeps local report tokens as compressed bytes, with paths for later validation/export; neither cache stores a second Python object graph.
+`examples.py` creates lightweight example DTOs from native metadata. The API keeps immutable example reports as compressed bytes and completed validations as compressed JSON bytes, with byte limits and concurrent-work coalescing. `local.py` also keeps local report tokens as compressed bytes, with paths for later validation/export; neither cache stores a second Python object graph.
 
 `download.py` enforces deadlines, redirect limits and public addresses, connects only to checked addresses, and prevents DNS rebinding. `limits.py` owns source/body limits and the comp budget. `SBML4HUMANS_ALLOW_PRIVATE_URLS=1` is for local tests only. `uploads.py` owns upload lifetime and cleanup.
 

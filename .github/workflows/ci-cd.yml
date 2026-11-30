@@ -218,6 +218,10 @@ jobs:
         # the url input is tested with a model served on 127.0.0.1
         env:
           SBML4HUMANS_ALLOW_PRIVATE_URLS: "1"
+          # Parallel browser tests all share the loopback client's request budget.
+          SBML4HUMANS_CLIENT_BURST: "500"
+          SBML4HUMANS_CLIENT_PER_MINUTE: "500"
+          SBML4HUMANS_CLIENT_CONCURRENCY: "16"
         run: |
           uv run uvicorn sbml4humans.api:api --port 1444 &
           for i in $(seq 1 30); do curl -fs http://localhost:1444/api/examples > /dev/null && break; sleep 1; done
