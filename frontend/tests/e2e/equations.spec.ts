@@ -294,10 +294,12 @@ test("a model with an algebraic rule names it as unsupported", async ({ page }) 
   const notice = page.getByTestId("equations-unsupported");
   await expect(notice).toContainText("algebraic rule");
   // code of a system without its algebraic rule would simulate another model
+  const refusal = page.waitForResponse((response) => response.url().includes("/api/ode/examples/"));
   await page.getByTestId("equations-tab-python").click();
-  await expect(page.getByTestId("equations-code-error")).toContainText("algebraic rule");
-  // the notice stays above the code
-  await expect(notice).toBeVisible();
+  expect((await refusal).status()).toBe(422);
+  await expect(page.getByTestId("equations-code-error")).toBeVisible();
+  // The report still explains the unsupported construct above the code error.
+  await expect(notice).toContainText("algebraic rule");
 });
 
 test("a reaction without an id keeps its report and shows the equation failure", async ({

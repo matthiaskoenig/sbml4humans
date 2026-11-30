@@ -1,8 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_URL: string;
-  /** "off" keeps vue-gtag out of a production build, see `analyticsEnabled`. */
+  /** Set to "on" to enable analytics in a production build. */
   readonly VITE_ANALYTICS?: string;
 }
 

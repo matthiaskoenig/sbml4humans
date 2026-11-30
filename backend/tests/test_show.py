@@ -40,7 +40,7 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
 
 def _opened() -> list[str]:
     """The urls the browser was asked to open."""
-    return viewer._opened  # ty: ignore[unresolved-attribute]
+    return viewer._opened  # ty: ignore[missing-attribute]
 
 
 def test_show_is_a_function_of_the_package() -> None:
@@ -106,6 +106,68 @@ def test_show_reuses_the_server_and_takes_a_relative_path(
     assert list(body["reports"]) == ["./comp_deletion.xml", "./unit_definitions.xml"]
 
 
+def test_local_logs_are_private_and_hide_the_report_token(environment: Path) -> None:
+    """Opening a local report leaves neither public log files nor bearer log entries."""
+    url = show(REPRESSILATOR_SBML, open_browser=False)
+    assert httpx.get(url, trust_env=False).status_code == 200
+    token = url.split("local=")[1]
+    base = url.split("/report")[0]
+    assert (
+        httpx.get(f"{base}/api/local/reports/{token}", trust_env=False).status_code
+        == 200
+    )
+    log = environment / "state" / "server.log"
+    log_text = log.read_text()
+    assert "/api/local/reports/" in log_text
+    assert token not in log_text
+    if os.name == "posix":
+        assert log.parent.stat().st_mode & 0o777 == 0o700
+        assert log.stat().st_mode & 0o777 == 0o600
+
+
+def test_show_rejects_a_report_url_on_another_origin(
+    environment: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client opens only canonical report URLs for its verified loopback server."""
+    monkeypatch.setattr(viewer, "_server", lambda: {"port": 1777, "secret": "abc"})
+    request = httpx.Request("POST", "http://127.0.0.1:1777/api/local/reports")
+    monkeypatch.setattr(
+        viewer.httpx,
+        "post",
+        lambda *args, **kwargs: httpx.Response(
+            200,
+            json={"token": "a" * 32, "url": "https://example.org/"},
+            request=request,
+        ),
+    )
+    with pytest.raises(ValueError, match="invalid report URL"):
+        show(REPRESSILATOR_SBML)
+    assert _opened() == []
+
+
+def test_discovery_requires_more_than_a_version_string(
+    environment: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stale port is not accepted merely because it returns the right version."""
+    from sbml4humans.localstate import write_state
+
+    write_state(
+        state_file(),
+        {"port": 1777, "secret": "a" * 64, "version": sbml4humans.__version__},
+    )
+    request = httpx.Request("GET", "http://127.0.0.1:1777/api/local/identity")
+
+    def response(*args, **kwargs):
+        assert kwargs["trust_env"] is False
+        assert "headers" not in kwargs
+        return httpx.Response(
+            200, json={"version": sbml4humans.__version__}, request=request
+        )
+
+    monkeypatch.setattr(viewer.httpx, "get", response)
+    assert viewer._running() is None
+
+
 def test_show_raises_what_the_report_says(environment: Path) -> None:
     """A file which is missing, and a file which is no SBML."""
     with pytest.raises(FileNotFoundError, match=r"missing\.xml"):
@@ -149,7 +211,9 @@ def test_a_stale_state_file_is_no_server(environment: Path) -> None:
     state = read_state(state_file())
     assert state is not None
     os.kill(state["pid"], 9)
-    viewer._wait_until(lambda: not viewer._ping(state["port"]), "the kill")
+    viewer._wait_until(
+        lambda: not viewer._identity(state["port"], state["secret"]), "the kill"
+    )
     assert state_file().exists()
     again = show(REPRESSILATOR_SBML, open_browser=False)
     assert again != url

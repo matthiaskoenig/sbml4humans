@@ -19,9 +19,9 @@ test("the examples page lists the examples and opens one", async ({ page }) => {
 test("an unknown example shows the api error", async ({ page }) => {
   await page.goto("/examples/nope");
   await expect(page.getByTestId("error-message")).toHaveText(
-    "example for id does not exist 'nope'",
+    "The requested source does not exist or has expired.",
   );
-  // the public api logs the traceback and sends the message alone
+  // The public API omits identifiers and tracebacks from its error response.
   await expect(page.getByTestId("error-traceback-toggle")).toHaveCount(0);
 });
 

@@ -138,6 +138,46 @@ def test_reports_are_revision_bound_counted_and_expire_with_the_source(
     assert not list(tmp_path.glob("*.report.gz"))
 
 
+def test_cached_report_does_not_copy_or_link_the_original_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cache hit has no reason to lease the potentially much larger source."""
+    store = UploadStore(tmp_path)
+    saved = store.put(b"source", b"report", variant="native/a")
+    source = tmp_path / saved.id
+    original_link = os.link
+
+    def link(path, target, **kwargs):
+        if path == source:
+            pytest.fail("the cached report leased its original source")
+        return original_link(path, target, **kwargs)
+
+    monkeypatch.setattr(os, "link", link)
+    assert store.get_report(saved.id, "native/a") == b"report"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX semantics for an open file")
+def test_cached_report_lease_survives_expiry_after_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Expiry can remove the source and sidecar while a cache hit is reading."""
+    store = UploadStore(tmp_path, lifetime=60)
+    saved = store.put(b"source", b"report", variant="native/a")
+    original_open = os.fdopen
+
+    def after_open(descriptor, mode, **kwargs):
+        assert mode == "rb"
+        expired = time.time() - 61
+        os.utime(tmp_path / saved.id, (expired, expired))
+        assert store.remove_expired() == 1
+        return original_open(descriptor, mode, **kwargs)
+
+    monkeypatch.setattr(os, "fdopen", after_open)
+    assert store.get_report(saved.id, "native/a") == b"report"
+    with pytest.raises(UploadNotFoundError):
+        store.get_report(saved.id, "native/a")
+
+
 def test_a_lease_survives_source_expiry_and_cleanup(tmp_path: Path) -> None:
     """An admitted worker cannot lose its source while waiting for capacity."""
     store = UploadStore(tmp_path, lifetime=60)

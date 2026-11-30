@@ -26,7 +26,7 @@ npm ci
 npm run dev
 ```
 
-The development server runs on <http://localhost:3456> and hot reloads on changes; the api url is `VITE_API_URL` in `.env.development`, the production url in `.env.production`. Further scripts:
+The frontend uses the same-origin `/api` path in every build. Vite development and preview proxy it to `http://127.0.0.1:1444` by default. Set `SBML4HUMANS_DEV_API_ORIGIN` on the Vite process to use another API origin. Static production hosts serve `/api` through their own reverse proxy, and `sbml4humans.show` serves the packaged frontend and API together. The development server runs on <http://localhost:3456> and hot reloads on changes. Further scripts:
 
 ```bash
 npm run build        # type check and production build into dist/

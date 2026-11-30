@@ -34,21 +34,24 @@ included, a download beyond them is refused.
 """
 
 import contextlib
+import io
 import ipaddress
 import logging
 import os
 import socket
 import ssl
+import tempfile
 import threading
 import time
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Generator, Iterable
+from pathlib import Path
+from typing import Any, BinaryIO
 
 import httpcore
 import httpx
 
 from sbml4humans import isolation, limits
-from sbml4humans.limits import ContentTooLargeError, format_size
+from sbml4humans.bounded_http import ACCEPT_ENCODING, iter_body
 
 
 type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -351,23 +354,7 @@ def _check_url(url: httpx.URL) -> None:
 
 def _read(response: httpx.Response, deadline: float) -> bytes:
     """Read the body of the response, up to the size and the time of the limits."""
-    limit = limits.MAX_CONTENT_SIZE
-    too_large = ContentTooLargeError(
-        f"The download is larger than the limit of {format_size(limit)}."
-    )
-    declared = response.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    chunks: list[bytes] = []
-    size = 0
-    for chunk in response.iter_bytes():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        if time.monotonic() > deadline:
-            raise DownloadTimeoutError
-        chunks.append(chunk)
-    return b"".join(chunks)
+    return b"".join(iter_body(response, limits.MAX_CONTENT_SIZE, deadline=deadline))
 
 
 def download(url: str) -> bytes:
@@ -380,6 +367,23 @@ def download(url: str) -> bytes:
         DownloadTimeoutError: if the download takes longer than `DOWNLOAD_TIMEOUT`.
         httpx.HTTPError: if the download fails.
     """
+    with io.BytesIO() as content:
+        download_to(url, content)
+        return content.getvalue()
+
+
+@contextlib.contextmanager
+def download_path(url: str) -> Generator[Path]:
+    """Stream a public source into a private temporary file, deleted on every exit."""
+    with tempfile.TemporaryDirectory(prefix="sbml4humans-download-") as directory:
+        path = Path(directory) / "source"
+        with path.open("wb") as content:
+            download_to(url, content)
+        yield path
+
+
+def download_to(url: str, content: BinaryIO) -> None:
+    """Write bounded chunks without retaining the complete source in Python memory."""
     deadline = time.monotonic() + limits.DOWNLOAD_TIMEOUT
     try:
         target = httpx.URL(url)
@@ -388,7 +392,9 @@ def download(url: str) -> bytes:
             f"The url is invalid, it is not downloaded: {exc}"
         ) from exc
     try:
-        return _download(target, deadline)
+        _download(target, deadline, content)
+    except TimeoutError as exc:
+        raise DownloadTimeoutError from exc
     except httpx.TimeoutException as exc:
         # a step which ended at the deadline
         if time.monotonic() >= deadline:
@@ -396,12 +402,14 @@ def download(url: str) -> bytes:
         raise
 
 
-def _download(target: httpx.URL, deadline: float) -> bytes:
+def _download(target: httpx.URL, deadline: float, content: BinaryIO) -> None:
     """Download the content of `download`, following the redirects one by one."""
     with httpx.Client(
         transport=PublicTransport(deadline),
         timeout=limits.DOWNLOAD_STEP_TIMEOUT,
         follow_redirects=False,
+        trust_env=False,
+        headers={"Accept-Encoding": ACCEPT_ENCODING},
     ) as client:
         for _ in range(limits.MAX_REDIRECTS + 1):
             _check_url(target)
@@ -410,7 +418,11 @@ def _download(target: httpx.URL, deadline: float) -> bytes:
             with client.stream("GET", target) as response:
                 if response.next_request is None:
                     response.raise_for_status()
-                    return _read(response, deadline)
+                    for chunk in iter_body(
+                        response, limits.MAX_CONTENT_SIZE, deadline=deadline
+                    ):
+                        content.write(chunk)
+                    return
                 target = response.next_request.url
     raise UrlNotAllowedError(
         f"The url redirects more than {limits.MAX_REDIRECTS} times, it is not "

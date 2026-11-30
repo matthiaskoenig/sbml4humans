@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from sbml4humans import api, isolation
+from sbml4humans.http_policy import source_clients
 
 
 def test_a_busy_request_is_refused_without_reading_its_body(
@@ -41,8 +42,10 @@ def test_a_busy_request_is_refused_without_reading_its_body(
                 file = await client.post(
                     "/api/file", files={"source": ("m.xml", b"x" * 4096)}
                 )
-            assert "busy" in raw.json()["errors"][0]
-            assert "busy" in file.json()["errors"][0]
+            for response in (raw, file):
+                assert response.status_code == 503
+                assert response.headers["retry-after"] == "5"
+                assert "busy" in response.json()["errors"][0]
 
     asyncio.run(requests())
     assert received == []
@@ -65,6 +68,7 @@ def test_concurrent_cold_example_requests_share_one_bounded_build(
 
     cache = api.CachedWork(build, weight=len)
     monkeypatch.setattr(api, "example_report_gzip", cache)
+    monkeypatch.setattr(source_clients, "concurrency", 4)
     monkeypatch.setattr(isolation.REPORT_BUDGET, "concurrency", 1)
     monkeypatch.setattr(isolation.REPORT_BUDGET, "waiting", 4)
 
@@ -146,8 +150,10 @@ def test_stalled_body_expires_and_releases_its_admission(
             transport=httpx.ASGITransport(app=api.api), base_url="http://test"
         ) as client:
             response = await client.post("/api/content", content=content())
-            assert response.status_code == 200
-            assert "source body took longer" in response.json()["errors"][0]
+            assert response.status_code == 408
+            assert response.json()["errors"] == [
+                "The source body was not received in time."
+            ]
 
     asyncio.run(request())
     with isolation.admission(isolation.REPORT_BUDGET) as admitted:

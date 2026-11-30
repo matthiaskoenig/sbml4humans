@@ -15,6 +15,9 @@ const previewCore = process.env.SBML4HUMANS_CORE_PREVIEW;
 const coreRoot = previewCore
   ? resolve(previewCore)
   : fileURLToPath(new URL("./vendor/sbml4humans-core", import.meta.url));
+const apiProxy = {
+  "/api": { target: process.env.SBML4HUMANS_DEV_API_ORIGIN || "http://127.0.0.1:1444" },
+};
 
 /** The version the footer shows, the `version` of `package.json`, which follows the version of
  * the backend package. */
@@ -85,9 +88,10 @@ export default defineConfig({
     port: 3456,
     host: true,
     strictPort: true,
+    proxy: apiProxy,
     fs: previewCore ? { allow: [root, coreRoot] } : undefined,
     // Browser-test builds must not reload the independent interactive explorer.
     watch: { ignored: ["**/dist-e2e/**", "**/dist-network/**", "**/test-results/**"] },
   },
-  preview: { port: 3456, host: true, strictPort: true },
+  preview: { port: 3456, host: true, strictPort: true, proxy: apiProxy },
 });

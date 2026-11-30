@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sbml4humans import __version__
 from sbml4humans import local as local_module
 from sbml4humans.local import MAX_REPORTS, LocalApp, ReportStore
-from sbml4humans.localstate import SECRET_HEADER, read_state
+from sbml4humans.localstate import SECRET_HEADER, identity_proof, read_state
 from sbml4humans.model import ReportResponse, ValidationResponse
 from sbml4humans.report import report_gzip_for_path
 from sbml4humans.resources import EXAMPLES_DIR, REPRESSILATOR_SBML
@@ -94,8 +94,26 @@ def test_store_keeps_the_last_reports() -> None:
 # routing
 # -------------------------------------------------------------------------------------
 def test_ping_answers_with_the_version(local: TestClient) -> None:
-    """The ping is how `show` finds a server it can use."""
+    """The browser uses ping to keep the local report alive."""
     assert local.get("/api/local/ping").json() == {"version": __version__}
+
+
+def test_the_identity_proof_binds_the_requested_challenge(
+    python_client: TestClient,
+) -> None:
+    """Discovery proves possession of the secret for the exact client challenge."""
+    proof_a = python_client.get("/api/local/identity", params={"nonce": "a" * 64})
+    proof_b = python_client.get("/api/local/identity", params={"nonce": "b" * 64})
+    assert proof_a.json() == {
+        "version": __version__,
+        "proof": identity_proof(SECRET, "a" * 64, PORT, __version__),
+    }
+    assert proof_b.json()["proof"] != proof_a.json()["proof"]
+    assert proof_a.headers["cache-control"] == "no-store"
+    assert (
+        python_client.get("/api/local/identity", params={"nonce": "bad"}).status_code
+        == 400
+    )
 
 
 def test_the_public_api_is_served(local: TestClient) -> None:
@@ -149,6 +167,21 @@ def test_a_report_is_built_and_read_by_its_token(local: TestClient) -> None:
     assert "linkGraph" in body["reports"]["./BIOMD0000000012_urn.xml"]["report"]
 
 
+def test_local_report_capabilities_always_use_no_store(local: TestClient) -> None:
+    """The report and its derived data expire with the local capability."""
+    token = _post_report(local, REPRESSILATOR_SBML)["token"]
+    for path in (
+        f"/report?local={token}",
+        f"/api/local/reports/{token}",
+        f"/api/local/validation/{token}",
+        f"/api/local/ode/{token}?format=python",
+    ):
+        response = local.get(path)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+
+
 def test_the_responses_are_gzipped(local: TestClient, frontend: Path) -> None:
     """The reports, the public api and the files of the build are gzipped."""
     (frontend / "assets" / "large.js").write_text("console.log('x');\n" * 1000)
@@ -192,7 +225,7 @@ def test_the_validation_is_read_by_the_token_of_the_report(local: TestClient) ->
 def test_the_validation_of_an_unknown_token_is_an_error(local: TestClient) -> None:
     """A token without report has no validation either."""
     unknown = local.get("/api/local/validation/unknown")
-    assert unknown.status_code == 200
+    assert unknown.status_code == 404
     assert "no report for the token" in unknown.json()["errors"][0]
 
 
@@ -209,41 +242,40 @@ def test_the_ode_system_is_read_by_the_token_of_the_report(local: TestClient) ->
     )
     assert "def f_dxdt(" in response.text
     unknown = local.get("/api/local/ode/unknown", params={"format": "python"})
+    assert unknown.status_code == 404
     assert "no report for the token" in unknown.json()["errors"][0]
 
 
 def test_errors_follow_the_contract_of_the_api(
     local: TestClient, tmp_path: Path
 ) -> None:
-    """Status 200 with the message, for a bad file, a missing one and a bad token."""
+    """Report precise status codes without leaking paths, tokens or tracebacks."""
     garbage = tmp_path / "garbage.xml"
     garbage.write_text("no sbml")
-    assert _post_report(local, garbage)["errors"][0] == "unknown token at 1:1"
-    missing = _post_report(local, tmp_path / "missing.xml")
-    assert "does not exist" in missing["errors"][0]
-    relative = _post_report(local, "model.xml")
-    assert "absolute" in relative["errors"][0]
+    for path, code, message in (
+        (garbage, 422, "unknown token at 1:1"),
+        (tmp_path / "missing.xml", 404, "The file does not exist."),
+        ("model.xml", 400, "The path has to be absolute."),
+    ):
+        response = local.post(
+            "/api/local/reports",
+            json={"path": str(path)},
+            headers={SECRET_HEADER: SECRET},
+        )
+        assert response.status_code == code
+        assert response.json()["errors"][0] == message
     unknown = local.get("/api/local/reports/unknown")
-    assert unknown.status_code == 200
+    assert unknown.status_code == 404
     assert "no report for the token" in unknown.json()["errors"][0]
+    assert "unknown" not in unknown.text
+
+
+def test_errors_do_not_carry_tracebacks_in_the_local_browser(local: TestClient) -> None:
+    """Malformed requests and routed public API errors keep tracebacks private."""
     invalid = local.post("/api/local/reports", json={}, headers={SECRET_HEADER: SECRET})
-    assert invalid.status_code == 200
-    assert invalid.json()["errors"]
-
-
-def test_errors_carry_the_traceback_on_the_machine_of_the_user(
-    local: TestClient, tmp_path: Path
-) -> None:
-    """The client of the local server is the user, who may read the traceback."""
-    garbage = tmp_path / "garbage.xml"
-    garbage.write_text("no sbml")
-    errors = _post_report(local, garbage)["errors"]
-    assert len(errors) == 2
-    assert "Traceback" in errors[1]
-    # the routed public api as well
-    errors = local.post("/api/content", content=b"garbage").json()["errors"]
-    assert len(errors) == 2
-    assert "Traceback" in errors[1]
+    assert "Traceback" not in invalid.text
+    response = local.post("/api/content", content=b"garbage")
+    assert "Traceback" not in response.text
 
 
 # -------------------------------------------------------------------------------------

@@ -25,9 +25,15 @@ import httpx
 from sbml4humans import __version__
 from sbml4humans.localstate import (
     HOST,
+    IDENTITY_NONCE,
+    LOCAL_REPORT_TOKEN,
     SECRET_HEADER,
     SECRET_VARIABLE,
     frontend_dir,
+    identity_proof,
+    local_report_url,
+    private_descriptor,
+    private_directory,
     read_state,
     state_file,
 )
@@ -70,12 +76,24 @@ def show(path: Path | str, open_browser: bool = True) -> str:
         json={"path": str(file)},
         headers={SECRET_HEADER: state["secret"]},
         timeout=REPORT_TIMEOUT,
+        trust_env=False,
     )
-    response.raise_for_status()
     body = response.json()
-    if body.get("errors"):
-        raise ValueError(body["errors"][0])
-    url: str = body["url"]
+    if isinstance(body, dict):
+        errors = body.get("errors")
+        if isinstance(errors, list) and errors and isinstance(errors[0], str):
+            raise ValueError(errors[0])
+        if not response.is_success and isinstance(body.get("detail"), str):
+            raise ValueError(body["detail"])
+    response.raise_for_status()
+    token = body.get("token") if isinstance(body, dict) else None
+    url = body.get("url") if isinstance(body, dict) else None
+    if (
+        not isinstance(token, str)
+        or not LOCAL_REPORT_TOKEN.fullmatch(token)
+        or url != local_report_url(state["port"], token)
+    ):
+        raise ValueError("The local server returned an invalid report URL.")
     if open_browser:
         webbrowser.open(url)
     return url
@@ -97,16 +115,30 @@ def stop() -> bool:
 # -------------------------------------------------------------------------------------
 # the server
 # -------------------------------------------------------------------------------------
-def _ping(port: int) -> str | None:
-    """The version of the sbml4humans server on the port, None if there is none."""
+def _identity(port: int, secret: str) -> str | None:
+    """Verify a fresh server proof before accepting the version it reports."""
+    nonce = secrets.token_hex(32)
     try:
         response = httpx.get(
-            f"http://{HOST}:{port}/api/local/ping", timeout=PING_TIMEOUT
+            f"http://{HOST}:{port}/api/local/identity",
+            params={"nonce": nonce},
+            timeout=PING_TIMEOUT,
+            trust_env=False,
         )
-        version = response.json().get("version")
-    except (httpx.HTTPError, ValueError, AttributeError):
+        response.raise_for_status()
+        body = response.json()
+    except (httpx.HTTPError, ValueError):
         return None
-    return version if isinstance(version, str) else None
+    if not isinstance(body, dict):
+        return None
+    version, proof = body.get("version"), body.get("proof")
+    if not isinstance(version, str) or len(version) > 100:
+        return None
+    if not isinstance(proof, str) or not IDENTITY_NONCE.fullmatch(proof):
+        return None
+    if not secrets.compare_digest(proof, identity_proof(secret, nonce, port, version)):
+        return None
+    return version
 
 
 def _running() -> dict[str, Any] | None:
@@ -116,17 +148,21 @@ def _running() -> dict[str, Any] | None:
     alone says nothing: the server of the file has to answer.
     """
     state = read_state(state_file())
-    if state is None or not isinstance(state.get("port"), int):
+    if state is None:
         return None
-    if not isinstance(state.get("secret"), str) or _ping(state["port"]) is None:
+    port, secret = state.get("port"), state.get("secret")
+    if type(port) is not int or not 1 <= port <= 65535:
         return None
-    return state
+    if not isinstance(secret, str) or not IDENTITY_NONCE.fullmatch(secret):
+        return None
+    version = _identity(port, secret)
+    return {**state, "version": version} if version is not None else None
 
 
 def _server() -> dict[str, Any]:
     """The state of a running server of this version, started if there is none."""
     state = _running()
-    if state is not None and _ping(state["port"]) != __version__:
+    if state is not None and state["version"] != __version__:
         # the page of a report and the api which answers it belong to one version
         _shutdown(state)
         state = None
@@ -136,17 +172,20 @@ def _server() -> dict[str, Any]:
 def _shutdown(state: dict[str, Any]) -> None:
     """Ask the server to end and wait until it did."""
     port: int = state["port"]
+    secret: str = state["secret"]
     # a server which does not answer any more has ended, which is what is asked for
     with contextlib.suppress(httpx.HTTPError):
-        httpx.post(
-            f"http://{HOST}:{port}/api/local/shutdown",
-            headers={SECRET_HEADER: state["secret"]},
-            timeout=PING_TIMEOUT,
-        )
-    _wait_until(lambda: _ping(port) is None, "the local server to end")
+        if _identity(port, secret) is not None:
+            httpx.post(
+                f"http://{HOST}:{port}/api/local/shutdown",
+                headers={SECRET_HEADER: secret},
+                timeout=PING_TIMEOUT,
+                trust_env=False,
+            ).raise_for_status()
+    _wait_until(lambda: _identity(port, secret) is None, "the local server to end")
     # a server which ends removes its file, one which was killed before did not
     current = read_state(state_file())
-    if current is not None and current.get("pid") == state.get("pid"):
+    if current is not None and current.get("secret") == secret:
         state_file().unlink(missing_ok=True)
 
 
@@ -167,8 +206,8 @@ def _start() -> dict[str, Any]:
     frontend_dir()  # fail here, where the caller reads it, and not in the log
     port = _free_port()
     secret = secrets.token_hex(32)
-    log = state_file().parent / "server.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
+    log = state_file().parent / "startup.log"
+    private_directory(log.parent)
     detached: dict[str, Any] = (
         {
             "creationflags": getattr(subprocess, "DETACHED_PROCESS", 0)
@@ -177,7 +216,9 @@ def _start() -> dict[str, Any]:
         if sys.platform == "win32"
         else {"start_new_session": True}
     )
-    with log.open("ab") as output:
+    descriptor = private_descriptor(log, os.O_WRONLY | os.O_CREAT)
+    with os.fdopen(descriptor, "wb") as output:
+        output.truncate()
         process = subprocess.Popen(
             [sys.executable, "-I", "-m", "sbml4humans.local", "--port", str(port)],
             env={**os.environ, SECRET_VARIABLE: secret},
@@ -198,7 +239,9 @@ def _start() -> dict[str, Any]:
         return (
             state is not None
             and state.get("secret") == secret
-            and _ping(port) is not None
+            and state.get("pid") == process.pid
+            and state.get("port") == port
+            and _identity(port, secret) is not None
         )
 
     _wait_until(answers, f"the local server to start, see '{log}'")

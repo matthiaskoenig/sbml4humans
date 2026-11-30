@@ -28,7 +28,7 @@ cd sbml4humans
 | `glossary/`                                 | the glossary the reference pages of the documentation and the explanations of the application are generated from           |
 | `docs/`, `zensical.toml`                    | the pages and the configuration of the documentation site                                                                  |
 | `release-notes/`                            | one file per version, the body of its GitHub release and a section of the generated [release notes](release-notes.md) page |
-| `nginx/`                                    | the proxy configuration of sbml4humans.de                                                                                  |
+| `caddy/`                                    | the proxy configuration of sbml4humans.de                                                                                  |
 | `Dockerfile`, `docker-compose-*.yml`        | the containers of the backend, the frontend and the proxy                                                                  |
 | `deploy.sh`, `docker-purge.sh`, `deploy.md` | the deployment of sbml4humans.de on its server                                                                             |
 | `CITATION.cff`                              | how to cite SBML4Humans, the same citation as the README                                                                   |
@@ -127,7 +127,7 @@ The Python audit covers runtime dependencies and every dependency group, includi
 
 The frontend overrides `minimatch` to version 11.0.4 or later and the `glob` dependency of `js-beautify` to version 14.0.3 or later. The upstream lint and test tools still request older major versions affected by [minimatch globparts amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [glob cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4). Keep these overrides until their parents require patched releases; verify linting, type generation, and unit tests when changing them.
 
-The production proxy uses nginx 1.30.6, which includes the fixes listed in the [nginx security advisories](https://nginx.org/en/security_advisories.html), and the frontend container uses the supported Alpine 3.24 branch. The package audits above cover Python and npm dependencies; review container base images separately when updating dependencies.
+Production uses Caddy with pinned container bases. Development uses Vite's same-origin API proxy. Required security checks audit Python, npm and pinned native dependencies; release and scheduled checks scan final runtime images and retain CycloneDX SBOMs, including statically linked libSBML. See the repository deployment runbook for manual activation, rollback and certificate operations.
 
 CI and the backend Docker image use uv 0.13.7 and install with `--locked`, so a stale lock fails the build. The package job installs the `build` group and builds without isolation to use the audited build dependencies:
 

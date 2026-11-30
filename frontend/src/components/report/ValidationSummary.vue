@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleOffIcon, LoaderCircleIcon } from "@lucide/vue";
+import { CircleOffIcon, ClipboardCheckIcon, LoaderCircleIcon } from "@lucide/vue";
 import { computed } from "vue";
 
 import type { ApiError } from "@/api/client";
@@ -22,6 +22,7 @@ defineProps<{
   state: ValidationState | null;
   error: ApiError | null;
 }>();
+const emit = defineEmits<{ validate: [] }>();
 const view = useReportView();
 const validation = useValidationIndex();
 const counts = computed(() => validation.value?.issueCounts ?? { error: 0, warning: 0, info: 0 });
@@ -44,9 +45,21 @@ function words(count: number, severity: "error" | "warning"): string {
 </script>
 
 <template>
+  <button
+    v-if="state === 'not-requested'"
+    v-tooltip.bottom="'Not validated. Send the model to the server to validate it.'"
+    class="flex shrink-0 items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 text-xs whitespace-nowrap text-gray-700 hover:bg-gray-100"
+    type="button"
+    aria-label="Not validated. Send model to server for validation."
+    data-testid="validation-not-requested"
+    @click="emit('validate')"
+  >
+    <ClipboardCheckIcon class="size-3.5" aria-hidden="true" />
+    <span>Validate on server</span>
+  </button>
   <!-- a narrow window keeps the counts and leaves the words out, the name of a chip keeps both -->
   <span
-    v-if="state === 'pending'"
+    v-else-if="state === 'pending'"
     v-tooltip.bottom="
       'libsbml checks the document, its errors and warnings appear here when it is done'
     "

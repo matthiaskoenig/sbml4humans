@@ -184,18 +184,29 @@ describe("report store", () => {
       expect(store.validationFor("./other.xml")).toBeNull();
     });
 
-    it("resends a file and a pasted content for their validation", async () => {
+    it("sends a file or pasted content only when its validation is requested", async () => {
       vi.mocked(readSource).mockResolvedValue(loadFixture("validation"));
       const store = useReportStore();
       const file = new File(["<sbml/>"], "model.xml");
       await store.loadFile(file);
+      expect(store.validationState).toBe("not-requested");
+      expect(client.postFileValidation).not.toHaveBeenCalled();
+      void store.validateCurrent();
       expect(vi.mocked(client.postFileValidation).mock.calls[0]![0]).toBe(file);
       await store.loadContent("<sbml/>");
+      expect(store.validationState).toBe("not-requested");
+      expect(client.postContentValidation).not.toHaveBeenCalled();
+      void store.validateCurrent();
+      void store.validateCurrent();
+      expect(client.postContentValidation).toHaveBeenCalledTimes(1);
       expect(vi.mocked(client.postContentValidation).mock.calls[0]![0]).toBe("<sbml/>");
     });
 
-    it("is requested for every source kind", async () => {
+    it("is requested automatically for sources the server has already read", async () => {
       vi.mocked(client.getUrl).mockResolvedValue(loadFixture("validation"));
+      const snapshot = vi
+        .spyOn(client, "getSourceSnapshot")
+        .mockImplementationOnce(() => "abcdefghijklmnopqrstuv");
       vi.mocked(client.getLocal).mockResolvedValue(loadFixture("validation"));
       vi.mocked(client.getUpload).mockResolvedValue(loadFixture("validation"));
       const store = useReportStore();
@@ -203,6 +214,7 @@ describe("report store", () => {
       expect(vi.mocked(client.getUrlValidation).mock.calls[0]![0]).toBe(
         "https://example.org/m.xml",
       );
+      snapshot.mockRestore();
       await store.loadLocal("token1");
       expect(vi.mocked(client.getLocalValidation).mock.calls[0]![0]).toBe("token1");
       await store.loadUpload("upload1");
@@ -386,10 +398,10 @@ describe("report store", () => {
       await flushPromises();
       expect(store.validationFor("./model.xml")?.reloadable).toBe(true);
       await store.loadContent("<sbml/>");
-      await flushPromises();
+      await store.validateCurrent();
       expect(store.validationFor("./model.xml")?.reloadable).toBe(false);
       await store.loadFile(new File(["<sbml/>"], "model.xml"));
-      await flushPromises();
+      await store.validateCurrent();
       expect(store.validationFor("./model.xml")?.reloadable).toBe(false);
     });
 
@@ -500,6 +512,20 @@ describe("report store", () => {
     pending.resolve(loadFixture("validation"));
     expect(await old).toBe(false);
   });
+  it("keeps a URL report visible without querying validation or export for a lost snapshot", async () => {
+    vi.mocked(client.getUrl).mockResolvedValue(loadFixture("repressilator"));
+    const store = useReportStore();
+    expect(await store.loadUrl("https://example.org/model.xml")).toBe(true);
+    await flushPromises();
+    expect(store.validationState).toBe("failed");
+    expect(store.validationError?.message).toContain("Load the model URL again");
+    await expect(store.odeCode("python", store.defaultEntry!)).rejects.toThrow(
+      "Load the model URL again",
+    );
+    expect(client.getUrlValidation).not.toHaveBeenCalled();
+    expect(client.getUrlOde).not.toHaveBeenCalled();
+  });
+
   it("validates and exports the immutable source returned with a URL report", async () => {
     const url = "https://example.org/model.xml",
       snapshot = "abcdefghijklmnopqrstuv";

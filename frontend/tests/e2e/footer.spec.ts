@@ -26,9 +26,13 @@ async function expectFooterLinks(page: Page): Promise<void> {
     "href",
     `${DOCS_URL}#how-to-cite`,
   );
+  const commit = footer.getByTestId("footer-commit");
+  await expect(commit).toBeVisible();
+  const revision = (await commit.getAttribute("href"))?.split("/").at(-1);
+  expect(revision).toMatch(/^[0-9a-f]{40}$/);
   await expect(footer.getByTestId("footer-privacy")).toHaveAttribute(
     "href",
-    `${REPOSITORY_URL}/blob/main/frontend/privacy_notice.md`,
+    `${REPOSITORY_URL}/blob/${revision}/frontend/privacy_notice.md`,
   );
 }
 

@@ -1167,8 +1167,8 @@ onBeforeUnmount(() => {
               viewer?.center(node.id);
             "
           >
-            <span class="block truncate font-mono text-sm">{{ node.label }}</span
-            ><span class="block truncate text-xs text-gray-500"
+            <span class="block truncate font-mono text-sm">{{ node.label }}</span><span
+              class="block truncate text-xs text-gray-500"
               >{{ node.sbmlType
               }}<template v-if="resolvedNodeLabel(node, metadata) || node.name">
                 · {{ resolvedNodeLabel(node, metadata) || node.name }}</template

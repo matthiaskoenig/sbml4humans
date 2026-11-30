@@ -8,7 +8,7 @@ import type { OdeFormat } from "@/api/client";
 export const HIGHLIGHT_LIMIT = 200_000;
 
 /** The grammar of Shiki of each format of sbmlsim-core. */
-const LANGUAGES: Record<OdeFormat, string> = {
+const LANGUAGES = {
   python: "python",
   diffrax: "python",
   julia: "julia",
@@ -16,7 +16,8 @@ const LANGUAGES: Record<OdeFormat, string> = {
   latex: "latex",
   typst: "typst",
   markdown: "markdown",
-};
+} as const satisfies Record<OdeFormat, string>;
+type Language = (typeof LANGUAGES)[OdeFormat];
 
 let highlighter: Promise<HighlighterCore> | null = null;
 
@@ -28,10 +29,20 @@ async function grammar(json: Promise<{ default: object }>): Promise<LanguageRegi
   return { ...((await json).default as LanguageRegistration), embeddedLangs: [] };
 }
 
-/** The highlighter of the seven formats, created with the first code shown: Shiki, its grammars and
- * its theme are chunks of their own which only the code of the equations loads. The regular
- * expressions run on the JavaScript engine, so no WebAssembly is loaded. LaTeX builds on the
- * grammar of TeX, which is loaded with it. */
+const grammars: Record<Language, () => Promise<LanguageRegistration[]>> = {
+  python: () => Promise.all([grammar(import("tm-grammars/grammars/python.json"))]),
+  julia: () => Promise.all([grammar(import("tm-grammars/grammars/julia.json"))]),
+  r: () => Promise.all([grammar(import("tm-grammars/grammars/r.json"))]),
+  latex: () =>
+    Promise.all([
+      grammar(import("tm-grammars/grammars/tex.json")),
+      grammar(import("tm-grammars/grammars/latex.json")),
+    ]),
+  typst: () => Promise.all([grammar(import("tm-grammars/grammars/typst.json"))]),
+  markdown: () => Promise.all([grammar(import("tm-grammars/grammars/markdown.json"))]),
+};
+
+/** The shared highlighter loads on demand. Its regular expressions use the JavaScript engine. */
 function load(): Promise<HighlighterCore> {
   highlighter ??= (async () => {
     const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
@@ -40,15 +51,7 @@ function load(): Promise<HighlighterCore> {
     ]);
     return createHighlighterCore({
       themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
-      langs: await Promise.all([
-        grammar(import("tm-grammars/grammars/python.json")),
-        grammar(import("tm-grammars/grammars/julia.json")),
-        grammar(import("tm-grammars/grammars/r.json")),
-        grammar(import("tm-grammars/grammars/tex.json")),
-        grammar(import("tm-grammars/grammars/latex.json")),
-        grammar(import("tm-grammars/grammars/typst.json")),
-        grammar(import("tm-grammars/grammars/markdown.json")),
-      ]),
+      langs: [],
       engine: createJavaScriptRegexEngine(),
     });
   })();
@@ -59,14 +62,29 @@ function load(): Promise<HighlighterCore> {
   return highlighter;
 }
 
+const loadedLanguages = new Map<Language, Promise<void>>();
+
+function loadLanguage(engine: HighlighterCore, language: Language): Promise<void> {
+  let pending = loadedLanguages.get(language);
+  if (!pending) {
+    pending = grammars[language]().then((languages) => engine.loadLanguage(...languages));
+    loadedLanguages.set(language, pending);
+    pending.catch(() => loadedLanguages.delete(language));
+  }
+  return pending;
+}
+
 /** Theme-independent rows with both palettes, or plain text above the highlighting budget. */
 export async function highlight(
   code: string,
   format: OdeFormat,
 ): Promise<ThemedTokenWithVariants[][] | null> {
   if (code.length > HIGHLIGHT_LIMIT) return null;
-  return (await load()).codeToTokensWithThemes(code, {
-    lang: LANGUAGES[format],
+  const engine = await load();
+  const language = LANGUAGES[format];
+  await loadLanguage(engine, language);
+  return engine.codeToTokensWithThemes(code, {
+    lang: language,
     themes: { light: "github-light", dark: "github-dark" },
   });
 }

@@ -42,10 +42,7 @@ describe("api client", () => {
     vi.stubGlobal("fetch", fetchMock);
     const examples = await getExamples();
     expect(examples).toEqual([{ id: "a" }]);
-    expect(fetchMock).toHaveBeenCalledWith(
-      `${import.meta.env.VITE_API_URL}/examples`,
-      expect.anything(),
-    );
+    expect(fetchMock).toHaveBeenCalledWith(`/api/examples`, expect.anything());
   });
 
   it("encodes the example id", async () => {
@@ -54,9 +51,7 @@ describe("api client", () => {
       .mockResolvedValue(jsonResponse({ uid: "x", manifest: {}, reports: {} }));
     vi.stubGlobal("fetch", fetchMock);
     await getExample("icg_body (icg_body.xml)");
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `${import.meta.env.VITE_API_URL}/examples/icg_body%20(icg_body.xml)`,
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/examples/icg_body%20(icg_body.xml)`);
   });
 
   it("preserves an actionable release lookup failure from the catalog", async () => {
@@ -76,11 +71,14 @@ describe("api client", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        jsonResponse({
-          errors: ["example for id does not exist 'x'", "Traceback ..."],
-          warnings: [],
-          info: {},
-        }),
+        jsonResponse(
+          {
+            errors: ["example for id does not exist 'x'", "Traceback ..."],
+            warnings: [],
+            info: {},
+          },
+          404,
+        ),
       ),
     );
     const error = await getExample("x").catch((e: unknown) => e);
@@ -118,14 +116,14 @@ describe("api client", () => {
     expect(json).not.toHaveBeenCalled();
   });
 
-  it("keeps the status of a failure, and none of the error contract or an unreachable backend", async () => {
+  it("keeps the status of a structured or proxy failure and none of an unreachable backend", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>", { status: 502 })));
     expect(((await getExamples().catch((e: unknown) => e)) as ApiError).status).toBe(502);
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ errors: ["failed"], warnings: [], info: {} })),
+      vi.fn().mockResolvedValue(jsonResponse({ errors: ["failed"], warnings: [], info: {} }, 500)),
     );
-    expect(((await getExamples().catch((e: unknown) => e)) as ApiError).status).toBeNull();
+    expect(((await getExamples().catch((e: unknown) => e)) as ApiError).status).toBe(500);
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(((await getExamples().catch((e: unknown) => e)) as ApiError).status).toBeNull();
   });
@@ -187,12 +185,10 @@ describe("api client", () => {
       .mockResolvedValue(jsonResponse({ uid: "x", manifest: {}, reports: {} }));
     vi.stubGlobal("fetch", fetchMock);
     await getLocal("a token/with?marks");
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `${import.meta.env.VITE_API_URL}/local/reports/a%20token%2Fwith%3Fmarks`,
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/local/reports/a%20token%2Fwith%3Fmarks`);
     fetchMock.mockResolvedValue(jsonResponse({ version: "1.0.0" }));
     await pingLocal();
-    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${import.meta.env.VITE_API_URL}/local/ping`);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/local/ping`);
   });
 
   it("reads the report of an upload by its id", async () => {
@@ -201,9 +197,7 @@ describe("api client", () => {
       .mockResolvedValue(jsonResponse({ uid: "x", manifest: {}, reports: {} }));
     vi.stubGlobal("fetch", fetchMock);
     await getUpload("an id/with?marks");
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `${import.meta.env.VITE_API_URL}/upload/an%20id%2Fwith%3Fmarks`,
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/upload/an%20id%2Fwith%3Fmarks`);
   });
 
   it("requests the validation of every source like its report, with the signal", async () => {
@@ -212,9 +206,9 @@ describe("api client", () => {
       .mockImplementation(() => Promise.resolve(jsonResponse({ entries: {}, skipped: "busy" })));
     vi.stubGlobal("fetch", fetchMock);
     const signal = new AbortController().signal;
-    const api = import.meta.env.VITE_API_URL;
+    const api = "/api";
     expect(await getExampleValidation("a b", signal)).toEqual({ entries: {}, skipped: "busy" });
-    await getUrlValidation("https://example.org/m.xml?x=1", signal);
+    await getUrlValidation("https://example.org/m.xml?x=1", signal, "snapshot-token");
     await getLocalValidation("token1", signal);
     await getUploadValidation("upload1", signal);
     const file = new File(["<sbml/>"], "model.xml");
@@ -223,7 +217,7 @@ describe("api client", () => {
     const calls = fetchMock.mock.calls as [string, RequestInit][];
     expect(calls.map(([url]) => url)).toEqual([
       `${api}/validation/examples/a%20b`,
-      `${api}/validation/url?url=https%3A%2F%2Fexample.org%2Fm.xml%3Fx%3D1`,
+      `${api}/validation/url?url=https%3A%2F%2Fexample.org%2Fm.xml%3Fx%3D1&snapshot=snapshot-token`,
       `${api}/local/validation/token1`,
       `${api}/validation/upload/upload1`,
       `${api}/validation/file`,

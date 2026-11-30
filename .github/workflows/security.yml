@@ -1,10 +1,7 @@
 name: dependency security
 
 on:
-  push:
-    branches: [develop, main]
-  pull_request:
-    branches: [develop, main]
+  workflow_call:
   schedule:
     - cron: '23 7 * * 1'
   workflow_dispatch:
@@ -12,38 +9,86 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   python:
     name: Python dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.7"
           python-version: "3.14"
+          enable-cache: false
       - name: Audit runtime, development and build dependencies
         working-directory: backend
-        run: uv audit --locked
+        run: uv audit --locked --output-format json | tee "$RUNNER_TEMP/python-audit.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: '!cancelled()'
+        with:
+          name: python-audit
+          path: ${{ runner.temp }}/python-audit.json
+          retention-days: 14
 
   frontend:
     name: Frontend dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: frontend/.nvmrc
+          package-manager-cache: false
       - name: Audit runtime and development dependencies
         working-directory: frontend
-        run: npm audit --package-lock-only
+        run: npm audit --package-lock-only --json | tee "$RUNNER_TEMP/npm-audit.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: '!cancelled()'
+        with:
+          name: npm-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          retention-days: 14
+
+  native:
+    name: Native dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Validate exception ledger and native pins
+        id: prepare
+        run: |
+          python3 scripts/security_pins.py
+          python3 scripts/security_image_gate.py .github/security-exceptions.json
+          python3 scripts/security_native.py prepare "$RUNNER_TEMP/security-core"
+          mkdir -p "$RUNNER_TEMP/native-audit"
+          cp "$RUNNER_TEMP/security-core/Cargo.lock" "$RUNNER_TEMP/native-audit/Cargo.lock"
+      - name: Audit pinned Rust graph with RustSec
+        run: |
+          bash scripts/security-tools.sh cargo-audit "$RUNNER_TEMP/audit-tools"
+          cd "$RUNNER_TEMP"
+          audit-tools/cargo-audit audit --file native-audit/Cargo.lock --json | tee native-audit/rustsec.json
+      - name: Audit exact Git revisions and inventory libSBML
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 scripts/security_native.py audit "$RUNNER_TEMP/security-core" "$RUNNER_TEMP/native-audit"
+      - name: Audit the backend Expat revision
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 scripts/security_expat.py audit "$RUNNER_TEMP/native-audit/expat.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        with:
+          name: native-dependency-audit
+          path: ${{ runner.temp }}/native-audit/
+          retention-days: 14
+
+defaults:
+  run:
+    shell: bash

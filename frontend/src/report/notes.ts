@@ -1,24 +1,46 @@
 import DOMPurify from "dompurify";
 
-/** This module owns its own DOMPurify instance, so the hook below only runs for the notes of a
- * report and never applies to another use of the default, shared instance. */
-const purifier = DOMPurify(window);
+const RASTER_DATA = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
+const BLOCKED_IMAGE = "data-blocked-note-image";
 
-// an image of the notes gets `referrerpolicy="no-referrer"`, so it never carries the referrer
-// of the report to the host that serves it.
-purifier.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName === "IMG") node.setAttribute("referrerpolicy", "no-referrer");
-});
+function externalImage(src: string): boolean {
+  try {
+    const url = new URL(src);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password
+    );
+  } catch {
+    return false;
+  }
+}
 
-/** Sanitises the xhtml of an SBase's notes, and of the message of a constraint, which follows
- * the same restrictions (core §4.10.2), for use with `v-html`. On top of DOMPurify's `html`
- * profile this forbids the elements and attributes real notes do not use: `style`, the form
- * elements (`form`, `input`, `button`, `textarea`, `select`, `option`, `optgroup`, `datalist`,
- * `fieldset`, `legend`, `output`), `dialog`, `audio` and `video`, the attributes that start a
- * form submission or drive a popover or command invoker (`action`, `formaction`, `popover`,
- * `popovertarget`, `popovertargetaction`, `command`, `commandfor`), and `id` and `name`, so an
- * element of the notes never takes the id or name of an element of the app. */
-export function sanitizeNotes(html: string): string {
+/** Keep request-causing markup out of notes until the reader allows external images. */
+function createNotesPurifier(loadExternalImages: boolean) {
+  const purifier = DOMPurify(window);
+  purifier.addHook("afterSanitizeAttributes", (node) => {
+    node.removeAttribute(BLOCKED_IMAGE);
+    if (node.tagName === "A" || node.tagName === "AREA") {
+      node.setAttribute("rel", "noreferrer noopener");
+    }
+    if (node.tagName !== "IMG") return;
+    const src = node.getAttribute("src") ?? "";
+    const external = externalImage(src);
+    node.setAttribute("referrerpolicy", "no-referrer");
+    if (RASTER_DATA.test(src) || (loadExternalImages && external)) return;
+    node.removeAttribute("src");
+    node.setAttribute("hidden", "");
+    if (external) node.setAttribute(BLOCKED_IMAGE, "");
+  });
+  return purifier;
+}
+
+const privateNotes = createNotesPurifier(false);
+const externalNotes = createNotesPurifier(true);
+
+/** Sanitize XHTML from SBase notes or a constraint message. Inline styles and alternate image
+ * sources can fetch resources even when `img.src` is removed, so always remove those attributes. */
+export function sanitizeNotes(html: string, loadExternalImages = false): string {
+  const purifier = loadExternalImages ? externalNotes : privateNotes;
   return purifier.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [
@@ -37,6 +59,9 @@ export function sanitizeNotes(html: string): string {
       "dialog",
       "audio",
       "video",
+      "picture",
+      "source",
+      "track",
     ],
     FORBID_ATTR: [
       "action",
@@ -48,18 +73,27 @@ export function sanitizeNotes(html: string): string {
       "commandfor",
       "id",
       "name",
+      "srcset",
+      "background",
+      "style",
+      "ping",
     ],
   });
 }
 
-/** Whether the notes of an element show a reader anything once they are sanitised: a text or an
- * image. Notes which hold an empty body, or nothing but markup the report does not allow, are
- * as empty as no notes, and the inspector gives them no section. */
+export function hasBlockedNoteImages(sanitized: string): boolean {
+  return sanitized.includes(` ${BLOCKED_IMAGE}=""`);
+}
+
+/** A remote image by itself is still content, since the reader may choose to load it. */
 export function hasNotes(html: string | null | undefined): boolean {
   if (!html) return false;
+  const sanitized = sanitizeNotes(html);
   const holder = document.createElement("template");
-  holder.innerHTML = sanitizeNotes(html);
+  holder.innerHTML = sanitized;
   return (
-    (holder.content.textContent ?? "").trim() !== "" || holder.content.querySelector("img") !== null
+    (holder.content.textContent ?? "").trim() !== "" ||
+    hasBlockedNoteImages(sanitized) ||
+    holder.content.querySelector("img[src]") !== null
   );
 }

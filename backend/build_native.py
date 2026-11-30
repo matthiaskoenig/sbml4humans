@@ -68,9 +68,49 @@ def build_core(source: Path, output: Path, pin: dict[str, str]) -> Path:
     env["PYO3_PYTHON"] = sys.executable
     if not env.get("LIBSBML_DIR"):
         script = source / "scripts/build-libsbml.sh"
-        fingerprint = hashlib.sha256(script.read_bytes()).hexdigest()
+        library = json.loads(
+            Path(__file__).with_name("libsbml-source.json").read_text()
+        )
+        if f"VERSION=v{library['version']}" not in script.read_text().splitlines():
+            raise RuntimeError("The libSBML pin does not match the core build script.")
+        fingerprint = hashlib.sha256(
+            script.read_bytes() + json.dumps(library, sort_keys=True).encode()
+        ).hexdigest()
         dependencies = cache_root() / "libsbml" / platform_key() / fingerprint
         prefix = dependencies / "prefix"
+        dependencies.mkdir(parents=True, exist_ok=True)
+        library_source = dependencies / "libsbml"
+        if not library_source.exists():
+            with tempfile.TemporaryDirectory(dir=dependencies) as temporary:
+                checkout = Path(temporary) / "source"
+                checkout.mkdir()
+                run(["git", "init", "--quiet"], checkout)
+                run(
+                    [
+                        "git",
+                        "fetch",
+                        "--quiet",
+                        "--depth",
+                        "1",
+                        library["repository"],
+                        library["revision"],
+                    ],
+                    checkout,
+                )
+                run(["git", "checkout", "--quiet", "--detach", "FETCH_HEAD"], checkout)
+                checkout.rename(library_source)
+        actual = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=library_source, text=True
+        ).strip()
+        changed = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=library_source,
+            text=True,
+        ).strip()
+        if actual != library["revision"] or changed:
+            raise RuntimeError(
+                "The cached libSBML source must be clean and match its immutable pin."
+            )
         if not (
             (prefix / "include/sbml/SBMLTypes.h").is_file()
             and (prefix / "lib/libsbml-static.a").is_file()
@@ -192,7 +232,15 @@ def runtime() -> tuple[Path, str]:
                     "SBML4HUMANS_NATIVE_WHEEL must select exactly one runtime wheel."
                 )
             return payload(wheels[0], pin)
-        wheels_dir = cache_root() / "wheels" / platform_key() / pin["revision"]
+        library_key = hashlib.sha256(
+            Path(__file__).with_name("libsbml-source.json").read_bytes()
+        ).hexdigest()[:16]
+        wheels_dir = (
+            cache_root()
+            / "wheels"
+            / platform_key()
+            / f"{pin['revision']}-{library_key}"
+        )
         wheels = list(wheels_dir.glob("*.whl"))
         if len(wheels) == 1:
             return payload(wheels[0], pin)

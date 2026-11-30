@@ -1,0 +1,13 @@
+{
+	admin {$SBML4HUMANS_EDGE_ADMIN:localhost:2019}
+	servers {
+		import server-options.caddy
+	}
+
+	log {
+		import redacted-log.caddy
+	}
+}
+
+import shared.caddy
+import edge-site.caddy

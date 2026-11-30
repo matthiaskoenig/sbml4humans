@@ -126,6 +126,7 @@ test.describe("the validation of other documents", () => {
     page,
   }) => {
     await paste(page, fanOut(5, 10));
+    await page.getByTestId("validation-not-requested").click();
     await expectValidated(page);
 
     const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
@@ -186,7 +187,7 @@ test.describe("the validation answered after the report", () => {
   test("a validation which failed says so, with its message", async ({ page }) => {
     const message = "the validation of the test failed";
     await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({ status: 200, json: { errors: [message], warnings: [], info: {} } }),
+      route.fulfill({ status: 500, json: { errors: [message], warnings: [], info: {} } }),
     );
     await openExample(page, EXAMPLE);
 
@@ -205,7 +206,7 @@ test.describe("the validation answered after the report", () => {
   }) => {
     await page.route("**/api/validation/examples/**", (route) =>
       route.fulfill({
-        status: 200,
+        status: 500,
         json: {
           errors: ["the validation of the test failed", "Traceback (most recent call last)"],
           warnings: [],
@@ -285,6 +286,7 @@ test.describe("the validation answered after the report", () => {
       route.fulfill({ status: 200, json: { entries: {}, skipped: "busy" } }),
     );
     await paste(page, fanOut(1, 1));
+    await page.getByTestId("validation-not-requested").click();
 
     const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
     await expect(skipped).toHaveAttribute("data-reason", "busy");

@@ -8,6 +8,7 @@ const BASE = "https://www.biomodels.org";
 const ID = "BIOMD0000000012";
 const MODEL = "MODEL1006230012";
 const FILE = `${BASE}/model/download/${ID}?filename=BIOMD0000000012_url.xml`;
+const SNAPSHOT = "abcdefghijklmnopqrstuv";
 
 function hit(id: string, name: string) {
   return { id, name, format: "SBML", url: `${BASE}/${id}` };
@@ -38,12 +39,20 @@ async function serveReport(page: Page): Promise<void> {
     new URL("../fixtures/validation-repressilator.json", import.meta.url),
     "utf8",
   );
-  await page.route("**/api/url?**", (route) =>
-    route.fulfill({ contentType: "application/json", body: report }),
-  );
-  await page.route("**/api/validation/url?**", (route) =>
-    route.fulfill({ contentType: "application/json", body: validation }),
-  );
+  await page.route("**/api/url?**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("url")).toBe(FILE);
+    return route.fulfill({
+      contentType: "application/json",
+      body: report,
+      headers: { "X-SBML4Humans-Source": SNAPSHOT },
+    });
+  });
+  await page.route("**/api/validation/url?**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("url")).toBe(FILE);
+    expect(query.get("snapshot")).toBe(SNAPSHOT);
+    return route.fulfill({ contentType: "application/json", body: validation });
+  });
 }
 
 async function openBioModels(page: Page) {
@@ -110,7 +119,7 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   );
   await preview.getByTestId("biomodels-open").click();
   await expectReport(page);
-  expect(new URL(page.url()).searchParams.get("url")).toBe(FILE);
+  await expect(page).toHaveURL(/\/report$/);
 });
 
 test("an exact identifier bypasses text search and retries an unavailable lookup", async ({
@@ -126,7 +135,10 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
     attempts++;
     await route.fulfill(
       attempts === 1
-        ? { status: 503, json: { detail: "BioModels is temporarily unavailable." } }
+        ? {
+            status: 503,
+            json: { errors: ["BioModels is temporarily unavailable."], warnings: [], info: {} },
+          }
         : { json: detail },
     );
   });
@@ -141,5 +153,5 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
   await expectReport(page);
   expect(attempts).toBe(2);
   expect(searches).toBe(0);
-  expect(new URL(page.url()).searchParams.get("url")).toBe(FILE);
+  await expect(page).toHaveURL(/\/report$/);
 });

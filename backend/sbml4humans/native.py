@@ -3,7 +3,6 @@
 import importlib
 import json
 import logging
-import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol, TypedDict, cast
@@ -89,10 +88,6 @@ class NativeCore(Protocol):
 @lru_cache(maxsize=1)
 def _reader() -> NativeCore:
     """Load the exact bundled runtime, failing clearly before serving any model."""
-    if os.environ.get("SBML4HUMANS_PARSER", "rust").strip().lower() != "rust":
-        raise RuntimeError(
-            "Rust is the only backend. Remove the obsolete SBML4HUMANS_PARSER setting."
-        )
     try:
         core = cast(NativeCore, importlib.import_module("_sbml4humans_runtime"))
     except ImportError as error:

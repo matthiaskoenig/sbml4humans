@@ -212,4 +212,6 @@ def test_biomodels_errors_are_actionable(
     client = client_with(monkeypatch, lambda _: response)
     result = client.get(f"/api/biomodels/{ID}")
     assert result.status_code == status
-    assert message in result.json()["detail"]
+    assert message in result.json()["errors"][0]
+    assert result.json()["info"] == {}
+    assert result.headers["cache-control"] == "no-store"

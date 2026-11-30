@@ -16,7 +16,7 @@ for (const compressed of [false, true]) {
   test(`reads ${compressed ? "gzipped" : "plain"} SBML in the browser`, async ({ page }) => {
     const requests: string[] = [];
     page.on("request", (request) => {
-      if (/\/api\/(file|content)$/.test(new URL(request.url()).pathname))
+      if (/\/api\/(?:validation\/)?(file|content)$/.test(new URL(request.url()).pathname))
         requests.push(request.url());
     });
     await page.goto("/");
@@ -89,10 +89,8 @@ test("cancels parser startup and can load again", async ({ page }) => {
 });
 
 test("allows worker WebAssembly under the production script policy", async ({ page }) => {
-  const header = readFileSync(`${REPOSITORY}nginx/security-headers.conf`, "utf8");
-  const policy = /add_header Content-Security-Policy "([^"]+)"/
-    .exec(header)![1]!
-    .replace(/; upgrade-insecure-requests(?=;|$)/, "");
+  const header = readFileSync(`${REPOSITORY}caddy/shared.caddy`, "utf8");
+  const policy = /header \?Content-Security-Policy "([^"]+)"/.exec(header)![1]!;
   await page.route("**/", async (route) => {
     const response = await route.fetch();
     await route.fulfill({

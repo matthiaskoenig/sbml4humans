@@ -24,9 +24,9 @@ The server keeps the path of a report with it, so that the page validates the
 report by its token (`/api/local/validation/{token}`), the file read again and
 trusted like for its report.
 
-The client of the server is the user of the machine, so an error response
-carries the traceback of the failure (`TRACEBACK_STATE`), which the public api
-keeps to itself.
+The command-line client verifies a fresh identity proof before sending its
+secret. Access logs omit query strings and bearer tokens. Tracebacks stay
+in the private log.
 
 The server ends itself when it was idle for `IDLE_TIMEOUT`. A report page pings
 it while it is open, so it lives as long as somebody looks at a report.
@@ -46,17 +46,17 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import PlainTextResponse, Response
 from starlette.staticfiles import StaticFiles
-from starlette.types import Receive, Scope, Send
+from starlette.types import Message, Receive, Scope, Send
 
 from sbml4humans import __version__, isolation
 from sbml4humans.api import (
     GZIP_LEVEL,
     GZIP_MINIMUM_SIZE,
-    TRACEBACK_STATE,
     add_error_contract,
     add_gzip,
     api,
@@ -66,13 +66,18 @@ from sbml4humans.api import (
 )
 from sbml4humans.localstate import (
     HOST,
+    IDENTITY_NONCE,
     SECRET_HEADER,
     SECRET_VARIABLE,
     frontend_dir,
+    identity_proof,
+    local_report_url,
+    private_directory,
     read_state,
     state_file,
     write_state,
 )
+from sbml4humans.logging_config import uvicorn_log_config
 from sbml4humans.model import ReportResponse, ValidationResponse
 from sbml4humans.report import ode_for_path, report_gzip_for_path, validation_for_path
 
@@ -129,14 +134,17 @@ class ReportStore:
         return report
 
 
-class ReportNotFoundError(KeyError):
+class ReportNotFoundError(HTTPException):
     """Raised for a token without report."""
 
-    def __str__(self) -> str:
-        """Message for the frontend."""
-        return (
-            "There is no report for the token of this address (any more). Create "
-            "it again with `sbml4humans.show(path)`."
+    def __init__(self) -> None:
+        """Send a generic 404 without including the bearer token."""
+        super().__init__(
+            status_code=404,
+            detail=(
+                "There is no report for the token of this address (any more). Create "
+                "it again with `sbml4humans.show(path)`."
+            ),
         )
 
 
@@ -201,26 +209,35 @@ class LocalApp:
             return
         if scope["type"] != "http":
             return
-        self.last_request = time.monotonic()
+        path: str = scope["path"]
+        private = path.startswith("/api/local/") or path == "/report"
+
+        async def protected_send(message: Message) -> None:
+            """Prevent persistence and referrer disclosure of local reports."""
+            if message["type"] == "http.response.start" and private:
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "no-store"
+                headers["Referrer-Policy"] = "no-referrer"
+            await send(message)
+
         if not self._allowed(scope):
             response = PlainTextResponse(
                 "sbml4humans answers its own page only", status_code=403
             )
-            await response(scope, receive, send)
+            await response(scope, receive, protected_send)
             return
 
-        path: str = scope["path"]
-        scope = {**scope, "state": {**scope.get("state", {}), TRACEBACK_STATE: True}}
+        self.last_request = time.monotonic()
         if path.startswith("/api/local/"):
-            await self.local(scope, receive, send)
+            await self.local(scope, receive, protected_send)
         elif path.startswith("/api/") or path in API_PAGES:
             await api(scope, receive, send)
         else:
             try:
-                await self.frontend(scope, receive, send)
+                await self.frontend(scope, receive, protected_send)
             except StarletteHTTPException as exc:
                 response = PlainTextResponse(exc.detail, status_code=exc.status_code)
-                await response(scope, receive, send)
+                await response(scope, receive, protected_send)
 
     def _allowed(self, scope: Scope) -> bool:
         """Whether the request names this server as its host and comes from it.
@@ -252,7 +269,9 @@ class LocalApp:
 
     def _check_secret(self, secret: str | None) -> None:
         """Refuse a request which does not know the secret."""
-        if secret is None or not secrets.compare_digest(secret, self.secret):
+        if secret is None or not secrets.compare_digest(
+            secret.encode(), self.secret.encode()
+        ):
             raise HTTPException(status_code=403, detail="the secret is missing")
 
     def _local_api(self) -> FastAPI:
@@ -266,6 +285,18 @@ class LocalApp:
             """Say which version is running, which is also a sign of life."""
             return {"version": __version__}
 
+        @local.get("/api/local/identity", include_in_schema=False)
+        def identity(nonce: str) -> dict[str, str]:
+            """Answer a fresh challenge without transmitting the state secret."""
+            if not IDENTITY_NONCE.fullmatch(nonce):
+                raise HTTPException(
+                    status_code=400, detail="Invalid local identity challenge."
+                )
+            return {
+                "version": __version__,
+                "proof": identity_proof(self.secret, nonce, self.port, __version__),
+            }
+
         @local.post("/api/local/reports")
         async def create_report(
             request: ReportRequest,
@@ -275,16 +306,23 @@ class LocalApp:
             self._check_secret(secret)
             path = Path(request.path)
             if not path.is_absolute():
-                raise ValueError(f"The path has to be absolute: '{path}'")
+                raise HTTPException(
+                    status_code=400, detail="The path has to be absolute."
+                )
             if not path.is_file():
-                raise FileNotFoundError(f"The file does not exist: '{path}'")
+                raise HTTPException(status_code=404, detail="The file does not exist.")
             # the path was chosen by the user of this machine, so the files next
             # to it which its external model definitions name are read as well
-            packed = await run_in_threadpool(report_gzip_for_path, path, trusted=True)
+            try:
+                packed = await run_in_threadpool(
+                    report_gzip_for_path, path, trusted=True
+                )
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from None
             token = self.reports.add(packed, path)
             return {
                 "token": token,
-                "url": f"http://{HOST}:{self.port}/report?local={token}",
+                "url": local_report_url(self.port, token),
             }
 
         @local.get(
@@ -298,7 +336,7 @@ class LocalApp:
                 packed = self.reports.get(token).packed
                 return await report_response(request, packed)
             except KeyError:
-                raise ReportNotFoundError(token) from None
+                raise ReportNotFoundError() from None
 
         @local.get(
             "/api/local/validation/{token}",
@@ -313,7 +351,7 @@ class LocalApp:
             try:
                 path = self.reports.get(token).path
             except KeyError:
-                raise ReportNotFoundError(token) from None
+                raise ReportNotFoundError() from None
             return await run_validation(request, validation_for_path, path, True)
 
         @local.get("/api/local/ode/{token}", response_class=PlainTextResponse)
@@ -329,7 +367,7 @@ class LocalApp:
             try:
                 path = self.reports.get(token).path
             except KeyError:
-                raise ReportNotFoundError(token) from None
+                raise ReportNotFoundError() from None
             return ode_response(ode_for_path(path, format, location, trusted=True))
 
         @local.post("/api/local/shutdown")
@@ -384,8 +422,17 @@ def serve(port: int, secret: str, idle_timeout: float = IDLE_TIMEOUT) -> None:
 
     native._reader()
     isolation.start_forkserver()
-    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port))
     state = state_file()
+    private_directory(state.parent)
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host=HOST,
+            port=port,
+            proxy_headers=False,
+            log_config=uvicorn_log_config(state.with_name("server.log")),
+        )
+    )
 
     async def run() -> None:
         """Serve with the watcher next to the server."""
@@ -400,7 +447,7 @@ def serve(port: int, secret: str, idle_timeout: float = IDLE_TIMEOUT) -> None:
     finally:
         # only the file of this server: a newer one may have replaced it
         current = read_state(state)
-        if current is not None and current.get("pid") == os.getpid():
+        if current is not None and current.get("secret") == secret:
             state.unlink(missing_ok=True)
 
 

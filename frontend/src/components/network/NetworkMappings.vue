@@ -248,8 +248,9 @@ function reset(): void {
                 }"
               />
               <div class="flex justify-between gap-2 tabular-nums">
-                <span>{{ format(legend.domain[0]) }}</span
-                ><span>{{ format(legend.domain[1]) }}</span>
+                <span>{{ format(legend.domain[0]) }}</span><span>{{
+                  format(legend.domain[1])
+                }}</span>
               </div>
               <p v-if="legend.range" class="text-gray-500">
                 {{ legend.range[0] }}–{{ legend.range[1] }} px

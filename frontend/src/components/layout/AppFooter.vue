@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{ dense?: boolean; compact?: boolean }>()
 /** The concept DOI of the archive on Zenodo, which always resolves to the newest release. */
 const DOI_URL = "https://doi.org/10.5281/zenodo.22827237";
 
-const PRIVACY_URL = `${REPOSITORY_URL}/blob/main/frontend/privacy_notice.md`;
+const privacyUrl = `${REPOSITORY_URL}/blob/${APP_COMMIT || APP_VERSION}/frontend/privacy_notice.md`;
 
 /** The commit in the short form git itself prints. */
 const shortCommit = computed(() => APP_COMMIT.slice(0, 7));
@@ -40,8 +40,9 @@ const release = computed(() => releaseUrl(APP_VERSION));
     >
       <span class="truncate"
         >SBML4Humans
-        <a :href="release" class="text-link" data-testid="footer-release">{{ APP_VERSION }}</a
-        ><template v-if="APP_COMMIT">
+        <a :href="release" class="text-link" data-testid="footer-release">{{
+          APP_VERSION
+        }}</a><template v-if="APP_COMMIT">
           ·
           <a :href="commit" class="text-link" data-testid="footer-commit">{{
             shortCommit
@@ -58,8 +59,7 @@ const release = computed(() => releaseUrl(APP_VERSION));
         SBML4Humans
         <a :href="release" class="text-link hover:underline" data-testid="footer-release">{{
           APP_VERSION
-        }}</a
-        ><template v-if="APP_COMMIT">
+        }}</a><template v-if="APP_COMMIT">
           (<a :href="commit" class="text-link hover:underline" data-testid="footer-commit">{{
             shortCommit
           }}</a
@@ -94,7 +94,7 @@ const release = computed(() => releaseUrl(APP_VERSION));
           >Google Summer of Code 2021</a
         >
         and the German Research Foundation (DFG).
-        <a :href="PRIVACY_URL" class="text-link hover:underline" data-testid="footer-privacy"
+        <a :href="privacyUrl" class="text-link hover:underline" data-testid="footer-privacy"
           >Privacy notice</a
         >.
       </p>

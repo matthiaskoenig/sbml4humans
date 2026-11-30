@@ -16,3 +16,11 @@ export function writeStorage(key: string, value: string): void {
     // storage is unavailable, the value is simply not remembered
   }
 }
+
+export function removeStorage(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage may be disabled.
+  }
+}

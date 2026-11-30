@@ -13,6 +13,7 @@ import type { TableSection } from "@/components/report/ReportTables.vue";
 import type { ReportIndex } from "@/report/index";
 import { useReportView } from "@/report/view";
 import type { SearchHit } from "@/report/global-search";
+import type { ValidationState } from "@/stores/report";
 import { useTheme } from "@/theme";
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const props = defineProps<{
   location: string;
   sections: TableSection[];
   emptyMessage: string;
+  validationState?: ValidationState | null;
   reveal?: SearchHit | null;
   equationReveal?: EquationSearchTarget | null;
   sourceRequest?: { pk: string; entry: string | null; id: number } | null;
@@ -149,7 +151,13 @@ function maximize(name: Panel): void {
             "
             compact
           />
-          <ReportOverview v-else :index="index" :model="model" :location="location" />
+          <ReportOverview
+            v-else
+            :index="index"
+            :model="model"
+            :location="location"
+            :validation-state="validationState"
+          />
         </WorkspacePanel>
       </template>
       <template #tables>

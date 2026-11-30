@@ -2,13 +2,10 @@
 
 Served with `uvicorn sbml4humans.api:api`.
 
-Error contract: the frontend expects every response with status 200. Failures
-are reported in the body as `{"errors": [message], "warnings": [], "info":
-{...}}`, with the query parameters of the request as `info`. The traceback of a
-failure is logged and stays on the server, unless the request states
-`TRACEBACK_STATE` in its state, which the local server of `sbml4humans.show`
-does, whose client is the user of the machine: then the traceback is the second
-element of `errors`.
+Failures use HTTP status codes and a shared errors/warnings/info payload.
+Source identifiers, query values and tracebacks are excluded from error payloads
+and application logs. Busy validation retains its typed skipped response with
+HTTP 503 and Retry-After. Private source responses use Cache-Control: no-store.
 
 The body of a request is read up to `limits.MAX_CONTENT_SIZE`
 (`BodyLimitMiddleware`), so that the size of an upload does not depend on the
@@ -58,15 +55,15 @@ import logging
 import tempfile
 import threading
 import time
-import traceback
-from collections import OrderedDict
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO
 
+import httpx
 from anyio import CapacityLimiter, create_task_group, to_thread
 from anyio.lowlevel import RunVar
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
@@ -75,6 +72,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response, StreamingResponse
@@ -85,8 +83,9 @@ from sbml4humans.annotations import (
     CHEBI_ID,
     MAX_RESOURCE_LENGTH,
     AnnotationResource,
-    ChebiQuery,
-    resource_cache,
+    MetadataUnavailable,
+    lookup_resource,
+    lookup_structure,
 )
 from sbml4humans.biomodels import (
     MAX_OFFSET as BIOMODELS_MAX_OFFSET,
@@ -103,7 +102,7 @@ from sbml4humans.biomodels import (
     CurationFilter,
     biomodels,
 )
-from sbml4humans.download import download
+from sbml4humans.download import DownloadTimeoutError, UrlNotAllowedError, download_path
 from sbml4humans.example_catalog import (
     CatalogRelease,
     CatalogResponse,
@@ -117,6 +116,7 @@ from sbml4humans.examples import (
     ode_for_example,
     validation_for_example,
 )
+from sbml4humans.http_policy import HTTPPolicyMiddleware
 from sbml4humans.limits import ContentTooLargeError, format_size
 from sbml4humans.model import ReportResponse, ValidationResponse
 from sbml4humans.report import (
@@ -134,6 +134,7 @@ from sbml4humans.report import (
 )
 from sbml4humans.sourcecache import (
     SOURCE_HEADER,
+    SourceSnapshotExpiredError,
     snapshot_path,
     snapshot_store,
     source_key,
@@ -141,6 +142,7 @@ from sbml4humans.sourcecache import (
 from sbml4humans.uploads import (
     CLEANUP_INTERVAL,
     Upload,
+    UploadNotFoundError,
     UploadStore,
     UploadStoreFullError,
     upload_store,
@@ -149,9 +151,6 @@ from sbml4humans.workcache import CachedWork, WorkCache
 
 
 logger = logging.getLogger(__name__)
-
-# the key of the state of a request whose error response carries the traceback
-TRACEBACK_STATE = "sbml4humans_traceback"
 
 # responses below this size are sent as they are, in bytes
 GZIP_MINIMUM_SIZE = 1000
@@ -170,6 +169,14 @@ class ExampleNotFoundError(KeyError):
     def __str__(self) -> str:
         """Message for the frontend."""
         return f"example for id does not exist '{self.example_id}'"
+
+
+class ValidationBusyError(Exception):
+    """Validation has no worker capacity; keep its typed skipped response."""
+
+
+class SourceReceiveTimeoutError(TimeoutError):
+    """A client exhausted the request body deadline."""
 
 
 async def remove_expired_uploads(store: UploadStore) -> None:
@@ -208,10 +215,29 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         await asyncio.gather(*cleanups, return_exceptions=True)
 
 
+class ApiErrorResponse(BaseModel):
+    """A safe HTTP failure without source identifiers or diagnostic traces."""
+
+    errors: list[str]
+    warnings: list[str]
+    info: dict[str, str]
+
+
+ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    status: {"model": ApiErrorResponse, "description": HTTPStatus(status).phrase}
+    for status in (400, 403, 404, 405, 408, 410, 413, 422, 429, 500, 502, 503, 504)
+}
+ERROR_RESPONSES[503] = {
+    "model": ApiErrorResponse | ValidationResponse,
+    "description": "Server capacity exhausted; validation may return skipped=busy.",
+}
+
+
 api = FastAPI(
     title="sbml4humans",
     description="sbml4humans backend api",
     version=__version__,
+    responses=ERROR_RESPONSES,
     terms_of_service="https://github.com/matthiaskoenig/sbml4humans/blob/main/frontend/privacy_notice.md",
     contact={
         "name": "Matthias König",
@@ -236,27 +262,77 @@ api = FastAPI(
 
 
 def error_response(request: Request, exc: Exception) -> JSONResponse:
-    """Report an exception to the frontend in the body of a 200 response.
-
-    The traceback is logged, and sent along only for a request which states
-    `TRACEBACK_STATE`.
-    """
-    logger.error(
-        "%s %s failed: %s",
+    """Return meaningful HTTP failures without source URLs, capabilities or traces."""
+    if isinstance(exc, ValidationBusyError):
+        return JSONResponse(
+            ValidationResponse(skipped="busy").model_dump(mode="json", by_alias=True),
+            status_code=503,
+            headers={"Cache-Control": "no-store", "Retry-After": "5"},
+        )
+    status, message = 500, "The request could not be completed."
+    if isinstance(exc, StarletteHTTPException):
+        status = exc.status_code
+        message = str(exc.detail) if isinstance(exc.detail, str) else "Invalid request."
+    elif isinstance(exc, RequestValidationError):
+        status, message = 422, "Invalid request parameters."
+    elif isinstance(exc, ContentTooLargeError):
+        status, message = 413, str(exc)
+    elif isinstance(exc, SourceReceiveTimeoutError):
+        status, message = 408, "The source body was not received in time."
+    elif isinstance(exc, UrlNotAllowedError):
+        status, message = (
+            403,
+            "The URL is not downloaded: only public HTTP(S) addresses are allowed.",
+        )
+    elif isinstance(exc, SourceSnapshotExpiredError):
+        status, message = 410, str(exc)
+    elif isinstance(
+        exc, (ExampleNotFoundError, UploadNotFoundError, FileNotFoundError)
+    ):
+        status, message = 404, "The requested source does not exist or has expired."
+    elif isinstance(exc, ReportInterruptedError):
+        status = (
+            503
+            if exc.interruption == "busy"
+            else 504
+            if exc.interruption == "timeout"
+            else 422
+        )
+        message = str(exc)
+    elif isinstance(exc, (DownloadTimeoutError, httpx.TimeoutException, TimeoutError)):
+        status, message = 504, "The source service did not respond in time."
+    elif isinstance(exc, (httpx.HTTPError, ConnectionError)):
+        status, message = (
+            502,
+            "The source service could not provide the requested content.",
+        )
+    elif isinstance(exc, UploadStoreFullError):
+        status, message = 503, "Source storage is busy. Try again shortly."
+    elif isinstance(exc, ValueError):
+        status, message = 422, "The source or request is invalid."
+    route = request.scope.get("route")
+    logger.warning(
+        "%s %s failed (%s, HTTP %s)",
         request.method,
-        request.url.path,
-        exc,
-        exc_info=(type(exc), exc, exc.__traceback__),
+        getattr(route, "path", "[unmatched route]"),
+        type(exc).__name__,
+        status,
     )
-    errors = [str(exc)]
-    if getattr(request.state, TRACEBACK_STATE, False):
-        errors.append("".join(traceback.format_exception(exc)))
     return JSONResponse(
-        status_code=200,
-        content={
-            "errors": errors,
-            "warnings": [],
-            "info": dict(request.query_params),
+        status_code=status,
+        content={"errors": [message], "warnings": [], "info": {}},
+        headers={
+            **(
+                {
+                    key: value
+                    for key, value in (exc.headers or {}).items()
+                    if key.lower() in {"allow", "www-authenticate", "retry-after"}
+                }
+                if isinstance(exc, StarletteHTTPException)
+                else {}
+            ),
+            "Cache-Control": "no-store",
+            **({"Retry-After": "5"} if status in {429, 503} else {}),
         },
     )
 
@@ -286,7 +362,7 @@ class BodyLimitMiddleware:
             f"The content is larger than the limit of {format_size(limit)}."
         )
         declared = request.headers.get("content-length", "")
-        if declared.isdigit() and int(declared) > limit:
+        if declared.isdigit() and (len(declared) > 20 or int(declared) > limit):
             await error_response(request, too_large)(scope, receive, send)
             return
 
@@ -306,7 +382,7 @@ class BodyLimitMiddleware:
                     async with asyncio.timeout(max(0, deadline - time.monotonic())):
                         message = await receive()
             except TimeoutError as exc:
-                failure = ValueError(
+                failure = SourceReceiveTimeoutError(
                     f"The source body took longer than {limits.SOURCE_RECEIVE_TIMEOUT:g} s."
                 )
                 raise failure from exc
@@ -394,7 +470,9 @@ class SourceAdmissionMiddleware:
                     JSONResponse(
                         ValidationResponse(skipped="busy").model_dump(
                             mode="json", by_alias=True
-                        )
+                        ),
+                        status_code=503,
+                        headers={"Cache-Control": "no-store", "Retry-After": "5"},
                     )
                     if budget is isolation.VALIDATION_BUDGET
                     else error_response(
@@ -415,7 +493,7 @@ class SourceAdmissionMiddleware:
 
 
 def add_error_contract(app: FastAPI) -> None:
-    """Make every failure of the app an error response with status 200.
+    """Normalize HTTP failures without leaking source identifiers.
 
     Starlette's own exception handling runs in the outermost
     `ServerErrorMiddleware`, outside a `CORSMiddleware`, so its responses carry
@@ -440,6 +518,7 @@ def add_error_contract(app: FastAPI) -> None:
     # example during request parsing before `error_response_middleware` runs.
     app.add_exception_handler(Exception, error_response)
     app.add_exception_handler(RequestValidationError, error_response)
+    app.add_exception_handler(StarletteHTTPException, error_response)
 
 
 def add_gzip(app: FastAPI) -> None:
@@ -453,10 +532,37 @@ def add_gzip(app: FastAPI) -> None:
     )
 
 
+def expensive_request(scope: Scope) -> bool:
+    """Charge native/source requests while allowing ready example reports through."""
+    path = scope["path"]
+    if path == "/api/health":
+        return False
+    if path.startswith("/api/examples/"):
+        example_id = path.removeprefix("/api/examples/")
+        return (
+            example_id in load_examples()
+            and example_report_gzip.peek(example_id) is None
+        )
+    if path.startswith("/api/validation/examples/"):
+        return (
+            example_validations.get(path.removeprefix("/api/validation/examples/"))
+            is None
+        )
+    if path.startswith("/api/ode/examples/"):
+        return True
+    return path in {
+        "/api/file",
+        "/api/content",
+        "/api/url",
+        "/api/upload",
+    } or path.startswith(("/api/upload/", "/api/validation/", "/api/ode/"))
+
+
 add_error_contract(api)
 api.add_middleware(SourceAdmissionMiddleware)
 # inside the CORS middleware, so that its error responses carry the CORS headers
 api.add_middleware(BodyLimitMiddleware)
+api.add_middleware(HTTPPolicyMiddleware, expensive=expensive_request)
 api.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -466,6 +572,16 @@ api.add_middleware(
     allow_headers=["*"],
 )
 add_gzip(api)
+
+
+@api.get("/api/health", include_in_schema=False)
+def health() -> dict[str, str]:
+    """Check readiness without allocating a model worker or reading sources."""
+    return {
+        "status": "ok",
+        "version": __version__,
+        "sourceRevision": native._reader().SOURCE_REVISION,
+    }
 
 
 @api.get("/api/examples", tags=["examples"])
@@ -760,9 +876,9 @@ async def run_report[R](
             raise ReportInterruptedError("busy", work) from exc
 
 
-async def run_validation(
-    request: Request, function: Callable[..., ValidationResponse], *args: Any
-) -> ValidationResponse:
+async def run_validation[R](
+    request: Request, function: Callable[..., R], *args: Any
+) -> R | ValidationResponse:
     """Validate in a thread of the validations, if the server admits it.
 
     A validation beyond the admission of `isolation.VALIDATION_BUDGET` is
@@ -790,12 +906,15 @@ async def run_validation(
     with reservation as admitted:
         if not admitted:
             logger.warning("a validation was refused, the server is busy")
-            return ValidationResponse(skipped="busy")
+            raise ValidationBusyError
         try:
-            return await _run_admitted(request, validation_limiter(), function, *args)
-        except isolation.IsolatedRunCancelledError:
+            result = await _run_admitted(request, validation_limiter(), function, *args)
+            if isinstance(result, ValidationResponse) and result.skipped == "busy":
+                raise ValidationBusyError
+            return result
+        except isolation.IsolatedRunCancelledError as error:
             logger.info("a validation was cancelled, its client disconnected")
-            return ValidationResponse(skipped="busy")
+            raise ValidationBusyError from error
 
 
 @api.post(
@@ -850,14 +969,13 @@ def report_of_download(url: str) -> UrlReport:
 
     def build() -> UrlReport:
         """Download once for concurrent requests, retaining the admitted bytes."""
-        with source_path(download(url)) as path:
+        with download_path(url) as path:
             packed = report_gzip_for_bytes(path)
             store = snapshot_store()
             for _ in range(store.max_entries + 1):
                 try:
                     saved = store.put(
                         path,
-                        packed,
                         variant=variant,
                         cache_key=source_key(url, variant),
                     )
@@ -953,6 +1071,12 @@ def report_of_upload(store: UploadStore, upload_id: str) -> bytes:
         return packed
 
 
+@dataclass(frozen=True)
+class _ValidationArtifact:
+    content: bytes
+    complete: bool
+
+
 class ExampleValidations:
     """The validations of the examples, the most recent `EXAMPLE_CACHE_SIZE`.
 
@@ -961,33 +1085,46 @@ class ExampleValidations:
     depends on the load of the server and is tried again on the next request.
     """
 
-    def __init__(self, limit: int = EXAMPLE_CACHE_SIZE) -> None:
-        """Create an empty store."""
-        self.limit = limit
-        self._lock = threading.Lock()
-        self._validations: OrderedDict[str, ValidationResponse] = OrderedDict()
+    def __init__(
+        self, limit: int = EXAMPLE_CACHE_SIZE, maxbytes: int = 16 * 1024**2
+    ) -> None:
+        """Bound compressed JSON bytes and coalesce concurrent cold validations."""
+        self.cache = WorkCache[_ValidationArtifact](
+            weight=lambda value: len(value.content),
+            maxsize=limit,
+            maxbytes=maxbytes,
+            budget=isolation.VALIDATION_BUDGET,
+            cacheable=lambda value: value.complete,
+        )
 
-    def get(self, example_id: str) -> ValidationResponse | None:
+    def get(self, example_id: str) -> bytes | None:
         """The kept validation of an example, None without one."""
-        with self._lock:
-            validation = self._validations.get(example_id)
-            if validation is not None:
-                self._validations.move_to_end(example_id)
-            return validation
+        value = self.cache.peek(f"{report_variant()}:{example_id}")
+        return value.content if value is not None else None
 
-    def put(self, example_id: str, validation: ValidationResponse) -> None:
-        """Keep the validation of an example, unless a limit ended it."""
-        if validation.skipped is not None:
-            return
-        with self._lock:
-            self._validations[example_id] = validation
-            while len(self._validations) > self.limit:
-                self._validations.popitem(last=False)
+    def build(self, example: ExampleMetaData) -> bytes:
+        """Serialize and compress once without retaining the Python object graph."""
+
+        def create() -> _ValidationArtifact:
+            validation = validation_for_example(example)
+            if validation.skipped == "busy":
+                raise ValidationBusyError
+            complete = validation.skipped is None and all(
+                entry.skipped is None for entry in validation.entries.values()
+            )
+            return _ValidationArtifact(
+                gzip.compress(
+                    validation.model_dump_json(by_alias=True).encode(),
+                    compresslevel=GZIP_LEVEL,
+                ),
+                complete,
+            )
+
+        return self.cache.get(f"{report_variant()}:{example.id}", create).content
 
     def clear(self) -> None:
         """Forget every validation."""
-        with self._lock:
-            self._validations.clear()
+        self.cache.cache_clear()
 
 
 example_validations = ExampleValidations()
@@ -1001,17 +1138,20 @@ example_validations = ExampleValidations()
 )
 async def validation_of_example(
     example_id: str, request: Request
-) -> ValidationResponse:
+) -> Response | ValidationResponse:
     """The validation of an example, kept after the first request for it."""
     validation = example_validations.get(example_id)
     if validation is not None:
-        return validation
+        return await report_response(request, validation)
     example: ExampleMetaData | None = load_examples().get(example_id)
     if example is None:
         raise ExampleNotFoundError(example_id)
-    validation = await run_validation(request, validation_for_example, example)
-    example_validations.put(example_id, validation)
-    return validation
+    validation = await run_validation(request, example_validations.build, example)
+    return (
+        await report_response(request, validation)
+        if isinstance(validation, bytes)
+        else validation
+    )
 
 
 @api.post(
@@ -1034,7 +1174,9 @@ async def validation_of_file(
     response_model_by_alias=True,
 )
 async def validation_of_url(
-    url: str, request: Request, snapshot: str | None = None
+    url: str,
+    request: Request,
+    snapshot: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{22}$")],
 ) -> ValidationResponse:
     """Validate an SBML file or COMBINE archive behind a url.
 
@@ -1044,12 +1186,10 @@ async def validation_of_url(
     return await run_validation(request, validation_of_download, url, snapshot)
 
 
-def validation_of_download(url: str, snapshot: str | None = None) -> ValidationResponse:
-    """Download the source behind a url and validate it."""
-    if snapshot is not None:
-        with snapshot_path(url, snapshot, report_variant()) as path:
-            return validation_for_bytes(path)
-    return validation_for_bytes(download(url))
+def validation_of_download(url: str, snapshot: str) -> ValidationResponse:
+    """Validate exactly the retained source shown in the report."""
+    with snapshot_path(url, snapshot, report_variant()) as path:
+        return validation_for_bytes(path)
 
 
 @api.post(
@@ -1147,8 +1287,8 @@ async def ode_of_url(
     url: str,
     format: str,
     request: Request,
+    snapshot: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{22}$")],
     location: str | None = None,
-    snapshot: str | None = None,
 ) -> Response:
     """The ODE system of an SBML file or COMBINE archive behind a url, as a file.
 
@@ -1160,18 +1300,10 @@ async def ode_of_url(
     return ode_response(ode)
 
 
-def ode_of_download(
-    url: str, fmt: str, location: str | None, snapshot: str | None = None
-) -> OdeFile:
-    """Download the source behind a url and write its ODE system, in its own thread.
-
-    A source handle reuses the exact bytes shown in the report. Legacy callers
-    without a handle download afresh. Request cancellation also interrupts I/O.
-    """
-    if snapshot is not None:
-        with snapshot_path(url, snapshot, report_variant()) as path:
-            return ode_for_bytes(path, fmt, location)
-    return ode_for_bytes(download(url), fmt, location)
+def ode_of_download(url: str, fmt: str, location: str | None, snapshot: str) -> OdeFile:
+    """Export exactly the retained source shown in the report."""
+    with snapshot_path(url, snapshot, report_variant()) as path:
+        return ode_for_bytes(path, fmt, location)
 
 
 @api.post("/api/ode/content", tags=["ode"], response_class=PlainTextResponse)
@@ -1222,7 +1354,7 @@ def ode_of_stored_source(
     tags=["metadata"],
     response_model=AnnotationResource,
 )
-def annotation_resource(resource: str, response: Response) -> AnnotationResource:
+async def annotation_resource(resource: str, response: Response) -> AnnotationResource:
     """Resolve the information of an annotation resource (url or MIRIAM urn).
 
     A resolved resource may stay in the browser for a day, one with warnings (a
@@ -1233,7 +1365,7 @@ def annotation_resource(resource: str, response: Response) -> AnnotationResource
         raise ValueError(
             f"The resource is longer than {MAX_RESOURCE_LENGTH} characters."
         )
-    value = resource_cache().get(resource)
+    value = await lookup_resource(resource)
     if value.errors:
         response.headers["Cache-Control"] = "no-store"
     elif value.warnings:
@@ -1256,9 +1388,15 @@ NOT_FOUND_HEADERS = {"Cache-Control": "no-store"}
 
 
 @api.get(
-    "/api/annotation_structure/{chebi}", tags=["metadata"], response_class=Response
+    "/api/annotation_structure/{chebi}",
+    tags=["metadata"],
+    response_class=Response,
+    responses={
+        404: {"description": "No structure image."},
+        503: {"description": "Metadata capacity unavailable; empty body."},
+    },
 )
-def annotation_structure(chebi: str) -> Response:
+async def annotation_structure(chebi: str) -> Response:
     """The structure of a ChEBI compound as svg, 404 without one.
 
     The one answer of the api outside the error contract: it is an image and
@@ -1266,7 +1404,12 @@ def annotation_structure(chebi: str) -> Response:
     """
     if not CHEBI_ID.fullmatch(chebi):
         return Response(status_code=404, headers=NOT_FOUND_HEADERS)
-    svg = ChebiQuery.structure(chebi)
+    try:
+        svg = await lookup_structure(chebi)
+    except MetadataUnavailable:
+        return Response(
+            status_code=503, headers={**NOT_FOUND_HEADERS, "Retry-After": "5"}
+        )
     if svg is None:
         return Response(status_code=404, headers=NOT_FOUND_HEADERS)
     return Response(content=svg, media_type="image/svg+xml", headers=STRUCTURE_HEADERS)

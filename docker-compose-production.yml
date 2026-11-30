@@ -1,78 +1,95 @@
-# -----------------------------------------------------------------------------
-# DOCKER COMPOSE DEPLOYMENT
-# -----------------------------------------------------------------------------
-# build containers
-#   sudo docker compose -f docker-compose-production.yml build --no-cache
-#   sudo docker compose -f docker-compose-production.yml build
-# serve containers
-#   sudo docker compose -f docker-compose-production.yml up
-#   sudo docker compose -f docker-compose-production.yml up --detach
-# -----------------------------------------------------------------------------
+name: sbml4humans
+
 volumes:
   uploads:
-    driver: local
   cache:
+
+networks:
+  application:
+    ipam:
+      config:
+        - subnet: ${SBML4HUMANS_CONTAINER_SUBNET:-172.30.144.0/29}
+          gateway: ${SBML4HUMANS_CONTAINER_GATEWAY:-172.30.144.1}
+
+x-runtime: &runtime
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
     driver: local
-  vue_dist:
-    driver: local
-  node_modules:
-    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
-
   backend:
-    restart: always
-    build: .
-    # the image carries the code, nothing of the host is mounted. The backend is reachable through
-    # the docker network alone, by the nginx container: a published port would bypass nginx and
-    # the firewall of the host, which docker circumvents
+    <<: *runtime
+    image: sbml4humans-backend:${SBML4HUMANS_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SBML4HUMANS_SECURITY_REFRESH: "${SBML4HUMANS_SECURITY_REFRESH:-manual}"
     volumes:
-      # the uploads of other tools, kept for 24 hours (POST /api/upload)
       - uploads:/uploads
-      # the answers of OLS, ChEBI, UniProt and the registry, kept across a restart of the container, a deploy removes the volume
       - cache:/cache
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=1g,mode=1777
     environment:
       SBML4HUMANS_UPLOADS: /uploads
       SBML4HUMANS_CACHE: /cache
-      # the validations which run at a time, each in a child process which may use up to 2 GiB of
-      # memory: 2 x 2 GiB on top of the backend itself, see deploy.md before raising it. Without it
-      # half the cpus of the host would validate at a time, a cpu quota of docker does not count
-      SBML4HUMANS_VALIDATIONS: "2"
-      # the reports of a request which are built at a time, each in a child process which may use
-      # up to 4 GiB of memory: 1 x 4 GiB for the reports on top of the 2 x 2 GiB of the validations,
-      # 8 GiB of children with the backend on top of them, which is one report until the memory
-      # of the host is measured - read deploy.md before raising it. Without it half the cpus of the
-      # host would report at a time, as for the validations. The ODE downloads of a request share
-      # these children, and the proxy limits what one client may ask of them (nginx/sbml4humans.de)
-      SBML4HUMANS_REPORTS: "1"
-    expose:
-      - "1444"
-    security_opt:
-      - no-new-privileges:true
+      SBML4HUMANS_SNAPSHOTS: /cache/sources
+      SBML4HUMANS_VALIDATIONS: "${SBML4HUMANS_VALIDATIONS:-2}"
+      SBML4HUMANS_REPORTS: "${SBML4HUMANS_REPORTS:-1}"
+      SBML4HUMANS_CLIENT_BURST: "${SBML4HUMANS_CLIENT_BURST:-20}"
+      SBML4HUMANS_CLIENT_PER_MINUTE: "${SBML4HUMANS_CLIENT_PER_MINUTE:-20}"
+      SBML4HUMANS_CLIENT_CONCURRENCY: "${SBML4HUMANS_CLIENT_CONCURRENCY:-1}"
+      FORWARDED_ALLOW_IPS: "${SBML4HUMANS_APP_PROXY_IP:-172.30.144.2}"
+    cpus: "${SBML4HUMANS_BACKEND_CPUS:-4}"
+    mem_limit: "${SBML4HUMANS_BACKEND_MEMORY:-12g}"
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:1444/api/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    networks:
+      application:
+        ipv4_address: "${SBML4HUMANS_API_IP:-172.30.144.3}"
 
-  frontend:
+  web:
+    <<: *runtime
+    image: sbml4humans-web:${SBML4HUMANS_IMAGE_TAG:-local}
     build:
-      context: ./frontend
-      dockerfile: Dockerfile-production
-      # the commit the footer links, from the environment of the host, e.g. `deploy.sh`
+      context: .
+      dockerfile: frontend/Dockerfile-production
       args:
         VITE_COMMIT: "${VITE_COMMIT:-}"
-    command: tail -f /dev/null
-    volumes:
-      - ./frontend:/app
-      - node_modules:/app/node_modules/
-      - vue_dist:/vue
-
-  nginx:
-    restart: always
-    image: nginx:1.30.6
-    ports:
-      - 8084:80
-    volumes:
-      - ./nginx/config/conf.d:/etc/nginx/conf.d
-      - vue_dist:/vue
+        SBML4HUMANS_SECURITY_REFRESH: "${SBML4HUMANS_SECURITY_REFRESH:-manual}"
     depends_on:
-      - backend
-      - frontend
-    links:
-      - backend:backend
+      backend:
+        condition: service_healthy
+    ports:
+      - host_ip: "${SBML4HUMANS_WEB_BIND:-127.0.0.1}"
+        published: "${SBML4HUMANS_WEB_PORT:-8084}"
+        target: 8080
+        protocol: tcp
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    environment:
+      SBML4HUMANS_APP_PEER: "${SBML4HUMANS_EDGE_PROXY_IP:-${SBML4HUMANS_CONTAINER_GATEWAY:-172.30.144.1}}"
+      SBML4HUMANS_TRUSTED_EDGE: "${SBML4HUMANS_EDGE_PROXY_IP:-192.0.2.255}"
+    cpus: "${SBML4HUMANS_WEB_CPUS:-2}"
+    mem_limit: "${SBML4HUMANS_WEB_MEMORY:-512m}"
+    pids_limit: 96
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/ && wget -q -O /dev/null http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 5s
+    networks:
+      application:
+        ipv4_address: "${SBML4HUMANS_APP_PROXY_IP:-172.30.144.2}"

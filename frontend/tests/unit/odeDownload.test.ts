@@ -10,7 +10,7 @@ import {
   postFileOde,
 } from "@/api/client";
 
-const API = import.meta.env.VITE_API_URL;
+const API = "/api";
 
 function fileResponse(text: string, filename: string): Response {
   return new Response(text, {
@@ -51,9 +51,9 @@ describe("the downloads of the ODE system", () => {
   it("sends the source and the location of every other kind of report", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(fileResponse("x", "m.md")));
     vi.stubGlobal("fetch", fetchMock);
-    await getUrlOde("https://example.org/m.omex", "julia", "./a b.xml");
+    await getUrlOde("https://example.org/m.omex", "julia", "./a b.xml", "snapshot-token");
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `${API}/ode/url?url=https%3A%2F%2Fexample.org%2Fm.omex&format=julia&location=.%2Fa+b.xml`,
+      `${API}/ode/url?url=https%3A%2F%2Fexample.org%2Fm.omex&snapshot=snapshot-token&format=julia&location=.%2Fa+b.xml`,
     );
     await getUploadOde("abc", "r", "./m.xml");
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API}/ode/upload/abc?format=r&location=.%2Fm.xml`);
@@ -84,7 +84,7 @@ describe("the downloads of the ODE system", () => {
               warnings: [],
               info: {},
             }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
+            { status: 422, headers: { "Content-Type": "application/json" } },
           ),
         ),
       ),

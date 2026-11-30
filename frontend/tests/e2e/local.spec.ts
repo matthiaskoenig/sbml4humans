@@ -47,6 +47,7 @@ test("a token the local server does not know says how to get the report again", 
 }) => {
   await page.route("**/api/local/reports/*", (route) =>
     route.fulfill({
+      status: 404,
       contentType: "application/json",
       body: JSON.stringify({
         errors: ["There is no report for the token of this address (any more).", ""],

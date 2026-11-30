@@ -35,8 +35,8 @@ test("the notes of an element stay inside their box and keep only the allowed ma
 }) => {
   await page.goto("/");
   const appBar = page.getByTestId("app-bar");
-  const appBarBackground = await page.evaluate<string>(
-    "getComputedStyle(document.querySelector('[data-testid=app-bar]')).backgroundColor",
+  const appBarBackground = await appBar.evaluate(
+    (element) => element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor,
   );
   await page.getByTestId("home-tab-paste").click();
   await page.getByTestId("paste-input").fill(MODEL);
@@ -72,4 +72,39 @@ test("the notes of an element stay inside their box and keep only the allowed ma
 
   await expect(notes.getByTestId("notes-paragraph")).toBeVisible();
   await expect(notes.getByTestId("notes-image")).toBeVisible();
+});
+
+test("notes contact external image hosts only after the reader enables images", async ({
+  page,
+}) => {
+  const img = "https://notes.invalid/image.png";
+  const source = MODEL.replace(
+    "</body>",
+    `<img data-testid="external-note-image" src="${img}" /></body>`,
+  );
+  let observed = 0;
+  await page.route(img, (route) => {
+    observed++;
+    expect(route.request().headers().referer).toBeUndefined();
+    return route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+  });
+  await page.goto("/");
+  await page.getByTestId("home-tab-paste").click();
+  await page.getByTestId("paste-input").fill(source);
+  await page.getByTestId("paste-submit").click();
+  await expectReport(page);
+  await page.getByTestId("bar-model").click();
+  const panel = page.getByTestId("inspector");
+  await expect(panel.getByTestId("notes-load-images")).toBeVisible();
+  await expect(panel.getByTestId("external-note-image")).not.toHaveAttribute("src", img);
+  expect(observed).toBe(0);
+  await panel.getByTestId("notes-load-images").click();
+  await expect(panel.getByTestId("external-note-image")).toHaveAttribute("src", img);
+  await expect.poll(() => observed).toBe(1);
 });

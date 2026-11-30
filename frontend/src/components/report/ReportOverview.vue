@@ -13,8 +13,14 @@ import type { ReportIndex } from "@/report/index";
 import { modelOverview } from "@/report/model-overview";
 import { hasNotes } from "@/report/notes";
 import { skipWords } from "@/report/validationWords";
+import type { ValidationState } from "@/stores/report";
 
-const props = defineProps<{ index: ReportIndex; model: Model | null; location: string }>();
+const props = defineProps<{
+  index: ReportIndex;
+  model: Model | null;
+  location: string;
+  validationState?: ValidationState | null;
+}>();
 const validation = useValidationIndex();
 const failure = useValidationFailure();
 const modelLabel = typeEntry("Model")?.label ?? "Model";
@@ -51,7 +57,8 @@ const counts = computed(() => {
 const summary = computed(() => {
   if (failure.value) return { text: "Validation failed", hint: failure.value.message };
   const result = validation.value;
-  if (!result) return { text: "Checking…" };
+  if (!result)
+    return { text: props.validationState === "not-requested" ? "Not validated" : "Checking…" };
   const issues = Object.entries(result.issueCounts).flatMap(([severity, count]) => {
     if (!count) return [];
     const label = severity === "info" ? "info" : count === 1 ? severity : `${severity}s`;
