@@ -1,0 +1,41 @@
+{
+  "sources": {
+    "emscripten": {
+      "repository": "https://github.com/emscripten-core/emsdk.git",
+      "revision": "a7c808831a666cc903fedb906c171a718cd97341",
+      "version": "7.0.1"
+    },
+    "expat": {
+      "repository": "https://github.com/libexpat/libexpat.git",
+      "revision": "ed7fd9b9f5f6c1cf6186e6a6b2e52b648f4e5c19",
+      "version": "2.11.0+security"
+    },
+    "libsbml": {
+      "repository": "https://github.com/sbmlteam/libsbml.git",
+      "revision": "edb2588e90c2274b82a254e798764dd8342bec5d",
+      "version": "5.21.2"
+    },
+    "antimony": {
+      "repository": "https://github.com/sys-bio/antimony.git",
+      "revision": "f13a50bce91ff2d16ec4b6c5179a8d43edff9f9b",
+      "version": "3.3.0"
+    },
+    "sbmlnetwork": {
+      "repository": "https://github.com/sys-bio/SBMLNetwork.git",
+      "revision": "e4818e636c7cf382aed3c5dcf6ee2228a67533dc"
+    }
+  },
+  "parser": {
+    "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
+    "revision": "d78658e14727abc3896b3cb1affd7da76c3c57dc",
+    "reportContract": "report/1",
+    "sourceContract": "source/1",
+    "hostContract": "host/1"
+  },
+  "artifacts": {
+    "validator.mjs": "f86d1339b64fe4fe5d0461a401bf0a8ebd300396bfe59affa36719859ea5bab9",
+    "sbml4humans_validation.wasm": "26da6a79720f24fe42f544a067b1470cfe9787f91edfb62f4132beac2a6a3c0c",
+    "antimony.mjs": "8bfea06af3e41e7b94428365bc5c36b6aeb941d8d5e2a75e6b716398806d0d72",
+    "antimony.wasm": "0b351bed980aced3cc1a6393b39be9533197832290fcde67c9027ed2a1ae080e"
+  }
+}

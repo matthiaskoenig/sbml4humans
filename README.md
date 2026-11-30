@@ -3,7 +3,7 @@
 [![CI/CD](https://github.com/matthiaskoenig/sbml4humans/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matthiaskoenig/sbml4humans/actions/workflows/ci-cd.yml)
 [![PyPI version](https://img.shields.io/pypi/v/sbml4humans.svg)](https://pypi.org/project/sbml4humans/)
 [![Python versions](https://img.shields.io/pypi/pyversions/sbml4humans.svg)](https://pypi.org/project/sbml4humans/)
-[![Documentation](https://img.shields.io/badge/docs-sbml4humans-008080.svg)](https://matthiaskoenig.github.io/sbml4humans/)
+[![Documentation](https://img.shields.io/badge/docs-sbml4humans-008080.svg)](https://matthiaskoenig.github.io/sbml4humans/docs/)
 [![MIT License](https://img.shields.io/github/license/matthiaskoenig/sbml4humans.svg)](https://opensource.org/license/MIT)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22827237.svg)](https://doi.org/10.5281/zenodo.22827237)
 
@@ -19,9 +19,11 @@ A report carries the data model of the file: SBML Levels 1, 2 and 3, and the fou
 
 [![The repressilator workspace with a species selected in the network, element table and equations](docs/images/report-overview.png)](docs/images/report-overview.png)
 
+The application is a static site. Reports, libSBML validation and complete-model Antimony/code exports run in browser workers. There is no hosted Python API, upload store, Docker deployment or application-managed certificate setup. GitHub Pages can host the entire application.
+
 Use it at [sbml4humans.de](https://sbml4humans.de) with a file, a url or pasted SBML, or with one of the example models which ship with it.
 
-Or use it from python, where the report of a local file opens in your browser and the file never leaves your machine ([Reports from python](https://matthiaskoenig.github.io/sbml4humans/python/)):
+Or use it from python, where the report of a local file opens in your browser and the file never leaves your machine ([Reports from python](https://matthiaskoenig.github.io/sbml4humans/docs/python/)):
 
 ```python
 from sbml4humans import show
@@ -31,7 +33,7 @@ show("model.xml")
 
 ## Documentation
 
-The documentation is available at [matthiaskoenig.github.io/sbml4humans](https://matthiaskoenig.github.io/sbml4humans/): what [SBML](https://matthiaskoenig.github.io/sbml4humans/sbml/) is, how to [load a model](https://matthiaskoenig.github.io/sbml4humans/inputs/), how to [read a report](https://matthiaskoenig.github.io/sbml4humans/report/), the [reference](https://matthiaskoenig.github.io/sbml4humans/reference/) of every element type with its attributes, and, for contributors, the [development](https://matthiaskoenig.github.io/sbml4humans/development/) of the application.
+The documentation is available at [matthiaskoenig.github.io/sbml4humans](https://matthiaskoenig.github.io/sbml4humans/docs/): what [SBML](https://matthiaskoenig.github.io/sbml4humans/docs/sbml/) is, how to [load a model](https://matthiaskoenig.github.io/sbml4humans/docs/inputs/), how to [read a report](https://matthiaskoenig.github.io/sbml4humans/docs/report/), the [reference](https://matthiaskoenig.github.io/sbml4humans/docs/reference/) of every element type with its attributes, and, for contributors, the [development](https://matthiaskoenig.github.io/sbml4humans/docs/development/) of the application.
 
 If you have any questions or issues please [open an issue](https://github.com/matthiaskoenig/sbml4humans/issues).
 

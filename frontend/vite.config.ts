@@ -15,10 +15,6 @@ const previewCore = process.env.SBML4HUMANS_CORE_PREVIEW;
 const coreRoot = previewCore
   ? resolve(previewCore)
   : fileURLToPath(new URL("./vendor/sbml4humans-core", import.meta.url));
-const apiProxy = {
-  "/api": { target: process.env.SBML4HUMANS_DEV_API_ORIGIN || "http://127.0.0.1:1444" },
-};
-
 /** The version the footer shows, the `version` of `package.json`, which follows the version of
  * the backend package. */
 function version(): string {
@@ -44,9 +40,29 @@ function commit(): string {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode, command }) => ({
+  base: process.env.VITE_BASE_URL || "/",
   // a chunk above `CHUNK_SIZE_LIMIT` fails every build, the one of the CI among them
-  plugins: [vue(), tailwindcss(), chunkSizeLimit()],
+  plugins: [
+    vue(),
+    tailwindcss(),
+    ...(mode === "portable" ? [] : [chunkSizeLimit()]),
+    {
+      name: "sbml4humans:static-policy",
+      transformIndexHtml() {
+        return [
+          {
+            tag: "meta",
+            attrs: {
+              "http-equiv": "Content-Security-Policy",
+              content: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' http: https:${command === "serve" ? " ws: wss:" : ""}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`,
+            },
+            injectTo: "head-prepend",
+          },
+        ];
+      },
+    },
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(version()),
     __APP_COMMIT__: JSON.stringify(commit()),
@@ -55,15 +71,13 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
       { find: "@sbml4humans-runtime", replacement: coreRoot },
-      ...(previewCore
-        ? [
-            { find: /^@sbml4humans\/core$/, replacement: `${coreRoot}/index.mjs` },
-            { find: /^@sbml4humans\/core\/wasm$/, replacement: `${coreRoot}/wasm.mjs` },
-          ]
-        : []),
+      ...[
+        { find: /^@sbml4humans\/core$/, replacement: `${coreRoot}/index.mjs` },
+        { find: /^@sbml4humans\/core\/wasm$/, replacement: `${coreRoot}/wasm.mjs` },
+      ],
     ],
   },
-  worker: { format: "es" },
+  worker: { format: mode === "portable" ? "iife" : "es" },
   build: {
     chunkSizeWarningLimit: CHUNK_SIZE_LIMIT,
     rolldownOptions: {
@@ -88,10 +102,9 @@ export default defineConfig({
     port: 3456,
     host: true,
     strictPort: true,
-    proxy: apiProxy,
     fs: previewCore ? { allow: [root, coreRoot] } : undefined,
     // Browser-test builds must not reload the independent interactive explorer.
     watch: { ignored: ["**/dist-e2e/**", "**/dist-network/**", "**/test-results/**"] },
   },
-  preview: { port: 3456, host: true, strictPort: true, proxy: apiProxy },
-});
+  preview: { port: 3456, host: true, strictPort: true },
+}));

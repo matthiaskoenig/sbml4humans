@@ -2,38 +2,34 @@ import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as client from "@/api/client";
+import * as apiClient from "@/api/client";
+import { validateSource } from "@/parsing/services";
+const client = { ...apiClient, getExample: readSource, getExampleValidation: validateSource };
 import { readSource } from "@/parsing/reader";
 import { vTooltip } from "@/directives/tooltip";
 import ReportPage from "@/pages/ReportPage.vue";
 import { router } from "@/router";
-import { LOCAL_PING_INTERVAL, useReportStore } from "@/stores/report";
+import { useReportStore } from "@/stores/report";
 
 import { loadFixture, loadValidationFixture } from "./fixtures";
 
-vi.mock("@/parsing/reader", () => ({ readSource: vi.fn() }));
+vi.mock("@/parsing/reader", () => ({
+  readSource: vi.fn(),
+  readScopedMath: vi.fn(),
+  exportSource: vi.fn(),
+}));
+vi.mock("@/parsing/sources", () => ({
+  preferredSourceEntry: vi.fn(),
+  exampleSource: vi.fn(async () => new File(["sbml"], "model.xml")),
+  fetchModelSource: vi.fn(async () => new File(["sbml"], "model.xml")),
+}));
+vi.mock("@/parsing/services", () => ({ validateSource: vi.fn(), antimonySource: vi.fn() }));
 
 // Network drawing and its browser APIs are covered by the network tests.
 vi.mock("@/components/network/NetworkView.vue", () => ({
   __esModule: true,
   default: { render: () => null },
 }));
-
-vi.mock("@/api/client", async (importOriginal) => {
-  const original = await importOriginal<typeof client>();
-  return {
-    ...original,
-    getExample: vi.fn(),
-    postContent: vi.fn(),
-    getLocal: vi.fn(),
-    pingLocal: vi.fn(),
-    getUpload: vi.fn(),
-    getExampleValidation: vi.fn(),
-    getLocalValidation: vi.fn(),
-    getUploadValidation: vi.fn(),
-    postContentValidation: vi.fn(),
-  };
-});
 
 let wrapper: ReturnType<typeof mount> | null = null;
 
@@ -56,12 +52,7 @@ describe("ReportPage", () => {
     vi.mocked(client.getExample).mockReset();
     vi.mocked(readSource).mockReset();
     // a validation which never answers unless a test answers it
-    for (const request of [
-      client.getExampleValidation,
-      client.getLocalValidation,
-      client.getUploadValidation,
-      client.postContentValidation,
-    ]) {
+    for (const request of [client.getExampleValidation]) {
       vi.mocked(request)
         .mockReset()
         .mockReturnValue(new Promise(() => {}));
@@ -143,44 +134,6 @@ describe("ReportPage", () => {
     const page = await mountReport({ url: "" });
     expect(page.find("[data-testid=no-report]").exists()).toBe(true);
     expect(page.find("[data-testid=report-page]").exists()).toBe(false);
-  });
-
-  it("shows the report of an upload", async () => {
-    vi.mocked(client.getUpload).mockReset().mockResolvedValue(loadFixture("repressilator"));
-    const page = await mountReport({ upload: "upload1" });
-    expect(client.getUpload).toHaveBeenCalledWith("upload1", expect.any(AbortSignal));
-    expect(page.find("[data-testid=report-page]").exists()).toBe(true);
-  });
-
-  it("shows the report of a local token and keeps the local server alive while it is open", async () => {
-    vi.useFakeTimers();
-    vi.mocked(client.getLocal).mockReset().mockResolvedValue(loadFixture("repressilator"));
-    vi.mocked(client.pingLocal).mockReset().mockResolvedValue(undefined);
-    const page = await mountReport({ local: "token1" });
-    expect(client.getLocal).toHaveBeenCalledWith("token1", expect.any(AbortSignal));
-    expect(page.find("[data-testid=report-page]").exists()).toBe(true);
-
-    // the server ends itself when it is idle, so an open report says that it is still read
-    expect(client.pingLocal).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(LOCAL_PING_INTERVAL);
-    expect(client.pingLocal).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2 * LOCAL_PING_INTERVAL);
-    expect(client.pingLocal).toHaveBeenCalledTimes(3);
-    page.unmount();
-    wrapper = null;
-    await vi.advanceTimersByTimeAsync(2 * LOCAL_PING_INTERVAL);
-    expect(client.pingLocal).toHaveBeenCalledTimes(3);
-  });
-
-  it("does not ping for a report which is not a local one", async () => {
-    vi.useFakeTimers();
-    vi.mocked(client.pingLocal).mockReset();
-    vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
-    const store = useReportStore();
-    await store.loadContent("<sbml/>");
-    await mountReport();
-    await vi.advanceTimersByTimeAsync(3 * LOCAL_PING_INTERVAL);
-    expect(client.pingLocal).not.toHaveBeenCalled();
   });
 
   it("shows the report of pasted content on /report", async () => {

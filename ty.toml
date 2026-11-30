@@ -1,0 +1,9 @@
+[terminal]
+error-on-warning = true
+
+[[overrides]]
+include = ["tools/model.py"]
+
+[overrides.rules]
+incompatible-mutable-override = "ignore"
+incompatible-attribute-override = "ignore"

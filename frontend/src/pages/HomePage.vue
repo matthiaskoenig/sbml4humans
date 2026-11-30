@@ -15,7 +15,7 @@ import { isShareableModelUrl } from "@/report/sourceUrl";
 
 type Tab = "upload" | "url" | "paste";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "upload", label: "Upload" },
+  { id: "upload", label: "Open file" },
   { id: "url", label: "URL" },
   { id: "paste", label: "Paste" },
 ];
@@ -111,8 +111,7 @@ async function submit(load: () => Promise<boolean>, route: { url?: string } = {}
       </div>
       <template v-else>
         <p v-if="tab !== 'url'" class="mb-3 text-sm text-gray-600">
-          Reports are built in this browser. Server validation and code exports send the model to
-          the server when requested.
+          Reports, validation and code exports run in this browser. Model files stay on your device.
         </p>
         <FileUpload
           v-if="tab === 'upload'"

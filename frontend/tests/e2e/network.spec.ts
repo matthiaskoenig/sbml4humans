@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { mockExample, mockAnnotations } from "./browserFixtures";
+import { expect, test, type Page } from "./test";
 import { readFileSync } from "node:fs";
 
 import { search } from "./helpers";
@@ -48,7 +49,9 @@ test("splits eligible cofactors only after confirmation and merges in place", as
   await expect(clones).toHaveCount(3);
   await clones.last().click();
   await expect(page.getByTestId("inspector")).toContainText(species.id);
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(species.pk);
   await page.getByTestId("network-relationships").click();
   await expect(page.getByTestId("network-cofactor-selected")).toHaveText("Merge cofactor");
   await page.getByTestId("network-cofactor-selected").click();
@@ -63,9 +66,7 @@ test("complete graph includes the SBML document and every model definition", asy
   const response = JSON.parse(
     readFileSync(new URL("../fixtures/model_definitions.json", import.meta.url), "utf8"),
   );
-  await page.route("**/api/examples/model_definitions", (route) =>
-    route.fulfill({ json: response }),
-  );
+  await mockExample(page, "model_definitions", response);
   await page.goto("/examples/model_definitions?view=network&network=all");
   await page.getByTestId("network-objects-toggle").click();
   await filterObjects(page, "SBMLDocument");
@@ -75,30 +76,19 @@ test("complete graph includes the SBML document and every model definition", asy
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/validation/**", (route) => route.fulfill({ json: validation }));
-  await page.route("**/api/examples/**", async (route) => {
-    if (route.request().url().includes("validation")) return route.fulfill({ json: validation });
-    return route.fulfill({ json: report });
-  });
-  await page.route(/\/api\/annotation_resource\?/, (route) => {
-    const resource = new URL(route.request().url()).searchParams.get("resource")!;
-    return route.fulfill({
-      json: {
-        resource,
-        collection: resource.includes("SBO:")
-          ? { prefix: "sbo" }
-          : resource.includes("uniprot/")
-            ? { prefix: "uniprot" }
-            : null,
-        ontology: resource.includes("SBO:")
-          ? { ontology: "sbo", label: "polypeptide chain" }
-          : null,
-        uniprot: resource.includes("uniprot/P03023") ? { name: "Lactose operon repressor" } : null,
-        errors: [],
-        warnings: [],
-      },
-    });
-  });
+  await mockExample(page, "BIOMD0000000012", report, validation);
+  await mockAnnotations(page, (resource) => ({
+    resource,
+    collection: resource.includes("SBO:")
+      ? { prefix: "sbo" }
+      : resource.includes("uniprot/")
+        ? { prefix: "uniprot" }
+        : null,
+    ontology: resource.includes("SBO:") ? { ontology: "sbo", label: "polypeptide chain" } : null,
+    uniprot: resource.includes("uniprot/P03023") ? { name: "Lactose operon repressor" } : null,
+    errors: [],
+    warnings: [],
+  }));
 });
 
 test("renders Cosmos and shares selection with the existing inspector and tables", async ({
@@ -108,7 +98,7 @@ test("renders Cosmos and shares selection with the existing inspector and tables
   page.on("pageerror", (error) => failures.push(error.message));
   let reports = 0;
   page.on("request", (request) => {
-    if (/\/api\/examples\/BIOMD0000000012$/.test(request.url())) reports++;
+    if (request.url().includes("data/fixture-model-")) reports++;
   });
   await page.goto("/examples/BIOMD0000000012?view=network");
   await expect(page.getByTestId("network-view")).toBeVisible();
@@ -120,7 +110,11 @@ test("renders Cosmos and shares selection with the existing inspector and tables
   await page.getByTestId("network-objects-toggle").click();
   await filterObjects(page, species.id);
   await page.getByTestId("network-object").filter({ hasText: species.id }).first().click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .toBe(species.pk);
   await expect(page.getByTestId("inspector")).toContainText(species.id);
   await page.getByTestId("inspector-close").click();
   await expect(page.getByTestId("inspector")).toHaveCount(0);
@@ -138,7 +132,9 @@ test("renders Cosmos and shares selection with the existing inspector and tables
   await page.getByTestId("view-network").click();
   await expect(page.getByTestId("network-view")).toBeVisible();
   await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(species.pk);
   expect(reports).toBe(1);
   expect(failures).toEqual([]);
 });
@@ -153,7 +149,9 @@ test("changes projections and styles without losing selection", async ({ page })
   await expect(page.getByTestId("network-canvas")).toHaveCSS("background-color", "rgb(23, 33, 43)");
   await page.getByTestId("network-labels").uncheck();
   await expect(page.getByTestId("inspector")).toContainText(species.id);
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(species.pk);
   await page.getByTestId("view-tables").click();
   await page.getByTestId("view-network").click();
   await expect(page.getByTestId("network-kind")).toHaveValue("kinetic");
@@ -185,11 +183,7 @@ test("keeps inspection available when WebGL cannot start", async ({ page }) => {
 test("resolved graph labels share the report annotation cache", async ({ page }) => {
   let requests = 0;
   page.on("request", (request) => {
-    if (
-      request.url().includes("/annotation_resource?") &&
-      new URL(request.url()).searchParams.get("resource")?.includes("uniprot/P03023")
-    )
-      requests++;
+    if (request.url().includes("rest.uniprot.org/uniprotkb/P03023.json")) requests++;
   });
   await page.goto("/examples/BIOMD0000000012?view=network");
   await page.getByTestId("network-objects-toggle").click();
@@ -245,7 +239,7 @@ test("complete graph opens archive boundary objects in their own report entry", 
   const edge = source[1].report.linkGraph.edges.find(
     (edge) => edge.targetEntry && edge.targetEntry !== source[0],
   )!;
-  await page.route("**/api/examples/comp_models", (route) => route.fulfill({ json: response }));
+  await mockExample(page, "comp_models", response);
   await page.goto(
     `/examples/comp_models?view=network&network=all&entry=${encodeURIComponent(source[0])}`,
   );
@@ -255,8 +249,18 @@ test("complete graph opens archive boundary objects in their own report entry", 
   );
   await expect(target).toBeVisible();
   await target.click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("entry")).toBe(edge.targetEntry);
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBe(edge.target);
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get(
+        "entry",
+      ),
+    )
+    .toBe(edge.targetEntry);
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .toBe(edge.target);
   await expect(page.getByTestId("inspector")).toBeVisible();
 });
 
@@ -284,7 +288,7 @@ test("clears old GPU objects when switching to an empty model and can switch bac
   const response = JSON.parse(
     readFileSync(new URL("../fixtures/fan_out.json", import.meta.url), "utf8"),
   );
-  await page.route("**/api/examples/fan_out", (route) => route.fulfill({ json: response }));
+  await mockExample(page, "fan_out", response);
   await page.goto("/examples/fan_out?view=network&network=kinetic");
   await expect(page.getByTestId("network-canvas").locator("canvas")).toBeVisible();
   await page.getByTestId("model-select").selectOption("d0");
@@ -387,7 +391,11 @@ test("an optional search filter dims the graph in place and leaves dimmed nodes 
   await expect(page.getByTestId("network-status")).toHaveCount(0);
   await page.getByTestId("network-locate").click();
   await page.getByTestId("inspector-close").click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBeNull();
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .toBeNull();
   await canvas.evaluate((element) => element.setAttribute("data-original-canvas", "true"));
 
   const labels = page.getByTestId("viewer-labels");
@@ -446,7 +454,9 @@ test("focuses declared relationships and reversibly folds the selected compartme
   await focus("producers");
   await expect(page.getByTestId("network-scope")).toContainText("Producers of LacI protein");
   await expect(page.getByTestId("network-scope")).toContainText("2 / 18 objects");
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(species.pk);
   await focus("one-hop");
   await expect(page.getByTestId("network-scope")).toContainText("4 / 18 objects");
   await focus("two-hop");
@@ -466,7 +476,9 @@ test("focuses declared relationships and reversibly folds the selected compartme
   await ready();
   await expect(cell).toHaveAttribute("aria-expanded", "true");
   await expect(counts).toHaveText("18 objects · 18 links");
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(species.pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(species.pk);
 });
 
 test("reveals a parameter in the smallest graph and supports keyboard pan and selection", async ({
@@ -477,7 +489,9 @@ test("reveals a parameter in the smallest graph and supports keyboard pan and se
   await page.getByTestId("network-reveal").click();
   await expect(page.getByTestId("network-kind")).toHaveValue("kinetic");
   await expect(page.getByTestId("network-status")).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(parameter);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(parameter);
   await expect(page.getByTestId("inspector-id")).toHaveText("eff");
 
   const stage = page.getByTestId("network-canvas");
@@ -498,7 +512,11 @@ test("reveals a parameter in the smallest graph and supports keyboard pan and se
   await stage.press("n");
   await expect(page.getByTestId("network-keyboard-object")).toContainText("Enter to inspect");
   await stage.press("Enter");
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).not.toBe(parameter);
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .not.toBe(parameter);
 });
 
 test("pressing a draggable glyph updates every dashboard panel before release", async ({
@@ -523,7 +541,11 @@ test("pressing a draggable glyph updates every dashboard panel before release", 
   await page.mouse.move(x, y);
   await page.mouse.down();
   try {
-    await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBe(pk);
+    await expect
+      .poll(() =>
+        new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+      )
+      .toBe(pk);
     await expect(page.getByTestId("inspector-id")).toHaveText(species.id);
     await expect(tables.locator(`tr[data-pk=${target}]`)).toHaveAttribute("aria-selected", "true");
     const symbol = page
@@ -536,5 +558,7 @@ test("pressing a draggable glyph updates every dashboard panel before release", 
     await page.mouse.up();
   }
   await expect(canvas).toHaveAttribute("data-original-canvas", "true");
-  expect(new URL(page.url()).searchParams.get("pk")).toBe(pk);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+  ).toBe(pk);
 });

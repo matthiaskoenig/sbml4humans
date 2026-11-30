@@ -1,11 +1,11 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./test";
 
 import { expectReport, focusTables, openExample, search } from "./helpers";
 
 /** The cells of the nested tables of the inspector whose content covers more than one line. */
 function wrappedCells(column: Locator): Promise<string[]> {
   return column.evaluate((element) => {
-    const view = element.ownerDocument.defaultView;
+    const view = element.ownerDocument.defaultView!;
     // the empty cell which closes a table of aligned columns holds nothing to wrap
     return [...element.querySelectorAll('[data-testid="nested-table"] tbody td:not([aria-hidden])')]
       .filter((cell) => {
@@ -15,7 +15,7 @@ function wrappedCells(column: Locator): Promise<string[]> {
         const line = parseFloat(view.getComputedStyle(cell).lineHeight);
         return content.getBoundingClientRect().height > 1.5 * line;
       })
-      .map((cell) => cell.textContent.trim());
+      .map((cell) => (cell.textContent ?? "").trim());
   });
 }
 
@@ -212,6 +212,10 @@ test("the header of the inspector keeps a long type on one line at a laptop widt
     await page.goto(
       "/examples/fbc_constraints_v3%20(fbc_constraints_v3.xml)?view=tables&pk=fbc_constraints_v3/UserDefinedConstraintComponent:ratio_v1",
     );
+    // Exercise the wider font installed on CI even when the local default is narrower.
+    await page.addStyleTag({
+      content: '[data-testid="inspector-header"] { font-family: "DejaVu Sans", sans-serif; }',
+    });
     const header = page.getByTestId("inspector-header");
     await expect(header.getByTestId("inspector-type")).toHaveText("UserDefinedConstraintComponent");
     return header.evaluate((element) => {

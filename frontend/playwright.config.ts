@@ -14,9 +14,8 @@ export default defineConfig({
   fullyParallel: true,
   // a report is built by the one backend of the tests and rendered by a browser per worker, both
   // CPU bound: half the cores leave the machine room for the backend and for itself
-  workers: "50%",
+  workers: 4,
   // the backend builds the report of every example the specs open before they run
-  globalSetup: "./tests/e2e/globalSetup.ts",
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {

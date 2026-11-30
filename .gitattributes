@@ -1,0 +1,8 @@
+# Frozen upstream model bytes are verified by catalog SHA256, never normalized.
+frontend/public/data/models/** -text -diff -whitespace linguist-vendored
+frontend/public/licenses/** -text -whitespace linguist-vendored
+python/licenses/** -text -whitespace linguist-vendored
+
+# Generated native browser libraries retain source pins and separate checksums.
+frontend/src/parsing/native/*.mjs -diff -whitespace linguist-generated
+frontend/src/parsing/native/*.wasm binary linguist-generated

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("maps node and edge table values without losing selection, positions or the default style", async ({
   page,

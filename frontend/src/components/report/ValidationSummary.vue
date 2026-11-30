@@ -39,7 +39,7 @@ const tooltip = computed(() => conceptEntry("validation")?.summary);
 const skippedText = computed(() => {
   const reason = skipped.value;
   if (reason === null) return undefined;
-  return skipWords(reason, validation.value?.reloadable !== false).short;
+  return skipWords(reason).short;
 });
 
 /** "error" and "warning" are the severities of libsbml, the values the glossary lists for
@@ -52,15 +52,15 @@ function words(count: number, severity: "error" | "warning"): string {
 <template>
   <button
     v-if="state === 'not-requested'"
-    v-tooltip.bottom="'Not validated. Send the model to the server to validate it.'"
+    v-tooltip.bottom="'Not validated. Run libSBML validation in this browser.'"
     class="flex shrink-0 items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 text-xs whitespace-nowrap text-gray-700 hover:bg-gray-100"
     type="button"
-    aria-label="Not validated. Send model to server for validation."
+    aria-label="Not validated. Run validation in this browser."
     data-testid="validation-not-requested"
     @click="emit('validate')"
   >
     <ClipboardCheckIcon class="size-3.5" aria-hidden="true" />
-    <span>Validate on server</span>
+    <span>Validate</span>
   </button>
   <!-- a narrow window keeps the counts and leaves the words out, the name of a chip keeps both -->
   <span

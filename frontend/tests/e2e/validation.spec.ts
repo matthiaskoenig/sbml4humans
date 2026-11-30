@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+/// <reference lib="dom" />
+import { expect, type Page, test } from "./test";
 
 import { fanOut, openExample, paste, query } from "./helpers";
 
@@ -154,103 +155,70 @@ test.describe("the validation of other documents", () => {
   });
 });
 
-test.describe("the validation answered after the report", () => {
-  test("shows a quiet chip while it runs, then the counts and the marks", async ({ page }) => {
-    // the validation answers when the test lets it, so that the pending state is observed
+test.describe("validation runs independently in the browser", () => {
+  test("keeps the report usable while its validator loads", async ({ page }) => {
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/api/validation/examples/**", async (route) => {
+    await page.route("**/sbml4humans_validation-*.wasm", async (route) => {
       await released;
       await route.continue();
     });
     await openExample(page, EXAMPLE);
-
     const pending = page.getByTestId("validation-pending");
     await expect(pending).toBeVisible();
     await expect(pending).toHaveAccessibleName("validating");
-    await expect(pending).toHaveText("validating");
-    // the report is there, its validation is not
     await expect(page.locator('tbody tr[data-pk$="Parameter:k1"]')).toBeVisible();
     await expect(page.getByTestId("validation-summary")).toHaveCount(0);
-    await expect(page.getByTestId("row-issue")).toHaveCount(0);
-    await expect(page.getByTestId("bar-model").getByTestId("severity-error")).toHaveCount(0);
-
     release();
     await expectValidated(page);
     await expect(page.getByTestId("validation-errors")).toHaveText("1 error");
     await expect(
       page.locator('tbody tr[data-pk$="Parameter:k1"]').getByTestId("row-issue"),
     ).toBeVisible();
-    await expect(page.getByTestId("bar-model").getByTestId("severity-error")).toBeVisible();
   });
 
-  test("a validation which failed says so, with its message", async ({ page }) => {
-    const message = "the validation of the test failed";
-    await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({ status: 500, json: { errors: [message], warnings: [], info: {} } }),
+  test("a missing browser library leaves the report and exposes its failure", async ({ page }) => {
+    await page.route("**/sbml4humans_validation-*.wasm", (route) =>
+      route.fulfill({ status: 404, body: "" }),
     );
     await openExample(page, EXAMPLE);
-
     const failed = page.getByTestId("validation-failed");
     await expect(failed).toHaveText("validation failed");
-    await expect(failed).toHaveAccessibleName("validation failed");
-    expect(await tooltipOf(page, "validation-failed")).toContain(message);
-    // the report stays, without marks
-    await expect(page.getByTestId("validation-summary")).toHaveCount(0);
-    await expect(page.getByTestId("row-issue")).toHaveCount(0);
+    expect(await tooltipOf(page, "validation-failed")).toContain(
+      "browser library could not be loaded",
+    );
     await expect(page.locator('tbody tr[data-pk$="Parameter:k1"]')).toBeVisible();
-  });
-
-  test("a validation which failed shows its details in the inspector of the document", async ({
-    page,
-  }) => {
-    await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({
-        status: 500,
-        json: {
-          errors: ["the validation of the test failed", "Traceback (most recent call last)"],
-          warnings: [],
-          info: {},
-        },
-      }),
-    );
-    await openExample(page, EXAMPLE);
-
-    await page.getByTestId("validation-failed").click();
-    const failure = page.getByTestId("inspector").getByTestId("validation-failure");
-    await expect(failure.getByTestId("validation-failure-message")).toContainText(
-      "the validation of the test failed",
-    );
-    await expect(failure.getByTestId("validation-failure-traceback")).toHaveCount(0);
-    await failure.getByTestId("validation-failure-toggle").click();
-    await expect(failure.getByTestId("validation-failure-traceback")).toHaveText(
-      "Traceback (most recent call last)",
+    await failed.click();
+    await expect(page.getByTestId("validation-failure-message")).toContainText(
+      "browser library could not be loaded",
     );
   });
 
-  test("a validation the proxy refuses for its rate limit is busy", async ({ page }) => {
-    // nginx answers a client beyond its limits with 429 and a page of its own
-    await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({
-        status: 429,
-        contentType: "text/html",
-        body: "<html><head><title>429 Too Many Requests</title></head></html>",
-      }),
-    );
+  test("a worker crash is distinguished from a valid model", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Base = Worker;
+      globalThis.Worker = class extends Base {
+        private validator: boolean;
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          this.validator = String(url).includes("validation-worker");
+        }
+        override postMessage(
+          message: unknown,
+          transfer?: Transferable[] | StructuredSerializeOptions,
+        ): void {
+          if (this.validator && (message as { module?: unknown }).module) {
+            queueMicrotask(() => this.dispatchEvent(new ErrorEvent("error")));
+            return;
+          }
+          super.postMessage(
+            message,
+            Array.isArray(transfer) ? transfer : (transfer?.transfer ?? []),
+          );
+        }
+      };
+    });
     await openExample(page, EXAMPLE);
-
-    const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
-    await expect(skipped).toHaveAttribute("data-reason", "busy");
-    await expect(page.getByTestId("validation-failed")).toHaveCount(0);
-    expect(await tooltipOf(page, "validation-skipped")).toContain("reload the report later");
-  });
-
-  test("a check which crashed says that it ended abnormally", async ({ page }) => {
-    await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({ status: 200, json: { entries: {}, skipped: "crashed" } }),
-    );
-    await openExample(page, EXAMPLE);
-
     const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
     await expect(skipped).toHaveAttribute("data-reason", "crashed");
     expect(await tooltipOf(page, "validation-skipped")).toContain("ended abnormally");
@@ -261,42 +229,5 @@ test.describe("the validation answered after the report", () => {
         .getByTestId("validation-list")
         .getByTestId("validation-skipped"),
     ).toContainText("ended abnormally");
-  });
-
-  test("a busy server asks to reload the report of an example later", async ({ page }) => {
-    await page.route("**/api/validation/examples/**", (route) =>
-      route.fulfill({ status: 200, json: { entries: {}, skipped: "busy" } }),
-    );
-    await openExample(page, EXAMPLE);
-
-    const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
-    await expect(skipped).toHaveAttribute("data-reason", "busy");
-    expect(await tooltipOf(page, "validation-skipped")).toContain("reload the report later");
-    await skipped.click();
-    const note = page
-      .getByTestId("inspector")
-      .getByTestId("validation-list")
-      .getByTestId("validation-skipped");
-    await expect(note).toHaveAttribute("data-reason", "busy");
-    await expect(note).toContainText("Reload the report later");
-  });
-
-  test("a busy server asks to load pasted content again later", async ({ page }) => {
-    await page.route("**/api/validation/content", (route) =>
-      route.fulfill({ status: 200, json: { entries: {}, skipped: "busy" } }),
-    );
-    await paste(page, fanOut(1, 1));
-    await page.getByTestId("validation-not-requested").click();
-
-    const skipped = page.getByTestId("validation-summary").getByTestId("validation-skipped");
-    await expect(skipped).toHaveAttribute("data-reason", "busy");
-    expect(await tooltipOf(page, "validation-skipped")).toContain("load it again later");
-    await skipped.click();
-    await expect(
-      page
-        .getByTestId("inspector")
-        .getByTestId("validation-list")
-        .getByTestId("validation-skipped"),
-    ).toContainText("Load it again later");
   });
 });

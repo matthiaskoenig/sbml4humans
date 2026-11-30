@@ -1,6 +1,6 @@
 [project]
 site_name = "SBML4Humans"
-site_url = "https://matthiaskoenig.github.io/sbml4humans/"
+site_url = "https://matthiaskoenig.github.io/sbml4humans/docs/"
 site_description = "Interactive, human readable reports of SBML models"
 site_author = "Matthias König"
 
@@ -91,7 +91,7 @@ nav = [
   { "References" = "references.md" },
   { "Release notes" = "release-notes.md" },
   { "Development" = "development.md" },
-  { "Native runtime" = "native-runtime.md" },
+  { "Browser runtimes" = "native-runtime.md" },
 ]
 
 [project.theme]

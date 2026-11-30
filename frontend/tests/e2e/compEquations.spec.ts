@@ -1,9 +1,10 @@
+import { portableReport } from "./portable";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { expectReport, focusTables, paste, query } from "./helpers";
 
 const source = readFileSync(
-  new URL("../../../backend/tests/data/standard_comp.xml", import.meta.url),
+  new URL("../../../tests/data/standard_comp.xml", import.meta.url),
   "utf8",
 );
 
@@ -47,26 +48,21 @@ test("definition links synchronize selection and equations, including nested def
 
 test("bookmarked canonical definition selections infer their model without a model query", async ({
   page,
-  request,
 }) => {
-  const response = await request.post("/api/upload", {
-    multipart: {
-      source: {
-        name: "standard_comp.xml",
-        mimeType: "application/xml",
-        buffer: Buffer.from(source),
-      },
-    },
-  });
-  expect(response.ok()).toBe(true);
-  const uploaded = (await response.json()) as { id: string };
-  await page.goto(
-    `/report?upload=${uploaded.id}&pk=${encodeURIComponent("standard_decay/Model:standard_decay")}&view=equations`,
+  const portable = portableReport(
+    new URL("../../../tests/data/standard_comp.xml", import.meta.url).pathname,
   );
-  await expectReport(page);
-  await expect(page.getByTestId("model-select")).toHaveValue("standard_decay");
-  await expect(page.getByTestId("equations-odeSystem").getByTestId("equations-count")).toHaveText(
-    "1",
-  );
-  await expect(page.getByTestId("inspector-id")).toHaveText("standard_decay");
+  try {
+    await page.goto(
+      `${portable.url}#/report?pk=${encodeURIComponent("standard_decay/Model:standard_decay")}&view=equations`,
+    );
+    await expectReport(page);
+    await expect(page.getByTestId("model-select")).toHaveValue("standard_decay");
+    await expect(page.getByTestId("equations-odeSystem").getByTestId("equations-count")).toHaveText(
+      "1",
+    );
+    await expect(page.getByTestId("inspector-id")).toHaveText("standard_decay");
+  } finally {
+    portable.cleanup();
+  }
 });

@@ -1,11 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { expectReport, paste } from "./helpers";
 
-const model = readFileSync(
-  new URL("../../../backend/tests/data/decay.cellml", import.meta.url),
-  "utf8",
-);
+const model = readFileSync(new URL("../../../tests/data/decay.cellml", import.meta.url), "utf8");
 
 test.use({
   launchOptions: {
@@ -100,8 +97,9 @@ test("Physiome collection has usable CellML cards, source links and explicit una
     (await card.getByTestId("physiome-open").getAttribute("href"))!,
     "http://localhost",
   );
-  expect(target.pathname).toBe("/report");
-  expect(target.searchParams.get("url")).toContain(
+  const route = new URL(target.hash.slice(1), "https://static.example");
+  expect(route.pathname).toBe("/report");
+  expect(route.searchParams.get("url")).toContain(
     "/@@rawfile/c70f8962407db00673f1fdcac9f35a2593781c17/noble_1962.cellml",
   );
   await expect(card.getByTestId("physiome-open").locator("img")).toHaveCount(1);

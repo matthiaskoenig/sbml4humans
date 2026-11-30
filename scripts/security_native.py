@@ -47,7 +47,7 @@ def checkout(repository: str, revision: str, destination: Path) -> None:
 
 def libsbml_pin() -> dict[str, str]:
     """Load the exact source revision of the statically linked C++ library."""
-    return read_json(ROOT / "backend/libsbml-source.json")
+    return read_json(ROOT / "browser-source.json")["libsbml"]
 
 
 def prepare(source: Path) -> None:
@@ -108,7 +108,10 @@ def audit(source: Path, output: Path) -> int:
     findings = []
     pin = read_json(ROOT / "parser-source.json")
     libsbml = libsbml_pin()
-    revisions = {row["revision"]: row["repository"] for row in (pin, libsbml)}
+    browser = read_json(ROOT / "browser-source.json")
+    revisions = {
+        row["revision"]: row["repository"] for row in (pin, libsbml, *browser.values())
+    }
     for package in lock["package"]:
         location = package.get("source", "")
         if location.startswith("git+"):
@@ -129,16 +132,6 @@ def audit(source: Path, output: Path) -> int:
     return int(any(row["advisories"] for row in findings))
 
 
-def add_image_component(path: Path) -> None:
-    """Add the verified statically linked libSBML to the backend's image SBOM."""
-    inventory = read_json(path)
-    component = libsbml_component()
-    components = inventory.setdefault("components", [])
-    if component["bom-ref"] not in {row.get("bom-ref") for row in components}:
-        components.append(component)
-    save_json(path, inventory)
-
-
 def main() -> int:
     """Run a specific native inventory task."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -148,16 +141,12 @@ def main() -> int:
     check = sub.add_parser("audit")
     check.add_argument("source", type=Path)
     check.add_argument("output", type=Path)
-    image = sub.add_parser("add-image-component")
-    image.add_argument("sbom", type=Path)
     args = parser.parse_args()
     match args.command:
         case "prepare":
             prepare(args.source)
         case "audit":
             return audit(args.source, args.output)
-        case "add-image-component":
-            add_image_component(args.sbom)
     return 0
 
 

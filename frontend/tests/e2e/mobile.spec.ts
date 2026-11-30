@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 import { openExample } from "./helpers";
 
@@ -80,7 +80,9 @@ test.describe("the report page of a phone", () => {
     await openExample(page, REPRESSILATOR);
     await expect(page.getByTestId("tables")).toBeVisible();
     await expect(page.getByTestId("inspector")).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get("pk")).toBeNull();
+    expect(
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    ).toBeNull();
   });
 
   test("shows the inspector in place of the tables and returns to them", async ({ page }) => {

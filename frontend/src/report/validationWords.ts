@@ -10,7 +10,7 @@ export interface SkipWords {
 
 const PREFIX = "libsbml did not check this document:";
 
-const WORDS: Record<Exclude<EntrySkip, "busy">, SkipWords> = {
+const WORDS: Record<EntrySkip, SkipWords> = {
   expandedSize: {
     short: `${PREFIX} its comp submodels expand it beyond the size which is checked`,
     long: `${PREFIX} its comp submodels expand it to more elements than are checked in a bounded time. Only the errors of reading the file are listed.`,
@@ -25,7 +25,7 @@ const WORDS: Record<Exclude<EntrySkip, "busy">, SkipWords> = {
   },
   crashed: {
     short: `${PREFIX} the check ended abnormally`,
-    long: `${PREFIX} the process of the check ended abnormally on the server.`,
+    long: `${PREFIX} the browser worker ended abnormally.`,
   },
   unanswered: {
     short: `${PREFIX} the validation answered nothing for it`,
@@ -33,21 +33,7 @@ const WORDS: Record<Exclude<EntrySkip, "busy">, SkipWords> = {
   },
 };
 
-/** A busy server is asked again by a reload, unless the source is a file or pasted content, which
- * a reload loses (`ValidationIndex.reloadable`). */
-function busyWords(reloadable: boolean): SkipWords {
-  return reloadable
-    ? {
-        short: `${PREFIX} the server was busy, reload the report later to try again`,
-        long: `${PREFIX} the server was busy with other validations. Reload the report later to try again.`,
-      }
-    : {
-        short: `${PREFIX} the server was busy, load it again later to try again`,
-        long: `${PREFIX} the server was busy with other validations. Load it again later to try again.`,
-      };
-}
-
 /** The words of why a document was not checked. */
-export function skipWords(reason: EntrySkip, reloadable: boolean): SkipWords {
-  return reason === "busy" ? busyWords(reloadable) : WORDS[reason];
+export function skipWords(reason: EntrySkip): SkipWords {
+  return WORDS[reason];
 }

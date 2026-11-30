@@ -1,11 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 import { expectReport, focusTables, focusView, query, REPOSITORY } from "./helpers";
 
-const MINIMAL = `${REPOSITORY}backend/sbml4humans/resources/examples/minimal_model.xml`;
-const ARCHIVE = `${REPOSITORY}backend/sbml4humans/resources/omex/CompModels.omex`;
+const MINIMAL = `${REPOSITORY}frontend/public/data/models/examples/minimal_model.xml`;
+const ARCHIVE = `${REPOSITORY}frontend/public/data/models/examples/CompModels.omex`;
 
 test.beforeEach(async ({ page }) => {
   // A local parse must succeed even when server report construction is unavailable.
@@ -89,16 +89,12 @@ test("cancels parser startup and can load again", async ({ page }) => {
 });
 
 test("allows worker WebAssembly under the production script policy", async ({ page }) => {
-  const header = readFileSync(`${REPOSITORY}caddy/shared.caddy`, "utf8");
-  const policy = /header \?Content-Security-Policy "([^"]+)"/.exec(header)![1]!;
-  await page.route("**/", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), "content-security-policy": policy },
-    });
-  });
   await page.goto("/");
+  const policy = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute("content");
+  expect(policy).toContain("'wasm-unsafe-eval'");
+  expect(policy).not.toContain("'unsafe-eval'");
   await page.getByTestId("file-input").setInputFiles(MINIMAL);
   await expectReport(page);
 });

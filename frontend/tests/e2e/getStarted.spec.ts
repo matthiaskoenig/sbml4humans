@@ -1,13 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("starts with the Repressilator, then offers the wider examples catalog", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Get started", exact: true })).toBeVisible();
   const explore = page.getByRole("link", { name: "Explore the Repressilator", exact: true });
-  await expect(explore).toHaveAttribute("href", "/examples/BIOMD0000000012");
+  await expect(explore).toHaveAttribute("href", "#/examples/BIOMD0000000012");
   await expect(page.getByRole("link", { name: "Browse examples", exact: true })).toHaveAttribute(
     "href",
-    "/examples",
+    "#/examples",
   );
   await explore.click();
   await expect(page.getByTestId("explorer-workspace")).toBeVisible();

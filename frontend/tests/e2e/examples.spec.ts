@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 import { expectReport } from "./helpers";
 
@@ -17,12 +17,11 @@ test("the examples page lists the examples and opens one", async ({ page }) => {
   await expectReport(page);
 });
 
-test("an unknown example shows the api error", async ({ page }) => {
+test("an unknown example shows a catalog error", async ({ page }) => {
   await page.goto("/examples/nope");
   await expect(page.getByTestId("error-message")).toHaveText(
-    "The requested source does not exist or has expired.",
+    "This example is not in the static catalog.",
   );
-  // The public API omits identifiers and tracebacks from its error response.
   await expect(page.getByTestId("error-traceback-toggle")).toHaveCount(0);
 });
 
@@ -94,9 +93,9 @@ test("bundled examples remain available while the repository catalog loads and f
 }) => {
   let publishCatalog!: () => void;
   const catalogReady = new Promise<void>((resolve) => (publishCatalog = resolve));
-  await page.route("**/api/example-catalog", async (route) => {
+  await page.route("**/data/repositories.json", async (route) => {
     await catalogReady;
-    await route.fulfill({ json: { repositories } });
+    await route.fulfill({ json: repositories });
   });
   await page.goto("/examples");
   await expect(page.getByTestId("examples-section-biomodels")).toBeVisible();
@@ -126,29 +125,22 @@ test("bundled examples remain available while the repository catalog loads and f
   await expect(page.getByTestId("repository-card")).toHaveCount(3);
 });
 
-test("resolves releases on demand and opens the selected immutable archive", async ({ page }) => {
-  let requested = 0;
+test("opens indexed immutable archives and offers choices for multiple files", async ({ page }) => {
   const single = release("pbpk-test", ["model.omex"]);
   const multiple = release("tissue-test", ["liver.omex", "fasted.omex"]);
-  await page.route("**/api/example-catalog", (route) => route.fulfill({ json: { repositories } }));
-  await page.route("**/api/example-catalog/*/latest", (route) => {
-    requested++;
-    const isSingle = route.request().url().includes("/pbpk-test/");
-    return route.fulfill({ json: isSingle ? single : multiple });
-  });
-  await page.route(/\/api\/url\?/, (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: readFileSync(new URL("../fixtures/repressilator.json", import.meta.url), "utf8"),
-    }),
+  const catalog = repositories.map((model, index) => ({
+    ...model,
+    release: index === 0 ? single : multiple,
+  }));
+  await page.route("**/data/repositories.json", (route) => route.fulfill({ json: catalog }));
+  const model = readFileSync(
+    new URL("../../public/data/models/examples/BIOMD0000000012_urn.xml", import.meta.url),
   );
-  await page.route(/\/api\/validation\/url\?/, (route) =>
+  await page.route("https://github.com/example/**/releases/download/**", (route) =>
     route.fulfill({
-      contentType: "application/json",
-      body: readFileSync(
-        new URL("../fixtures/validation-repressilator.json", import.meta.url),
-        "utf8",
-      ),
+      contentType: "application/xml",
+      body: model,
+      headers: { "Access-Control-Allow-Origin": "*" },
     }),
   );
   await page.goto("/examples");
@@ -157,16 +149,11 @@ test("resolves releases on demand and opens the selected immutable archive", asy
     "href",
     repositories[0]!.website!,
   );
-  await expect(pbpk.getByRole("link", { name: "Latest release" })).toHaveAttribute(
-    "href",
-    `${repositories[0]!.repository}/releases/latest`,
-  );
-  expect(requested).toBe(0);
   await pbpk.getByTestId("repository-open").click();
   await expectReport(page);
-  expect(new URL(page.url()).searchParams.get("url")).toBe(single.assets[0]!.url);
-  expect(requested).toBe(1);
-
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("url"),
+  ).toBe(single.assets[0]!.url);
   await page.goto("/examples");
   const tissue = page.locator('[data-repository="tissue-test"]');
   await tissue.getByTestId("repository-open").click();
@@ -175,17 +162,21 @@ test("resolves releases on demand and opens the selected immutable archive", asy
     "href",
     multiple.releaseUrl,
   );
-  await expect(page).toHaveURL(/\/examples$/);
   await tissue.getByRole("link", { name: "fasted.omex" }).click();
   await expectReport(page);
-  expect(new URL(page.url()).searchParams.get("url")).toBe(multiple.assets[1]!.url);
-  expect(requested).toBe(2);
+  expect(
+    new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("url"),
+  ).toBe(multiple.assets[1]!.url);
 });
 
 test("labels a cached release and offers its SBML model file", async ({ page }) => {
-  await page.route("**/api/example-catalog", (route) => route.fulfill({ json: { repositories } }));
-  await page.route("**/api/example-catalog/tissue-test/latest", (route) =>
-    route.fulfill({ json: release("tissue-test", ["liver.xml"], { stale: true }) }),
+  await page.route("**/data/repositories.json", (route) =>
+    route.fulfill({
+      json: repositories.map((model) => ({
+        ...model,
+        release: release(model.id, ["liver.xml"], { stale: true }),
+      })),
+    }),
   );
   await page.goto("/examples");
   const tissue = page.locator('[data-repository="tissue-test"]');
@@ -206,19 +197,20 @@ test("package badges follow the exact release assets they were measured against"
     packages: ["fbc"],
     release: release(model.id, names),
   }));
-  await page.route("**/api/example-catalog", (route) =>
-    route.fulfill({ json: { repositories: catalog } }),
-  );
   const reordered = release(catalog[0]!.id, [...names].reverse());
   const retagged = release(catalog[1]!.id, names, { tag: "v2.2.0" });
   const changed = release(catalog[2]!.id, names);
   changed.assets[0]!.size += 1;
   const resolutions = [reordered, retagged, changed];
-  for (const [index, model] of catalog.entries()) {
-    await page.route(`**/api/example-catalog/${model.id}/latest`, (route) =>
-      route.fulfill({ json: resolutions[index]! }),
-    );
-  }
+  let reads = 0;
+  await page.route("**/data/repositories.json", (route) =>
+    route.fulfill({
+      json:
+        ++reads === 1
+          ? catalog
+          : catalog.map((model, index) => ({ ...model, release: resolutions[index] })),
+    }),
+  );
 
   await page.goto("/examples");
   for (const [index, model] of catalog.entries()) {

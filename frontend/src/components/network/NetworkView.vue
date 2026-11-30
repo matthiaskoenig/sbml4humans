@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NetworkWorker from "./network-worker?worker";
 import { CosmosViewer, type Scene, type SelectionStyle } from "@graphvis/viewer";
 import { NetworkIcon, Settings2Icon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
@@ -649,7 +650,7 @@ function rebuild(): void {
     let reports;
     if (!worker || workerBusy || workerIndex !== props.index) {
       worker?.terminate();
-      worker = new Worker(new URL("./network-worker.ts", import.meta.url), { type: "module" });
+      worker = new NetworkWorker();
       workerIndex = props.index;
       reports = encodeNetworkInput(networkInput(props.index));
       worker.onmessage = (

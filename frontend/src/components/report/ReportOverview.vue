@@ -67,7 +67,7 @@ const summary = computed(() => {
   if (result.skipped) {
     return {
       text: ["Not validated", ...issues].join(" · "),
-      hint: skipWords(result.skipped, result.reloadable).short,
+      hint: skipWords(result.skipped).short,
     };
   }
   return { text: issues.join(" · ") || "No validation issues" };

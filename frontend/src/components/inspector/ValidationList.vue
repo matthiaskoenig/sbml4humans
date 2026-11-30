@@ -23,7 +23,7 @@ import { skipWords } from "@/report/validationWords";
  * returns here, as the selection is part of the route. A group renders its links only while it is
  * open, the first `VALIDATION_LINK_LIMIT` of them before a "show all": the issues of a genome scale
  * model concern tens of thousands of elements. An issue of an element the report does not hold
- * (the local server reads the file again for the validation) names its pk without a link. */
+ * (the browser validates the retained source) names its pk without a link. */
 const props = defineProps<{ validation: ValidationIndex; compact?: boolean }>();
 const rule = conceptEntry("validationRule");
 const category = conceptEntry("validationCategory");
@@ -84,7 +84,7 @@ function linksOf<T>(rule: number, objects: T[]): T[] {
 /** Why libsbml did not check the document, at length: the chip of the app bar says it briefly. */
 const skippedText = computed(() => {
   const reason = props.validation.skipped;
-  return reason === null ? null : skipWords(reason, props.validation.reloadable).long;
+  return reason === null ? null : skipWords(reason).long;
 });
 
 function toggle(severity: Severity): void {

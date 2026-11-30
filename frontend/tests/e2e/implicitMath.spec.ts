@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { focusView, paste, query, search } from "./helpers";
 
 const source = readFileSync(
-  new URL("../../../backend/tests/data/implicit-math.xml", import.meta.url),
+  new URL("../../../tests/data/implicit-math.xml", import.meta.url),
   "utf8",
 );
 

@@ -2,6 +2,32 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.16.0
+
+SBML4Humans runs entirely as a static browser application. Model exploration, full SBML validation, CellML conversion and all equation exports run on your own device.
+
+### Static application
+
+- Remove the hosted Python API, temporary upload and source caches, Docker images, reverse proxies, certificate configuration and server rollout scripts.
+- Serve the application from GitHub Pages, with documentation under `docs/`. Hash routes support direct example, URL, archive-entry, model and selection links without server rewrites.
+- Keep model bytes in the browser and reuse exactly those bytes for validation and exports. Fetch public model URLs directly where CORS permits; otherwise open a downloaded file.
+- Preserve full libSBML validation and complete-model Antimony in bounded, disposable WebAssembly workers. Preserve comp definition scopes and admit only explicitly supplied companion documents.
+- Mirror public research releases and Physiome examples with checksums and attribution. Refresh research releases during scheduled static builds. Resolve annotation labels and descriptions directly from public providers, with a bundled Identifiers.org registry for offline collection metadata.
+
+### Portable Python reports
+
+- Replace the Python service with standard-library-only `report` and `show` helpers and a small CLI. The universal wheel has zero runtime dependencies.
+- Write a complete standalone HTML file containing the original model, application, workers, styles, fonts and WASM. Reports work directly through `file://`, including offline validation and exports.
+- Bundle loose comp companions only when explicitly requested. Retain source limits, private atomic writes and third-party license notices.
+
+### Security and maintenance
+
+- Rebuild native browser libraries from immutable source pins and verify reproducible checksums. Include upstream Expat fixes for CVE-2026-137951 and CVE-2026-137992.
+- Bound model and metadata downloads, worker time and memory, preserve cancellation, and enforce browser content policies.
+- Replace server tests with real browser, portable-report, privacy, model-catalog and static deployment checks. Keep independent native fixtures as regression oracles.
+
+The former HTTP API, shared upload links, local service lifecycle commands and native Python report-object interfaces are removed. Use static report links or portable HTML files for integrations.
+
 ## 0.15.0
 
 Explore CellML alongside SBML, inspect complete Antimony reports, and follow comp tissue definitions into their own synchronized equations, tables and network.

@@ -9,21 +9,11 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: uv
-    directory: /backend
+    directory: /python
     schedule:
       interval: weekly
 
   - package-ecosystem: npm
     directory: /frontend
-    schedule:
-      interval: weekly
-
-  - package-ecosystem: docker
-    directories: [/, /frontend]
-    schedule:
-      interval: weekly
-
-  - package-ecosystem: gomod
-    directory: /caddy/build
     schedule:
       interval: weekly

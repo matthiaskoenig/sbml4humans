@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as client from "@/api/client";
+import { fetchModelSource } from "@/parsing/sources";
 import { readSource } from "@/parsing/reader";
 import HomePage from "@/pages/HomePage.vue";
 // The report route lazy-loads this page; importing it here warms the module cache so the
@@ -14,7 +15,20 @@ import { vTooltip } from "@/directives/tooltip";
 
 import { loadFixture } from "./fixtures";
 
-vi.mock("@/parsing/reader", () => ({ readSource: vi.fn() }));
+vi.mock("@/parsing/reader", () => ({
+  readSource: vi.fn(),
+  readScopedMath: vi.fn(),
+  exportSource: vi.fn(),
+}));
+vi.mock("@/parsing/sources", () => ({
+  preferredSourceEntry: vi.fn(),
+  exampleSource: vi.fn(),
+  fetchModelSource: vi.fn(async () => new File(["sbml"], "model.xml")),
+}));
+vi.mock("@/parsing/services", () => ({
+  validateSource: vi.fn(() => new Promise(() => {})),
+  antimonySource: vi.fn(),
+}));
 
 vi.mock("@/api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -40,7 +54,7 @@ describe("HomePage", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     localStorage.clear();
-    vi.mocked(client.getUrl).mockReset();
+    vi.mocked(readSource).mockReset();
     vi.mocked(readSource).mockReset();
   });
 
@@ -50,13 +64,13 @@ describe("HomePage", () => {
   });
 
   it("navigates to the report route of the url after loading it", async () => {
-    vi.mocked(client.getUrl).mockResolvedValue(loadFixture("repressilator"));
+    vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     const wrapper = await mountHome();
     await wrapper.get("[data-testid=home-tab-url]").trigger("click");
     await wrapper.get("[data-testid=url-input]").setValue("https://example.org/model.xml");
     await wrapper.get("[data-testid=url-submit]").trigger("click");
     await flushPromises();
-    expect(client.getUrl).toHaveBeenCalledWith(
+    expect(fetchModelSource).toHaveBeenCalledWith(
       "https://example.org/model.xml",
       expect.any(AbortSignal),
     );

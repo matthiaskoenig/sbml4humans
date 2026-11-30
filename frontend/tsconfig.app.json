@@ -5,7 +5,11 @@
   "compilerOptions": {
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": {
+      "@/*": ["./src/*"],
+      "@sbml4humans/core": ["./vendor/sbml4humans-core/index.d.mts"],
+      "@sbml4humans/core/wasm": ["./vendor/sbml4humans-core/wasm.d.mts"]
+    },
     "types": ["vite/client"],
     "noUnusedLocals": true,
     "noUnusedParameters": true,

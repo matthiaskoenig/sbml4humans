@@ -1,5 +1,5 @@
-import { expect, type Page } from "@playwright/test";
-import { test } from "@playwright/test";
+import { expect, type Page } from "./test";
+import { test } from "./test";
 
 import { REPOSITORY, expectReport, focusTables, openExample, query } from "./helpers";
 
@@ -8,7 +8,7 @@ import { REPOSITORY, expectReport, focusTables, openExample, query } from "./hel
 // replaced elements of the one end at the species and the compartment of the other.
 const COMP = "./models/omex_comp.xml";
 const MINIMAL = "./models/omex_minimal.xml";
-const COMP_FILE = `${REPOSITORY}backend/sbml4humans/resources/examples/minimal_model_comp.xml`;
+const COMP_FILE = `${REPOSITORY}tests/data/minimal_model_comp.xml`;
 
 function row(page: Page, pk: string) {
   return page.locator(`tbody tr[data-pk$="${pk}"] td`).first();

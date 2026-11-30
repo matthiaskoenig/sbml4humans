@@ -11,6 +11,8 @@ export default defineConfig([
       "dist/",
       "dist-e2e/",
       "dist-network/",
+      "dist-portable/",
+      "src/parsing/native/*.mjs",
       "node_modules/",
       "vendor/sbml4humans-core/",
       "src/types/report.ts",

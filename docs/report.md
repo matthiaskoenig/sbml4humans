@@ -163,7 +163,7 @@ The annotations group resources by controlled vocabulary term. In **Explore**, e
 
 The resource metadata includes its [ontology](reference/concepts.md#ontology), IRI, description, [cross references](reference/concepts.md#cross-references) and first five [synonyms](reference/concepts.md#synonyms), with the rest available through **Show all**. A compound of ChEBI adds its structure, [formula](reference/concepts.md#formula), [charge](reference/concepts.md#charge) and [mass](reference/concepts.md#mass). A protein of UniProt shows its [name](reference/concepts.md#name), [organism](reference/concepts.md#organism), [genes](reference/concepts.md#genes), [length](reference/concepts.md#length) and [function](reference/concepts.md#function). [Providers](reference/concepts.md#providers) link to other sites that show the entry.
 
-The report does not carry this information, it asks its backend for it when the card is shown: the collection, the identifier and the providers come from the registry of [identifiers.org](https://identifiers.org), a term of an ontology from the [Ontology Lookup Service](https://www.ebi.ac.uk/ols4) of the EMBL-EBI, a compound from [ChEBI](https://www.ebi.ac.uk/chebi/) and a protein from [UniProt](https://www.uniprot.org/). The server keeps a resolved resource for a day, and the answers of these services for 30 days on disk (the registry for a day), so that a resource is not looked up again with every report; the browser keeps a resource for a day, one whose term a service does not know for 10 minutes and one whose service could not be reached not at all, and a structure for 30 days. A card shows its badges at once and fills in while the backend answers, and the identifier is always a link to the entry, also where nothing could be resolved.
+The browser resolves public annotation metadata directly from the Ontology Lookup Service, ChEBI and UniProt. Descriptions and synonyms appear with the annotation, and identifiers remain linked when a provider cannot resolve them. Lookups use a bounded queue and in-memory cache, and never transmit the model itself. Offline reports retain original annotations and model notes; external descriptions require an internet connection.
 
 A card says when something is wrong with its resource: a warning below the badges says that the web service does not know the term, that a resource is no url of identifiers.org and has no collection, or that the identifier does not match the pattern of its collection, and a resource whose service did not answer says that it could not be resolved. Long lists of terms and of resources are cut off, with one button which shows the rest and one which resolves the rest: the cards of an element resolve on their own up to 100 resources, so that a reaction of a genome scale model with hundreds of them does not send hundreds of requests.
 
@@ -191,16 +191,15 @@ libsbml reports where in the file an issue is, not which element it concerns, so
 
 The [external model definitions](reference/externalmodeldefinition.md) of a document are checked only against the documents which are part of the report, the other entries of its archive; the validation reads no other file and fetches no url.
 
-Every validation runs in a process of its own on the server, with limits of time and memory, so that a model which takes long to check delays neither its own report nor the reports of other readers. A document is not validated, and says why, when:
+Every validation runs in an isolated browser worker, with limits of time and memory, so that a model which takes long to check delays neither its own report nor the reports of other readers. A document is not validated, and says why, when:
 
 - **the expanded size is too large**: to check a model of the comp package libsbml instantiates every submodel of its main model and the submodels of those in turn, also across the entries of an archive, so the work grows with the product of the submodels of every level. A document with submodels which expands to more than 10,000 elements, its own and those of every instance, is not checked; the inspector lists only the errors libsbml finds while it reads the file. A document without submodels is never skipped for its size.
 - **the time ran out**: a validation may take 60 seconds, the wait for its turn included, after which it is stopped; the entries of an archive it had checked by then keep their issues.
-- **the memory ran out**: the process of a validation may reserve 2 GiB of memory. Close to that limit libsbml may also end a check early without saying so and report fewer issues than the document has.
+- **the memory ran out**: the browser worker of a validation may reserve 1 GiB of memory. Close to that limit libsbml may also end a check early without saying so and report fewer issues than the document has.
 - **the check crashed**: the process of the validation ended abnormally for another reason than its limits, for instance when the operating system ended it; the entries of an archive it had checked by then keep their issues.
-- **the server was busy**: the server runs a few validations at a time and lets a few more wait, a further one is answered at once without a check. A reader who requests more validations than the server allows one address in a short time is answered the same way. Reloading the report later tries again; a file or pasted content is not part of the address of the page and has to be loaded again.
 - **the answer left it out**: the answer of the validation holds no result and no reason for the document, which is then not read as valid either.
 
-These limits keep the server responsive, they do not make a validation complete: a document which was validated shows what libsbml found within them.
+These limits keep the browser responsive, they do not make a validation complete: a document which was validated shows what libsbml found within them.
 
 ## Explanations
 
@@ -228,7 +227,7 @@ The open explanation is part of the url of the report, as the parameter `help`, 
 
 ## Archives and models
 
-The bar at the top says which file and which model the report shows: the entry of the COMBINE archive, the model inside it, the level and the version of SBML and the packages the file declares. A model which was not submitted as an archive is wrapped in one by the backend, under a location the reader never chose; that single entry is not written in the bar, which then begins with the model.
+The bar at the top says which file and which model the report shows: the entry of the COMBINE archive, the model inside it, the level and the version of SBML and the packages the file declares. A model which was not submitted as an archive is represented in the shared source envelope, under a location the reader never chose; that single entry is not written in the bar, which then begins with the model.
 
 ![The context of a COMBINE archive report in the bar, with the select of its entries, the model of the entry which is shown, and the level, version and packages of the document](images/archive-entries.png)
 
@@ -244,7 +243,7 @@ A model of the comp package can instantiate a model of another file through an [
 
 The inspector of an external model definition says how far it was followed: the status, the entry and the model it resolves to, and whether the md5 checksum of the definition is the checksum of the entry. A checksum which does not match is stated and the definition is still followed, because the file in the archive is the one the model is used with. A [submodel](reference/submodel.md) which instantiates an external model definition links the model behind it, or says why there is none.
 
-The report never fetches a file. A source which is a URL is shown as it is and marked as a remote source, so that the time a report takes does not depend on another server and a model cannot make the server request an address. An SBML file which is uploaded on its own has no file next to it, so its external model definitions are not followed and its references end at the submodel; put the files into one COMBINE archive to see them resolved. The examples which are single files are read from their directory on the server, which is why `comp_deletion` and `icg_body` show the files they name as further entries.
+External comp sources resolve only inside the admitted source bundle. A standalone file has no implicitly available neighboring files, so put companions in a COMBINE archive or explicitly supply them to the Python report helper. The bundled examples contain their admitted companions. The application never follows a model-authored external URL to fetch another document.
 
 ## On a phone
 
@@ -272,7 +271,6 @@ The report URL records the selection, search, type filter, layout, archive entry
 | `entry`   | the location of the SBML entry inside the COMBINE archive                                                                                                                  |
 | `model`   | the id of the model or of the model definition                                                                                                                             |
 | `url`     | the address the model was downloaded from, for a report which was loaded from a url                                                                                        |
-| `upload`  | the id of an upload of another tool, for a report which was loaded from an upload; the upload is kept for 24 hours                                                         |
 
 Selecting an element adds a step to the history of the browser, so the back button walks back through the elements you looked at. The model a report selects when it opens adds none. Typing in the search box does not, so the back button does not step through every keystroke.
 

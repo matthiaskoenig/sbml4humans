@@ -145,9 +145,10 @@ function shortcut(event: KeyboardEvent): void {
     opened.value = !!text.value.trim();
   }
 }
-onMounted(() => {
+onMounted(async () => {
   document.addEventListener("pointerdown", onOutside);
   document.addEventListener("keydown", shortcut);
+  await nextTick();
   if (props.autofocus && document.activeElement === document.body)
     input.value?.focus({ preventScroll: true });
 });

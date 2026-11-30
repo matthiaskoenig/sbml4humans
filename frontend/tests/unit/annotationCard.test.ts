@@ -148,7 +148,9 @@ describe("AnnotationCard", () => {
     expect(chebi.text()).toContain("C43H47N2O6S2.Na");
     expect(chebi.text()).toContain("774.981");
     const image = wrapper.get("[data-testid=annotation-structure]");
-    expect(image.attributes("src")).toContain("/annotation_structure/CHEBI%3A31696");
+    expect(image.attributes("src")).toContain(
+      "https://www.ebi.ac.uk/chebi/displayImage.do?defaultImage=true&imageIndex=0&chebiId=CHEBI%3A31696",
+    );
     await image.trigger("error");
     expect(wrapper.find("[data-testid=annotation-structure]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=annotation-chebi]").text()).toContain("C43H47N2O6S2.Na");

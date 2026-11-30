@@ -1,13 +1,12 @@
 // Screenshots of the application for the documentation, written to docs/images/ and shown by
 // docs/index.md, docs/inputs.md and docs/report.md.
-// Usage: start the backend (cd backend && uv run uvicorn sbml4humans.api:api --port 1444) and
-// the dev server (cd frontend && npx vite --port 3456), then `npm run screenshots`. Rerun it
+// Usage: start the static dev server (cd frontend && npm run dev), then run
+// `npm run screenshots`. Rerun it
 // after a change of the user interface, the images are committed alongside the documentation.
 // SCREENSHOTS_BASE_URL names another dev server than the one on port 3456: the footer shows the
 // version and the commit a dev server was started with, so a server which has run since an
 // earlier commit is replaced by a fresh one on another port, e.g. `npx vite --port 3457` and
-// `SCREENSHOTS_BASE_URL=http://localhost:3457 npm run screenshots`. SCREENSHOTS_API_URL names the
-// backend that dev server talks to where it is not the one on port 1444.
+// `SCREENSHOTS_BASE_URL=http://localhost:3457 npm run screenshots`.
 //
 // The article column of the built site is at most COLUMN_WIDTH wide and shows an image at the
 // width of the column, since every picture here is taken at twice the device scale and carries
@@ -20,7 +19,6 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const BASE_URL = process.env.SCREENSHOTS_BASE_URL ?? "http://localhost:3456";
-const API_URL = process.env.SCREENSHOTS_API_URL ?? "http://localhost:1444/api";
 const OUT_DIR = fileURLToPath(new URL("../../docs/images/", import.meta.url));
 
 // the width of the article column of the built site, in CSS pixels
@@ -51,7 +49,7 @@ const HELP_MARGIN = 40;
 const ARCHIVE_WIDTH = 1600;
 
 /** Fails with a message that says what to start, instead of a bare connection error, when the
- * dev server or the backend is not up. */
+ * static dev server is not up. */
 async function checkServer(url, expected) {
   let response;
   try {
@@ -65,10 +63,6 @@ async function checkServer(url, expected) {
 }
 
 await checkServer(BASE_URL, "the dev server (cd frontend && npx vite --port 3456)");
-await checkServer(
-  `${API_URL}/examples`,
-  "the backend (cd backend && uv run uvicorn sbml4humans.api:api --port 1444)",
-);
 
 await mkdir(OUT_DIR, { recursive: true });
 
@@ -179,7 +173,7 @@ try {
 
   /** Opens the report of an example and waits for the tables and the validation. */
   async function open(page, id) {
-    await page.goto(`${BASE_URL}/examples/${encodeURIComponent(id)}?view=tables`);
+    await page.goto(`${BASE_URL}/#/examples/${encodeURIComponent(id)}?view=tables`);
     await reportShown(page);
   }
 
@@ -208,7 +202,7 @@ try {
     await expect(page.getByTestId("inspector-id")).toHaveText(id);
   }
 
-  /** Waits until every annotation card of the inspector is resolved: each card asks the backend
+  /** Waits until every annotation card of the inspector is resolved: each card asks its public metadata provider
    * in a request of its own, the height of the annotations depends on the answers, and without
    * the wait the picture and the height of the window below differ from run to run. `labels` are
    * the labels of the terms the cards have to show, a structure of ChEBI has to be loaded. */
@@ -297,7 +291,7 @@ try {
   // report-overview.png: the aligned Explore rows with the upper-right Details panel open.
   const overview = await newPage({ width: 1440, height: 900 });
   const speciesPk = "BIOMD0000000012/Species:PX";
-  await overview.goto(`${BASE_URL}/examples/BIOMD0000000012`);
+  await overview.goto(`${BASE_URL}/#/examples/BIOMD0000000012`);
   await reportShown(overview);
   await expect(overview.getByTestId("explorer-workspace")).toBeVisible();
   await networkShown(overview);
@@ -343,7 +337,7 @@ try {
 
   // The focused Network toolbar, labels and inspector are read together in a wide window.
   const network = await newPage({ width: 1600, height: 1000 });
-  const networkUrl = `${BASE_URL}/examples/BIOMD0000000012?view=network`;
+  const networkUrl = `${BASE_URL}/#/examples/BIOMD0000000012?view=network`;
 
   // report-network.png: PX is selected and resolved to its UniProt name. The other glyphs and
   // links stay at their regular opacity around the selected species.
@@ -388,7 +382,7 @@ try {
   );
 
   // examples.png: the category/package controls and first two rows of released research models.
-  await pages.goto(`${BASE_URL}/examples`);
+  await pages.goto(`${BASE_URL}/#/examples`);
   await expect.poll(() => pages.getByTestId("example-card").count()).toBeGreaterThan(50);
   await expect(pages.getByTestId("repository-card").nth(3)).toBeVisible();
   await shotBetween(
@@ -479,7 +473,7 @@ try {
   // the assignment rules (the rate of the size of Va among them) to the ODE system, whose
   // concentrations are diluted by the rates of the sizes. The picture is the window.
   await report.goto(
-    `${BASE_URL}/examples/${encodeURIComponent("variable_compartment (variable_compartment.xml)")}?view=equations&pk=${encodeURIComponent("variable_compartment/Species:S1")}`,
+    `${BASE_URL}/#/examples/${encodeURIComponent("variable_compartment (variable_compartment.xml)")}?view=equations&pk=${encodeURIComponent("variable_compartment/Species:S1")}`,
   );
   await reportShown(report);
   await expect(
@@ -494,7 +488,7 @@ try {
   // system as code with its toolbar (copy, download and the custom exports of sbmlsim-core). The
   // picture is the window.
   await report.goto(
-    `${BASE_URL}/examples/BIOMD0000000012?view=equations&code=python&pk=${encodeURIComponent(speciesPk)}`,
+    `${BASE_URL}/#/examples/BIOMD0000000012?view=equations&code=python&pk=${encodeURIComponent(speciesPk)}`,
   );
   await reportShown(report);
   await expect(report.getByTestId("equations-code-text").locator("pre")).toBeVisible();
@@ -639,7 +633,7 @@ try {
   // another entry of the archive, the link carrying the file name of that entry. The entry is
   // named in the address, since the archive marks no master entry and opens on either one.
   await parts.goto(
-    `${BASE_URL}/examples/CompModels?view=tables&entry=${encodeURIComponent("./models/omex_comp.xml")}`,
+    `${BASE_URL}/#/examples/CompModels?view=tables&entry=${encodeURIComponent("./models/omex_comp.xml")}`,
   );
   await reportShown(parts);
   await selectRow(parts, parts.getByTestId("table-Species"), "S0");

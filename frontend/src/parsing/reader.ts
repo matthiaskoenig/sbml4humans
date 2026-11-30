@@ -42,7 +42,8 @@ async function withReader<T>(signal: AbortSignal, run: (reader: Reader) => Promi
   if (signal.aborted) throw aborted();
   const creating = createReader({
     source: code,
-    workerFactory: () => new Worker(workerUrl, { type: "module" }),
+    workerFactory: () =>
+      new Worker(workerUrl, { type: import.meta.env.MODE === "portable" ? "classic" : "module" }),
   });
   // A worker which finishes startup after cancellation must also release its memory.
   const reader = await abortable(creating, signal).catch((error: unknown) => {
@@ -63,6 +64,7 @@ async function withReader<T>(signal: AbortSignal, run: (reader: Reader) => Promi
 export async function readSource(
   input: File | string,
   signal: AbortSignal,
+  location?: string,
 ): Promise<ReportResponse> {
   if (signal.aborted) throw aborted();
   if ((typeof input === "string" ? input.length : input.size) > MAX_SOURCE_BYTES) {
@@ -71,6 +73,7 @@ export async function readSource(
   // Text stays immutable until the worker encodes it; large pastes do not block the UI.
   const bytes = typeof input === "string" ? input : await abortable(input.arrayBuffer(), signal);
   const options = {
+    location: location ?? (typeof input === "string" ? "./model.xml" : `./${input.name}`),
     signal,
     transfer: true,
     limits: { maxContentSize: MAX_SOURCE_BYTES },
@@ -93,6 +96,7 @@ export async function readScopedMath(
     reader.scopedMath(bytes, {
       entry,
       model,
+      location: typeof input === "string" ? "./model.xml" : `./${input.name}`,
       signal,
       transfer: true,
       includeExpansionPlan: true,
@@ -135,4 +139,26 @@ export function expandEquations(
     if (!supportsExpansion(reader)) throw new Error("This parser cannot expand equations.");
     return reader.expandEquations(plan, { ...options, signal });
   });
+}
+
+/** Generate a download locally with the same admitted source and canonical scope. */
+export async function exportSource(
+  input: File | string,
+  format: string,
+  entry?: string,
+  model?: string,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<{ filename: string; content: string }> {
+  const bytes = typeof input === "string" ? input : await abortable(input.arrayBuffer(), signal);
+  return withReader(signal, (reader) =>
+    reader.export(bytes, {
+      format,
+      entry,
+      model,
+      signal,
+      transfer: true,
+      location: typeof input === "string" ? "./model.xml" : `./${input.name}`,
+      limits: { maxContentSize: MAX_SOURCE_BYTES },
+    }),
+  );
 }

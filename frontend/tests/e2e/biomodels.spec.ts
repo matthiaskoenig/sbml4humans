@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 import { expectReport } from "./helpers";
 
@@ -8,14 +8,13 @@ const BASE = "https://www.biomodels.org";
 const ID = "BIOMD0000000012";
 const MODEL = "MODEL1006230012";
 const FILE = `${BASE}/model/download/${ID}?filename=BIOMD0000000012_url.xml`;
-const SNAPSHOT = "abcdefghijklmnopqrstuv";
 
 function hit(id: string, name: string) {
   return { id, name, format: "SBML", url: `${BASE}/${id}` };
 }
 
 function result(models: ReturnType<typeof hit>[], offset = 0, total = models.length) {
-  return { models, offset, total, pageSize: 20 };
+  return { models, matches: total, offset };
 }
 
 const detail = {
@@ -33,26 +32,28 @@ const detail = {
   files: [{ name: "BIOMD0000000012_url.xml", format: "SBML", url: FILE, size: 43901 }],
 };
 
+const providerDetail = {
+  submissionId: MODEL,
+  publicationId: ID,
+  name: detail.name,
+  description: detail.description,
+  format: { name: "SBML", version: "L2V3" },
+  curationStatus: "CURATED",
+  publication: { ...detail.publication, type: "PubMed ID", accession: "10659856" },
+  modelLevelAnnotations: detail.annotations,
+  files: { main: [{ name: "BIOMD0000000012_url.xml", fileSize: 43901 }], additional: [] },
+};
 async function serveReport(page: Page): Promise<void> {
-  const report = readFileSync(new URL("../fixtures/repressilator.json", import.meta.url), "utf8");
-  const validation = readFileSync(
-    new URL("../fixtures/validation-repressilator.json", import.meta.url),
-    "utf8",
+  const model = readFileSync(
+    new URL("../../public/data/models/examples/BIOMD0000000012_urn.xml", import.meta.url),
   );
-  await page.route("**/api/url?**", (route) => {
-    expect(new URL(route.request().url()).searchParams.get("url")).toBe(FILE);
-    return route.fulfill({
-      contentType: "application/json",
-      body: report,
-      headers: { "X-SBML4Humans-Source": SNAPSHOT },
-    });
-  });
-  await page.route("**/api/validation/url?**", (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    expect(query.get("url")).toBe(FILE);
-    expect(query.get("snapshot")).toBe(SNAPSHOT);
-    return route.fulfill({ contentType: "application/json", body: validation });
-  });
+  await page.route(`${BASE}/model/download/**`, (route) =>
+    route.fulfill({
+      contentType: "application/xml",
+      body: model,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
 }
 
 async function openBioModels(page: Page) {
@@ -72,10 +73,10 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   const older = new Promise<void>((resolve) => {
     releaseOld = resolve;
   });
-  await page.route("**/api/biomodels/search?**", async (route) => {
+  await page.route("https://www.biomodels.org/search?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(params);
-    if (params.get("q") === "previous") {
+    if (params.get("query") === "previous") {
       await older;
       await route.fulfill({ json: result([hit(MODEL, "Stale result")]) }).catch(() => {});
       return;
@@ -85,7 +86,7 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
       json: result([offset ? hit(ID, detail.name) : hit(MODEL, "Public model")], offset, 21),
     });
   });
-  await page.route(`**/api/biomodels/${ID}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`${BASE}/${ID}?format=json`, (route) => route.fulfill({ json: providerDetail }));
   await serveReport(page);
 
   const input = await openBioModels(page);
@@ -101,12 +102,10 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   releaseOld();
   await page.getByRole("button", { name: "Next BioModels page" }).click();
   await expect(page.getByTestId("biomodels-result-count")).toHaveText("21–21 of 21 public models");
-  expect(
-    requests.map((params) => [params.get("q"), params.get("offset"), params.get("curation")]),
-  ).toEqual([
-    ["previous", "0", "all"],
-    ["publication title", "0", "curated"],
-    ["publication title", "20", "curated"],
+  expect(requests.map((params) => [params.get("query"), params.get("offset")])).toEqual([
+    ["previous", "0"],
+    ['(publication title) AND curationstatus:"Manually curated"', "0"],
+    ['(publication title) AND curationstatus:"Manually curated"', "20"],
   ]);
   await expect(page.getByText("Stale result")).toHaveCount(0);
   await page.getByTestId("biomodels-result").click();
@@ -117,7 +116,7 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   await expect(preview.getByRole("list", { name: "Model annotations" })).toContainText(
     "Escherichia coli",
   );
-  await preview.getByTestId("biomodels-open").click();
+  await preview.getByTestId("biomodels-open").first().click();
   await expectReport(page);
   await expect(page).toHaveURL(/\/report$/);
 });
@@ -127,11 +126,11 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
 }) => {
   let attempts = 0;
   let searches = 0;
-  await page.route("**/api/biomodels/search?**", async (route) => {
+  await page.route("https://www.biomodels.org/search?**", async (route) => {
     searches++;
     await route.fulfill({ json: result([]) });
   });
-  await page.route(`**/api/biomodels/${ID}`, async (route) => {
+  await page.route(`${BASE}/${ID}?format=json`, async (route) => {
     attempts++;
     await route.fulfill(
       attempts === 1
@@ -139,7 +138,7 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
             status: 503,
             json: { errors: ["BioModels is temporarily unavailable."], warnings: [], info: {} },
           }
-        : { json: detail },
+        : { json: providerDetail },
     );
   });
   await serveReport(page);
@@ -148,7 +147,7 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
   await expect(page.getByTestId("biomodels-submit")).toHaveText("Open model ID");
   await input.press("Enter");
   const preview = page.getByTestId("biomodels-preview");
-  await expect(preview.getByRole("status")).toContainText("temporarily unavailable");
+  await expect(preview.getByRole("status")).toContainText("cannot be reached directly");
   await preview.getByRole("button", { name: "Retry" }).click();
   await expectReport(page);
   expect(attempts).toBe(2);

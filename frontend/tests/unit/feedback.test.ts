@@ -60,26 +60,14 @@ describe("issueUrl", () => {
     expect(body).toContain(`- model: ${url}`);
   });
 
-  it("names the page of an upload, whose report can be opened", () => {
-    const body = bodyOf(
-      issueUrl({
-        fullPath: "/report?upload=upload1&pk=x",
-        path: "/report",
-        source: { kind: "upload", id: "upload1", name: "uploaded model" },
-      }),
-    );
-    expect(body).toContain("- page: `/report?upload=upload1&pk=x`");
-    expect(body).toContain("- model: an upload");
-  });
-
-  it.each(["file", "content", "local"] as const)(
+  it.each(["file", "content"] as const)(
     "says nothing about a model of the reader, a %s",
     (kind) => {
       const body = bodyOf(
         issueUrl({
           fullPath: "/report?pk=secret_model/Species:secret_species&local=token",
           path: "/report",
-          source: { kind, name: "secret_model.xml", token: "token" },
+          source: { kind, name: "secret_model.xml" },
         }),
       );
       expect(body).toContain("- page: `/report`");

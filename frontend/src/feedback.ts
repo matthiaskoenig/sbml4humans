@@ -26,12 +26,6 @@ function reportLines(context: FeedbackContext): string[] {
   if (source.kind === "url") {
     return [`- page: \`${context.fullPath}\``, `- model: ${source.url ?? ""}`];
   }
-  if (source.kind === "upload") {
-    return [
-      `- page: \`${context.fullPath}\``,
-      "- model: an upload, whose report the page shows for 24 hours",
-    ];
-  }
   return [`- page: \`${context.path}\``, "- model: a file of my own"];
 }
 
