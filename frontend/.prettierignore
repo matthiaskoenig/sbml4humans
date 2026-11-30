@@ -12,3 +12,6 @@ src/data/glossary-details.json
 tests/fixtures/
 
 vendor/sbml4humans-core/
+
+dist-portable/
+src/parsing/native/*.mjs

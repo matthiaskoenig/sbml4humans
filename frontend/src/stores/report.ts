@@ -3,31 +3,15 @@ import { computed, markRaw, ref, shallowRef } from "vue";
 
 import {
   ApiError,
-  getExample,
-  getSourceSnapshot,
-  getExampleOde,
-  getExampleValidation,
-  getLocal,
-  getLocalOde,
-  getLocalValidation,
-  getUpload,
-  getUploadOde,
-  getUploadValidation,
-  getUrl,
-  getUrlOde,
-  getUrlValidation,
+  toApiError,
   type OdeDownloadFile,
   type OdeFormat,
   type OdeRequestFormat,
-  postContentOde,
-  postContentValidation,
-  postFileOde,
-  postFileValidation,
-  toApiError,
-  TOO_MANY_REQUESTS,
 } from "@/api/client";
+import { exampleSource, fetchModelSource, preferredSourceEntry } from "@/parsing/sources";
+import { validateSource, antimonySource } from "@/parsing/services";
 import type { ReportResponse, ValidationResponse } from "@/api/types";
-import { readSource, readScopedMath } from "@/parsing/reader";
+import { readSource, readScopedMath, exportSource } from "@/parsing/reader";
 import { ReportIndex, type ScopedModelMath } from "@/report/index";
 import { ValidationIndex } from "@/report/validationIndex";
 import { isShareableModelUrl } from "@/report/sourceUrl";
@@ -36,7 +20,6 @@ import { isShareableModelUrl } from "@/report/sourceUrl";
 type OdeDownload = (
   format: OdeRequestFormat,
   location: string,
-  snapshot?: string,
   model?: string,
   signal?: AbortSignal,
 ) => Promise<OdeDownloadFile>;
@@ -48,22 +31,14 @@ export interface OdeCode {
   text: string;
 }
 
-/** `local` is the report of a file of this machine, which `sbml4humans.show` of the python
- * package created on its local server and which the page reads by its token. `upload` is the
- * report of a model another tool uploaded, which the backend keeps for 24 hours under its id. */
-export type SourceKind = "example" | "url" | "file" | "content" | "local" | "upload";
-
-/** How often an open local report tells its server that it is still read [ms]. The server ends
- * itself after a quarter of an hour without a request, and a browser wakes the timers of a tab
- * in the background once a minute. */
-export const LOCAL_PING_INTERVAL = 60_000;
+/** Sources are retained in this tab for validation and exports. */
+export type SourceKind = "example" | "url" | "file" | "content";
 
 /** Where the current report came from. */
 export interface ReportSource {
   kind: SourceKind;
   id?: string;
   url?: string;
-  token?: string;
   /** Shown while loading and in the context bar. */
   name: string;
 }
@@ -73,22 +48,16 @@ export interface ReportSource {
  * without a report. */
 export type ValidationState = "not-requested" | "pending" | "done" | "failed";
 
-function requireSourceSnapshot(snapshot: string | undefined): string {
-  if (snapshot) return snapshot;
-  throw new ApiError("The source is no longer available. Load the model URL again.");
-}
-
 function sameSource(a: ReportSource, b: ReportSource): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "example") return a.id === b.id;
   if (a.kind === "url") return a.url === b.url;
-  if (a.kind === "local") return a.token === b.token;
-  if (a.kind === "upload") return a.id === b.id;
   return false;
 }
 
 export const useReportStore = defineStore("report", () => {
   const response = shallowRef<ReportResponse | null>(null);
+  const preferredEntries = new WeakMap<ReportResponse, string>();
   const source = ref<ReportSource | null>(null);
   const loading = ref(false);
   const error = ref<ApiError | null>(null);
@@ -109,6 +78,8 @@ export const useReportStore = defineStore("report", () => {
 
   /** The master entry if it has a report, else the first entry. */
   const defaultEntry = computed<string | null>(() => {
+    const preferred = response.value ? preferredEntries.get(response.value) : undefined;
+    if (preferred && entries.value.includes(preferred)) return preferred;
     const master = response.value?.manifest.entries?.find(
       (entry) => entry.master && entries.value.includes(entry.location),
     );
@@ -223,31 +194,16 @@ export const useReportStore = defineStore("report", () => {
     if (validationState.value === "not-requested") await requestValidation?.();
   }
 
-  /** Request the validation of the report which has just loaded, with the same source. An entry
-   * the answer leaves out was not reached and takes the reason of the answer; one the answer
-   * leaves out without a reason is `unanswered`, never a valid document. A request the proxy
-   * refuses for the rate limit of the client (429) is answered as `busy`, like the backend which
-   * has no room for it: the reader tries again later. */
+  /** Validate retained bytes in a disposable worker, preserving completed entry results. */
   async function validate(
     reports: Map<string, ReportIndex>,
     request: (signal: AbortSignal) => Promise<ValidationResponse>,
-    reloadable: boolean,
   ): Promise<void> {
     const controller = new AbortController();
     validationController = controller;
     validationState.value = "pending";
     try {
-      let result: ValidationResponse;
-      try {
-        result = await request(controller.signal);
-      } catch (caught) {
-        if (
-          !(caught instanceof ApiError) ||
-          (caught.status !== TOO_MANY_REQUESTS && !caught.validationBusy)
-        )
-          throw caught;
-        result = { entries: {}, skipped: "busy" };
-      }
+      const result = await request(controller.signal);
       if (controller.signal.aborted) return;
       const next = new Map<string, ValidationIndex>();
       for (const [location, report] of reports) {
@@ -255,7 +211,7 @@ export const useReportStore = defineStore("report", () => {
           issues: [],
           skipped: result.skipped ?? "unanswered",
         };
-        next.set(location, markRaw(new ValidationIndex(report, entry, reloadable)));
+        next.set(location, markRaw(new ValidationIndex(report, entry)));
       }
       validations.value = next;
       validationState.value = "done";
@@ -286,7 +242,7 @@ export const useReportStore = defineStore("report", () => {
     let code = codes.get(key);
     if (code === undefined) {
       const current = codes;
-      code = request(format, location, undefined, model).then(async (file) => ({
+      code = request(format, location, model).then(async (file) => ({
         filename: file.filename,
         text: await file.blob.text(),
       }));
@@ -302,7 +258,7 @@ export const useReportStore = defineStore("report", () => {
   async function load(
     next: ReportSource,
     request: (signal: AbortSignal) => Promise<ReportResponse>,
-    validation: (signal: AbortSignal, snapshot?: string) => Promise<ValidationResponse>,
+    validation: (signal: AbortSignal) => Promise<ValidationResponse>,
     ode: OdeDownload,
     localMath?: (entry: string, model: string, signal: AbortSignal) => Promise<ScopedModelMath>,
   ): Promise<boolean> {
@@ -320,18 +276,15 @@ export const useReportStore = defineStore("report", () => {
     indexes.value = new Map();
     source.value = next;
     let connected: Map<string, ReportIndex>;
-    let snapshot: string | undefined;
     try {
       const result = await request(controller.signal);
       if (current !== generation) return false;
-      snapshot = getSourceSnapshot(result);
-      download = (format, location, _snapshot, model, signal) =>
-        ode(format, location, snapshot, model, signal);
+      download = ode;
       const captured = download;
       requestMath =
         localMath ??
         (async (entry, model, signal) => {
-          const file = await captured("math", entry, undefined, model, signal);
+          const file = await captured("math", entry, model, signal);
           return JSON.parse(await file.blob.text()) as ScopedModelMath;
         });
       connected = ReportIndex.forEntries(result.reports);
@@ -346,63 +299,52 @@ export const useReportStore = defineStore("report", () => {
     }
     // a file and pasted content are not part of the url of the page, a reload loses them
     const localSource = next.kind === "file" || next.kind === "content";
-    requestValidation = () =>
-      validate(connected, (signal) => validation(signal, snapshot), !localSource);
+    requestValidation = () => validate(connected, (signal) => validation(signal));
     if (localSource) validationState.value = "not-requested";
     else void requestValidation();
     return true;
   }
 
+  /** Capture exactly one source. Exports and validation never redownload a changing URL. */
+  function loadRetained(
+    next: ReportSource,
+    resolve: (signal: AbortSignal) => Promise<File | string>,
+  ): Promise<boolean> {
+    let retained: File | string;
+    return load(
+      next,
+      async (signal) => {
+        retained = await resolve(signal);
+        const result = await readSource(retained, signal);
+        const preferred = preferredSourceEntry(retained);
+        if (preferred) preferredEntries.set(result, preferred);
+        return result;
+      },
+      (signal) => validateSource(retained, signal),
+      async (format, entry, model, signal) => {
+        const output =
+          format === "antimony"
+            ? await antimonySource(retained, entry, model, signal)
+            : await exportSource(retained, format, entry, model, signal);
+        return {
+          filename: output.filename,
+          blob: new Blob([output.content], { type: "text/plain;charset=utf-8" }),
+        };
+      },
+      (entry, model, signal) => readScopedMath(retained, entry, model, signal),
+    );
+  }
   const loadExample = (id: string) =>
-    load(
-      { kind: "example", id, name: id },
-      (signal) => getExample(id, signal),
-      (signal) => getExampleValidation(id, signal),
-      (format, location, _snapshot, model, signal) =>
-        getExampleOde(id, format, location, model, signal),
-    );
+    loadRetained({ kind: "example", id, name: id }, (signal) => exampleSource(id, signal));
   const loadUrl = (url: string) =>
-    load(
+    loadRetained(
       { kind: "url", url, name: isShareableModelUrl(url) ? url : "the remote model" },
-      (signal) => getUrl(url, signal),
-      async (signal, snapshot) => getUrlValidation(url, signal, requireSourceSnapshot(snapshot)),
-      async (format, location, snapshot, model, signal) =>
-        getUrlOde(url, format, location, requireSourceSnapshot(snapshot), model, signal),
-    );
-  const loadLocal = (token: string) =>
-    load(
-      { kind: "local", token, name: "local report" },
-      (signal) => getLocal(token, signal),
-      (signal) => getLocalValidation(token, signal),
-      (format, location, _snapshot, model, signal) =>
-        getLocalOde(token, format, location, model, signal),
-    );
-  const loadUpload = (id: string) =>
-    load(
-      { kind: "upload", id, name: "uploaded model" },
-      (signal) => getUpload(id, signal),
-      (signal) => getUploadValidation(id, signal),
-      (format, location, _snapshot, model, signal) =>
-        getUploadOde(id, format, location, model, signal),
+      (signal) => fetchModelSource(url, signal),
     );
   const loadFile = (file: File) =>
-    load(
-      { kind: "file", name: file.name },
-      (signal) => readSource(file, signal),
-      (signal) => postFileValidation(file, signal),
-      (format, location, _snapshot, model, signal) =>
-        postFileOde(file, format, location, model, signal),
-      (entry, model, signal) => readScopedMath(file, entry, model, signal),
-    );
+    loadRetained({ kind: "file", name: file.name }, async () => file);
   const loadContent = (text: string) =>
-    load(
-      { kind: "content", name: "pasted SBML" },
-      (signal) => readSource(text, signal),
-      (signal) => postContentValidation(text, signal),
-      (format, location, _snapshot, model, signal) =>
-        postContentOde(text, format, location, model, signal),
-      (entry, model, signal) => readScopedMath(text, entry, model, signal),
-    );
+    loadRetained({ kind: "content", name: "pasted model" }, async () => text);
 
   function clear(): void {
     generation += 1;
@@ -433,8 +375,6 @@ export const useReportStore = defineStore("report", () => {
     validationFor,
     loadExample,
     loadUrl,
-    loadLocal,
-    loadUpload,
     loadFile,
     loadContent,
     odeCode,

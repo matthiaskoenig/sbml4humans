@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onUnmounted, provide, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, provide, ref, watch } from "vue";
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from "vue-router";
 
-import { pingLocal } from "@/api/client";
 import type { ElementType } from "@/api/types";
 import HelpDialog from "@/components/help/HelpDialog.vue";
 import InspectorPanel from "@/components/inspector/InspectorPanel.vue";
@@ -29,7 +28,7 @@ import { createReportSearch, ReportFilterKey, ReportSearchKey } from "@/report/s
 import type { ValidationIndex } from "@/report/validationIndex";
 import { useReportView } from "@/report/view";
 import { isShareableModelUrl } from "@/report/sourceUrl";
-import { LOCAL_PING_INTERVAL, useReportStore } from "@/stores/report";
+import { useReportStore } from "@/stores/report";
 import { useTheme } from "@/theme";
 import { InspectionNavigationKey, type InspectionTarget } from "@/report/inspection-navigation";
 import {
@@ -157,13 +156,10 @@ const INSPECTOR_WIDTH = Math.round(window.innerWidth / 3);
 const INSPECTOR_MIN = 360;
 
 watch(
-  () =>
-    [route.name, route.params.id, route.query.url, route.query.local, route.query.upload] as const,
-  ([name, id, url, local, upload]) => {
+  () => [route.name, route.params.id, route.query.url] as const,
+  ([name, id, url]) => {
     if (name === "example" && typeof id === "string") void store.loadExample(id);
     else if (name !== "report") return;
-    else if (typeof local === "string" && local) void store.loadLocal(local);
-    else if (typeof upload === "string" && upload) void store.loadUpload(upload);
     else if (typeof url === "string" && url) {
       if (!isShareableModelUrl(url))
         void router.replace({ path: route.path, query: { ...route.query, url: undefined } });
@@ -173,32 +169,12 @@ watch(
   { immediate: true },
 );
 
-/** The local server of `sbml4humans.show` ends itself when nobody asks it anything, and a report
- * which is read asks nothing for a long time, so an open local report says that it is still
- * open. A ping which fails says that the server is gone, which the next request will say too. */
-let ping: ReturnType<typeof setInterval> | null = null;
-watch(
-  () => store.source?.kind === "local" && store.response !== null,
-  (local) => {
-    if (ping !== null) clearInterval(ping);
-    ping = local
-      ? setInterval(() => void pingLocal().catch(() => undefined), LOCAL_PING_INTERVAL)
-      : null;
-  },
-  { immediate: true },
-);
-onUnmounted(() => {
-  if (ping !== null) clearInterval(ping);
-});
-
 /** `/report` holds the report of an upload or of pasted content, which only lives in the store:
  * after a reload, or when the route is entered with the report of an example still loaded, the
  * page shows the empty state instead of a report that does not belong to the route. */
 const showsReport = computed(() => {
   // an empty `url=`, `local=` or `upload=` loads nothing, the watcher above skips it too
-  const named = [route.query.url, route.query.local, route.query.upload].some(
-    (value) => typeof value === "string" && value !== "",
-  );
+  const named = [route.query.url].some((value) => typeof value === "string" && value !== "");
   if (route.name !== "report" || named) return true;
   const source = store.source;
   return (
@@ -399,6 +375,7 @@ watch([selectedPk, index], ([pk, current]) => {
     <template #search>
       <SearchBox
         v-if="index"
+        :key="view.state.value.view ?? 'explore'"
         :index="index"
         :validation="validation"
         :autofocus="showsDashboard || view.state.value.view === 'network'"

@@ -1,504 +1,260 @@
 name: CI/CD
-
 on:
   push:
-    # feature branches are tested through their pull request, tags release
     branches: [develop, main]
     tags: ['*']
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
-
-# least privilege by default, the release job raises what it needs
+  schedule:
+    - cron: "17 4 * * *"
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # a newer run supersedes the running one of the same branch or pull request;
-  # a release is never superseded, every tag is a group of its own
   cancel-in-progress: true
-
 jobs:
   dependency_security:
     uses: ./.github/workflows/security.yml
-
-  image_security:
-    needs: parser
-    if: startsWith(github.ref, 'refs/tags/')
-    uses: ./.github/workflows/security-images.yml
-    with:
-      backend-artifact: backend-runtime-image
-
   security:
     name: security
-    needs: [dependency_security, image_security]
+    needs: dependency_security
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      - name: Enforce the dependency and release image checks
+      - name: Require dependency and source audits
         env:
-          DEPENDENCY_RESULT: ${{ needs.dependency_security.result }}
-          IMAGE_RESULT: ${{ needs.image_security.result }}
-          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') }}
-        run: |
-          if [[ "$DEPENDENCY_RESULT" != success ]]; then
-            echo "::error::Dependency security checks did not pass ($DEPENDENCY_RESULT)."
-            exit 1
-          fi
-          if [[ "$IS_RELEASE" == true && "$IMAGE_RESULT" != success ]]; then
-            echo "::error::Release runtime image checks did not pass ($IMAGE_RESULT)."
-            exit 1
-          fi
-
-  native:
-    name: native runtime
+          RESULT: ${{ needs.dependency_security.result }}
+        run: test "$RESULT" = success
+  parser:
+    name: browser runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      SBML4HUMANS_BUILD_CACHE: /tmp/sbml4humans-build
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-      - name: Install the parser toolchain and native WASM target
-        run: rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
-      - name: Install native validation build dependencies
-        run: sudo apt-get update && sudo apt-get install --yes g++ cmake make libexpat1-dev zlib1g-dev libbz2-dev
-      - name: Cache the pinned native validation library
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # zizmor: ignore[cache-poisoning] (v6)
-        with:
-          path: /tmp/sbml4humans-build/libsbml/**/prefix
-          key: libsbml-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/sbml4humans/native-source.json', 'backend/libsbml-source.json') }}
-      - name: Rebuild and verify the pinned browser package; build the native wheel
+          node-version: '24'
+      - name: Install pinned Rust targets
+        run: rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown,wasm32-unknown-emscripten
+      - name: Rebuild and verify the pure report SDK
+        env:
+          CARGO_BUILD_JOBS: '2'
+          EVENT: ${{ github.event_name }}
         run: |
-          python3 scripts/security_native.py prepare "$RUNNER_TEMP/pinned-core"
-          python3 scripts/build_parser.py --source "$RUNNER_TEMP/pinned-core" --check --verify-build --wheel-out /tmp/parser-wheels
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: native-runtime
-          path: /tmp/parser-wheels/*.whl
-          if-no-files-found: error
-
-  test:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: native
-    env:
-      SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-          enable-cache: true
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: true
-      - name: Download the exact native runtime
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-runtime
-          path: /tmp/sbml4humans-native-runtime
-      - name: Install the backend
-        working-directory: backend
-        run: uv sync --locked
-      - name: Test the backend
-        # in parallel (pytest-xdist); the tests marked `slow` and the other python
-        # versions run locally, see docs/development.md. The slowest tests are
-        # listed, so that a test which becomes slow is seen
-        working-directory: backend
-        run: uv run pytest -n 2 -m "not slow" --durations=15
-
-  schema:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: schema
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-          enable-cache: true
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: true
-      - name: Install the backend
-        working-directory: backend
-        run: uv sync --locked --no-install-project
-      - name: Check that the committed JSON schema is current
-        working-directory: backend
+          if [[ "$EVENT" == schedule ]]; then
+            python3 scripts/build_parser.py --check
+          else
+            python3 scripts/build_parser.py --check --verify-build
+          fi
+      - name: Rebuild and verify browser validation and Antimony
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          uv run --no-sync python -m sbml4humans.schema /tmp/schema
-          diff -r /tmp/schema ../frontend/src/schema
-
+          if [[ "$EVENT" == schedule ]]; then
+            python3 scripts/build_browser.py --check
+          else
+            python3 scripts/build_browser.py --check --verify-build --build-root /tmp/browser-build
+          fi
+      - name: Verify glossary rule parity
+        run: node scripts/export_validation_rules.mjs --check
   frontend:
-    # required by the branch protection, see .github/rulesets/develop.json
     name: frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install the frontend
+          node-version: '24'
+      - name: Install locked frontend dependencies
         working-directory: frontend
         run: npm ci
-      - name: Check that the generated types are current
+      - name: Refresh public model releases for deployment
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -m tools.refresh_catalog --update
+      - name: Verify every public source checksum
+        run: python3 -m tools.refresh_catalog
+      - name: Check and build the browser application
         working-directory: frontend
+        env:
+          VITE_BASE_URL: /sbml4humans/
         run: |
-          npm run types
-          git diff --exit-code -- src/types/report.ts src/types/annotation.ts src/types/validation.ts
-      - name: Lint
-        working-directory: frontend
-        run: npm run lint
-      - name: Type check
-        working-directory: frontend
-        run: npm run typecheck
-      - name: Unit tests
-        working-directory: frontend
-        run: npm run test:unit
-      - name: Build, which fails on a chunk above 500 kB (frontend/chunkSizeLimit.ts)
-        working-directory: frontend
-        run: npm run build
-
-  e2e:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: e2e
+          npm run typecheck
+          npm run lint
+          npm run test:unit -- --maxWorkers=4
+          npm run build
+          npm run build:package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-application
+          path: |
+            frontend/dist/
+            frontend/public/data/
+            python/sbml4humans/resources/portable.html
+          if-no-files-found: error
+  checks:
+    name: ${{ matrix.check }}
+    needs: frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: native
-    env:
-      SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [test, schema, ruff, ty, docs]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-          enable-cache: true
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: true
-      - name: Download the exact native runtime
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-runtime
-          path: /tmp/sbml4humans-native-runtime
-      - name: Install the backend
-        working-directory: backend
-        run: uv sync --locked
-      - name: Start the backend
-        working-directory: backend
-        # the url input is tested with a model served on 127.0.0.1
-        env:
-          SBML4HUMANS_ALLOW_PRIVATE_URLS: "1"
-          # Parallel browser tests all share the loopback client's request budget.
-          SBML4HUMANS_CLIENT_BURST: "500"
-          SBML4HUMANS_CLIENT_PER_MINUTE: "500"
-          SBML4HUMANS_CLIENT_CONCURRENCY: "16"
-        run: |
-          uv run uvicorn sbml4humans.api:api --port 1444 &
-          for i in $(seq 1 30); do curl -fs http://localhost:1444/api/examples > /dev/null && break; sleep 1; done
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Cache the browser of Playwright
-        # the chromium of the Playwright release in the lock file, downloaded once; a
-        # release run restores no cache, which zizmor cannot tell from the condition
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # zizmor: ignore[cache-poisoning] (v6)
+          node-version: '24'
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-      - name: Install the frontend
-        # `--with-deps` installs the system libraries of chromium, which are not cached;
-        # the browser itself is not downloaded again when it was restored
+          version: '0.13.7'
+          python-version: '3.14'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-application
+          path: .
+      - run: uv sync --project python --locked
+      - name: Test the minimal Python package
+        if: matrix.check == 'test'
+        run: uv run --project python python -m pytest -q python/tests tests
+      - name: Check generated contracts
+        if: matrix.check == 'schema'
+        run: |
+          uv run --project python python -m tools.schema --check
+          cd frontend
+          npm ci
+          npm run types
+          git diff --exit-code -- src/schema src/types
+      - name: Lint Python and build tools
+        if: matrix.check == 'ruff'
+        run: |
+          uv run --project python ruff check --config python/pyproject.toml python tools scripts tests
+          uv run --project python ruff format --check --config python/pyproject.toml python tools scripts tests
+      - name: Type check Python
+        if: matrix.check == 'ty'
+        run: |
+          uv run --project python ty check --project python
+          uv run --project python ty check --project . --python python/.venv tools scripts
+      - name: Build documentation
+        if: matrix.check == 'docs'
+        run: |
+          uv run --project python python -m tools.glossary --check
+          uv run --project python python -m tools.releasenotes --check
+          uv run --project python zensical build --clean --strict
+          mkdir -p pages/docs
+          cp -a frontend/dist/. pages/
+          cp -a site/. pages/docs/
+          touch pages/.nojekyll
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        if: matrix.check == 'docs' && github.ref == 'refs/heads/develop'
+        with:
+          path: pages
+  e2e:
+    name: e2e
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-application
+          path: .
+      - name: Run browser tests without an API
         working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: End to end tests
-        # the walk over every example is tagged `@slow` and runs locally only
-        working-directory: frontend
-        run: npm run test:e2e -- --grep-invert @slow
+          npm run test:e2e -- --grep-invert @slow --workers=4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
-          name: playwright-report
-          path: frontend/playwright-report
-          retention-days: 7
-
+          name: browser-failures
+          path: frontend/test-results/
   package:
-    # the python package as a user installs it: the wheel with the built frontend in it,
-    # installed into an environment of its own, opens the report of a file
     name: package
+    needs: [frontend, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: native
-    env:
-      SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          node-version-file: frontend/.nvmrc
-          # a release run restores no cache, which zizmor cannot tell from the
-          # expression: the distributions of a tag are built from a clean state
-          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'npm' || '' }}  # zizmor: ignore[cache-poisoning]
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+          version: '0.13.7'
+          python-version: '3.14'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          version: "0.13.7"
-          python-version: "3.14"
-          # a release run restores no cache, see the cache of npm above
-          enable-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}  # zizmor: ignore[cache-poisoning]
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: ${{ !startsWith(github.ref, 'refs/tags/') }}  # zizmor: ignore[cache-poisoning]
-      - name: Build the frontend into the package
-        working-directory: frontend
+          name: browser-application
+          path: .
+      - name: Build a universal wheel and source distribution
         run: |
-          npm ci
-          npm run build:package
-      - name: Download the exact native runtime
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-runtime
-          path: /tmp/sbml4humans-native-runtime
-      - name: Build the wheel and the sdist
-        working-directory: backend
-        run: |
-          uv sync --locked --only-group build --no-install-project
-          uv build --no-build-isolation --out-dir ../dist
-      - name: Check that the wheel and the sdist carry the license
-        run: |
+          uv sync --project python --locked --only-group build --no-install-project
+          uv build --project python --python python/.venv/bin/python --no-build-isolation --out-dir dist
+          unzip -l dist/*.whl | grep --quiet 'resources/portable.html'
           unzip -l dist/*.whl | grep --quiet 'dist-info/licenses/LICENSE$'
-          tar --list --file dist/*.tar.gz | grep --quiet '^sbml4humans-[^/]*/LICENSE$'
-      - name: Open a report with the installed wheel
-        run: |
-          uv venv --python 3.14 "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" dist/*.whl
-          # outside of the checkout, so that the package which is tested is the installed one
-          cd "$RUNNER_TEMP"
-          venv/bin/python -c 'import importlib.util; import sbml4humans.api; from sbml4humans.native import _reader; assert _reader().HOST_CONTRACT == "host/1"; assert all(importlib.util.find_spec(name) is None for name in ("sbml4humans_core", "libsbml", "lxml", "numpy", "pint", "sbmlsim_core"))'
-          model="$GITHUB_WORKSPACE/backend/sbml4humans/resources/examples/comp_deletion.xml"
-          url="$(venv/bin/sbml4humans --no-browser "$model")"
-          echo "$url"
-          curl --fail --silent "$url" | grep --quiet '<div id="app">'
-          report="${url%%/report*}/api/local/reports/${url##*local=}"
-          curl --fail --silent "$report" | grep --quiet '"./unit_definitions.xml"'
-          venv/bin/sbml4humans --stop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist
           path: dist/
           if-no-files-found: error
-
-  parser:
-    name: parser
-    needs: native
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Build the production Rust-only backend image
-        run: |
-          docker build --pull -t sbml4humans-parser-check .
-          docker run --rm --entrypoint python sbml4humans-parser-check -c 'import sys; import sbml4humans.api; from sbml4humans.native import _reader; c = _reader(); assert c.HOST_CONTRACT == "host/1"; assert not ({"libsbml", "lxml", "numpy", "pint", "sbmlsim_core"} & set(sys.modules))'
-      - name: Stage the exact backend runtime for its release scan
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          set -o pipefail
-          docker save sbml4humans-parser-check | gzip -1 > "$RUNNER_TEMP/backend-image.tar.gz"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          name: backend-runtime-image
-          path: ${{ runner.temp }}/backend-image.tar.gz
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
-
-  ruff:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: ruff
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-      - name: Lint
-        run: uv run --locked --only-group dev ruff check --output-format=github
-      - name: Format
-        run: uv run --locked --only-group dev ruff format --check --diff
-
-  ty:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: ty
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-          enable-cache: true
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: true
-      - name: Install the backend
-        working-directory: backend
-        run: uv sync --locked --no-install-project
-      - name: Type check
-        working-directory: backend
-        env:
-          # render diagnostics as GitHub Actions workflow annotations
-          TY_OUTPUT_FORMAT: github
-        run: uv run --no-sync ty check
-
-  docs:
-    # required by the branch protection, see .github/rulesets/develop.json
-    name: docs
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: native
-    env:
-      SBML4HUMANS_NATIVE_WHEEL: /tmp/sbml4humans-native-runtime
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-          python-version: "3.14"
-          enable-cache: true
-          # the interpreter is cached with the packages instead of downloaded by every run
-          cache-python: true
-      - name: Download the exact native runtime
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-runtime
-          path: /tmp/sbml4humans-native-runtime
-      - name: Install the backend
-        # the dev group, which zensical is part of, is installed by default
-        working-directory: backend
-        run: uv sync --locked
-      - name: Check that the generated reference is current
-        run: uv run --project backend python -m sbml4humans.glossary --check
-      - name: Check that the release notes page is current
-        run: uv run --project backend python -m sbml4humans.releasenotes --check
-      - name: Build the documentation
-        # --strict turns a broken link or a broken anchor of a page into a failure
-        run: uv run --project backend zensical build --clean --strict
-      - name: Upload the site
-        # only the branch which deploys needs the artifact
-        if: github.ref == 'refs/heads/develop'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
-        with:
-          path: site
-
   deploy:
-    needs: docs
-    # only the default branch publishes to https://matthiaskoenig.github.io/sbml4humans
+    needs: [checks, frontend, e2e, parser, security]
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      pages: write     # deploy to GitHub Pages
-      id-token: write  # verify the deployment originates from this workflow
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
-
   release:
-    needs: [test, schema, frontend, e2e, parser, docs, ruff, ty, package, security]
+    needs: [checks, frontend, e2e, parser, package, security]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write  # create the GitHub release
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          body_path: "release-notes/${{ github.ref_name }}.md"
-          draft: false
-          prerelease: false
-
+          body_path: release-notes/${{ github.ref_name }}.md
   sync-main:
-    # main tracks the latest release, see "Branches and pull requests" in docs/development.md
     needs: release
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write  # fast-forward main to the released commit
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # a shallow clone cannot be pushed to another branch
           fetch-depth: 0
-      - name: Fast-forward main to the release
-        # no --force: the push fails loudly if it would not be a fast-forward
-        run: git push origin HEAD:main
-
+      - run: git push origin HEAD:main
   publish:
-    # the package on PyPI, by trusted publishing: the project on PyPI names this repository,
-    # this workflow and the environment `pypi` as its publisher, see docs/development.md.
-    # Next to the GitHub release and not before it: main follows the release either way.
     needs: [release, package]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -507,11 +263,10 @@ jobs:
       name: pypi
       url: https://pypi.org/project/sbml4humans/
     permissions:
-      id-token: write  # the identity PyPI trusts
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
           path: dist/
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

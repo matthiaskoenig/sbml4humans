@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 const ROOT = "BIOMD0000000012";
 const PX = `${ROOT}/Species:PX`;

@@ -9,7 +9,7 @@
     "playwright.network.config.ts",
     "tests/e2e/**/*",
     "tests/preview/**/*",
-    "src/types/annotation.ts"
+    "src/types/*.ts"
   ],
   "compilerOptions": {
     "composite": true,

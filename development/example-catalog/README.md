@@ -1,16 +1,18 @@
 # Model repository catalog
 
-Add a public GitHub repository to [the registry](../../backend/sbml4humans/resources/example-repositories.json) with its URL and category. The category is `pbpk` or `tissue`. The repository name supplies the default ID and title. A row can override those fields and add a summary and website.
+Register public `*-model` repositories in [`frontend/public/data/repositories.json`](../../frontend/public/data/repositories.json). A new entry needs only its URL and the `pbpk` or `tissue` category:
 
 ```json
 {
-  "repository": "https://github.com/owner/model-repository",
+  "repository": "https://github.com/owner/example-model",
   "category": "pbpk"
 }
 ```
 
-The catalog lists the registry without requesting GitHub. Opening a repository checks its latest stable release for uploaded COMBINE archives. Set `modelPath` when the release keeps its OMEX or standalone SBML file in the repository. The lookup verifies that path at the release tag and prefers uploaded OMEX assets when available.
+Run `python3 -m tools.refresh_catalog --update` after `npm ci` in `frontend/`. The generator fills the default ID, title, release and package evidence. Override `title`, `summary` and `website` to give useful scientific context. Set `modelPath` for older repositories which keep a released `.omex`, `.xml` or `.sbml` file in the Git tag instead of uploading an OMEX release asset.
 
-An optional release snapshot supplies known assets while GitHub is unavailable. The package list applies to the snapshot's release and assets. Use an empty list for verified SBML Core-only models and omit the list for unverified models.
+Refresh uses each repository's latest stable release, prefers uploaded OMEX assets, checks GitHub digests when supplied, verifies the model redistribution license, and stages every bounded download before changing public files. Tagged files resolve to immutable commit URLs. The shared WASM reader determines package filters. Models must currently be licensed under CC BY-SA 4.0, with that license stated in the release README's Models section; review any other license before adding support.
 
-[Package evidence](package-evidence.json) records the archive or model file SHA-256 hashes and the package declarations observed in their SBML documents. Refresh the evidence and package list when updating a verified release snapshot.
+GitHub Pages builds refresh the catalog daily and on default-branch builds. Tagged application releases use the committed snapshot. No browser token, API proxy or runtime GitHub release lookup is needed. Cards open exact mirrored model bytes and retain links to their source repository, release and paper. `packages: []` means verified Core-only; `packages: null` means unverified.
+
+`python3 -m tools.refresh_catalog` verifies every committed model checksum and release mapping without network access. Older immutable mirrors remain usable for bookmarked releases. The historical [package evidence](package-evidence.json) records the original native-reader measurements; the current catalogs record SHA256 checksums and derive packages with the pinned browser reader.

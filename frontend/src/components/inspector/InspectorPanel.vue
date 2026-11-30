@@ -114,7 +114,7 @@ const xmlEmptyMessage = computed(() =>
           headerTarget
             ? 'flex-1 gap-0.75 text-xs'
             : [
-                'shrink-0 gap-1.5 border-b border-gray-200',
+                'shrink-0 gap-1 border-b border-gray-200',
                 compact ? 'h-8 px-2.5 text-xs' : 'h-10 px-3 text-sm',
               ]
         "

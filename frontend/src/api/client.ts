@@ -5,136 +5,29 @@ import type {
   ExampleMetaData,
   ExampleRelease,
   ExampleRepository,
-  ReportResponse,
-  ValidationResponse,
 } from "@/api/types";
 import type { AnnotationResource } from "@/types/annotation";
 
-const API_URL = "/api";
+import { publicJson } from "./publicJson";
+import { staticUrl } from "@/parsing/sources";
+import { resolveAnnotation } from "@/api/annotationProviders";
 
-/** The status of a response which refuses a client beyond the limits of the proxy in front of
- * the backend: the proxy answers it, outside the error contract of the backend. */
-export const TOO_MANY_REQUESTS = 429;
-
-/** A failure reported by the backend or a failure to reach it. `status` is the http status of a
- * response, or null where no response arrived. */
+/** A model or public data provider could not complete a browser request. */
 export class ApiError extends Error {
-  readonly traceback: string | null;
-  readonly warnings: string[];
-  readonly status: number | null;
-  readonly validationBusy: boolean;
-
   constructor(
     message: string,
-    traceback: string | null = null,
-    warnings: string[] = [],
-    status: number | null = null,
-    validationBusy = false,
+    readonly traceback: string | null = null,
+    readonly warnings: string[] = [],
+    readonly status: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
-    this.traceback = traceback;
-    this.warnings = warnings;
-    this.status = status;
-    this.validationBusy = validationBusy;
   }
 }
-
-/** Wrap an unknown thrown value into an ApiError. */
 export function toApiError(error: unknown): ApiError {
-  if (error instanceof ApiError) return error;
-  if (error instanceof Error) return new ApiError(error.message, error.stack ?? null);
-  return new ApiError(String(error));
-}
-
-interface ErrorBody {
-  errors: string[];
-  warnings: string[];
-  info: Record<string, string>;
-}
-
-/** Structured details of an unsuccessful API response. */
-function isErrorBody(body: unknown): body is ErrorBody {
-  if (typeof body !== "object" || body === null) return false;
-  const candidate = body as Partial<ErrorBody>;
-  return (
-    Array.isArray(candidate.errors) &&
-    candidate.errors.length > 0 &&
-    typeof candidate.info === "object" &&
-    candidate.info !== null
-  );
-}
-
-async function fetchApi(path: string, init: RequestInit): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, init);
-  } catch (error) {
-    throw new ApiError(
-      "The backend is not reachable",
-      error instanceof Error ? error.message : null,
-    );
-  }
-  if (response.ok) return response;
-
-  // A reverse proxy can answer with HTML, without the API error payload.
-  const contentType = response.headers.get("Content-Type") ?? "";
-  const body: unknown = contentType.includes("json")
-    ? await response.json().catch(() => null)
-    : null;
-  const status = response.status;
-  const validationBusy =
-    status === 503 &&
-    typeof body === "object" &&
-    body !== null &&
-    "skipped" in body &&
-    body.skipped === "busy";
-  if (isErrorBody(body)) {
-    throw new ApiError(
-      body.errors[0] ?? "Unknown error",
-      body.errors[1] ?? null,
-      body.warnings,
-      status,
-      validationBusy,
-    );
-  }
-  const detail =
-    typeof body === "object" && body !== null && "detail" in body && typeof body.detail === "string"
-      ? body.detail
-      : null;
-  const message =
-    status === TOO_MANY_REQUESTS
-      ? "The server answered with status 429: too many requests from this address, try again later"
-      : `The backend answered with status ${status}`;
-  throw new ApiError(detail ?? message, null, [], status, validationBusy);
-}
-
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-  observe?: (response: Response, body: T) => void,
-): Promise<T> {
-  const response = await fetchApi(path, init);
-  let body: T;
-  try {
-    body = (await response.json()) as T;
-  } catch {
-    throw new ApiError(
-      `The backend answered with status ${response.status} and no JSON body`,
-      null,
-      [],
-      response.status,
-    );
-  }
-  observe?.(response, body);
-  return body;
-}
-
-const sourceSnapshots = new WeakMap<ReportResponse, string>();
-
-/** The opaque immutable source retained by the server for one URL report. */
-export function getSourceSnapshot(report: ReportResponse): string | undefined {
-  return sourceSnapshots.get(report);
+  return error instanceof ApiError
+    ? error
+    : new ApiError(error instanceof Error ? error.message : String(error));
 }
 
 /** Model export formats and their file suffixes. Antimony represents the complete model;
@@ -162,279 +55,194 @@ export interface OdeDownloadFile {
   blob: Blob;
 }
 
-/** The name of the file in the `Content-Disposition` of a download, null without one. */
-function filenameOf(response: Response): string | null {
-  const disposition = response.headers.get("Content-Disposition") ?? "";
-  return /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
-}
-
-/** A download of the backend: the file, or the error of the error contract, which answers with
- * JSON where the file would be. */
 export type OdeRequestFormat = OdeFormat | "math";
 
-async function requestFile(
-  path: string,
-  format: OdeRequestFormat,
-  init: RequestInit = {},
-): Promise<OdeDownloadFile> {
-  const response = await fetchApi(path, init);
-  const filename =
-    filenameOf(response) ?? `model${format === "math" ? ".math.json" : ODE_FORMATS[format]}`;
-  return { filename, blob: await response.blob() };
+async function data<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return (await publicJson(staticUrl(path), signal)) as T;
 }
-
-/** The query of a download: the format and the SBML entry of an archive. */
-function odeQuery(
-  format: OdeRequestFormat,
-  location?: string | null,
-  extra?: Record<string, string>,
-  model?: string,
-): string {
-  const params = new URLSearchParams(extra);
-  params.set("format", format);
-  if (location) params.set("location", location);
-  if (model) params.set("model", model);
-  return params.toString();
-}
-
-export function getExampleOde(
-  id: string,
-  format: OdeRequestFormat,
-  location?: string | null,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  return requestFile(
-    `/ode/examples/${encodeURIComponent(id)}?${odeQuery(format, location, undefined, model)}`,
-    format,
-    { signal },
-  );
-}
-
-export function getUrlOde(
-  url: string,
-  format: OdeRequestFormat,
-  location: string | null | undefined,
-  snapshot: string,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/url?${odeQuery(format, location, { url, snapshot }, model)}`, format, {
-    cache: "no-store",
-    signal,
-  });
-}
-
-export function getUploadOde(
-  id: string,
-  format: OdeRequestFormat,
-  location?: string | null,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  return requestFile(
-    `/ode/upload/${encodeURIComponent(id)}?${odeQuery(format, location, undefined, model)}`,
-    format,
-    { signal },
-  );
-}
-
-export function getLocalOde(
-  token: string,
-  format: OdeRequestFormat,
-  location?: string | null,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  return requestFile(
-    `/local/ode/${encodeURIComponent(token)}?${odeQuery(format, location, undefined, model)}`,
-    format,
-    { signal },
-  );
-}
-
-export function postFileOde(
-  file: File,
-  format: OdeRequestFormat,
-  location?: string | null,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  const form = new FormData();
-  form.append("source", file);
-  return requestFile(`/ode/file?${odeQuery(format, location, undefined, model)}`, format, {
-    method: "POST",
-    signal,
-    body: form,
-  });
-}
-
-export function postContentOde(
-  text: string,
-  format: OdeRequestFormat,
-  location?: string | null,
-  model?: string,
-  signal?: AbortSignal,
-): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/content?${odeQuery(format, location, undefined, model)}`, format, {
-    method: "POST",
-    signal,
-    body: text,
-  });
-}
-
-/** Fetch the metadata of the examples the backend ships. */
+/** Versioned public example and research model catalogs, served alongside the app. */
 export async function getExamples(): Promise<ExampleMetaData[]> {
-  const body = await request<{ examples: ExampleMetaData[] }>("/examples");
-  return body.examples;
+  return (await data<{ examples: ExampleMetaData[] }>("data/examples.json")).examples;
+}
+export function getExampleCatalog(): Promise<ExampleRepository[]> {
+  return data("data/repositories.json");
+}
+export async function getExampleRelease(id: string): Promise<ExampleRelease> {
+  const repository = (await getExampleCatalog()).find((item) => item.id === id);
+  if (!repository?.release) throw new ApiError("This repository has no indexed release.");
+  return repository.release;
 }
 
-/** Read the registered research models independently of the bundled examples. */
-export async function getExampleCatalog(): Promise<ExampleRepository[]> {
-  const body = await request<{ repositories: ExampleRepository[] }>("/example-catalog");
-  return body.repositories;
+/** BioModels remains a public data source; no application proxy is involved. */
+const BIOMODELS = "https://www.biomodels.org";
+async function bioData(path: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  try {
+    return (await publicJson(`${BIOMODELS}${path}`, signal)) as Record<string, unknown>;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(
+      "BioModels cannot be reached directly from this browser. Browse the bundled curated examples or download a model from BioModels and open it here.",
+    );
+  }
 }
-
-/** Resolve immutable OMEX assets from the latest stable release of a registered model. */
-export function getExampleRelease(id: string): Promise<ExampleRelease> {
-  return request<ExampleRelease>(`/example-catalog/${encodeURIComponent(id)}/latest`);
+function object(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
-
-export function searchBioModels(
+function items(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(object) : [];
+}
+function text(value: unknown, limit = 600): string | null {
+  return typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, limit) || null
+    : null;
+}
+const MODEL_ID = /^(?:BIOMD|MODEL)\d{10}$/i;
+export async function searchBioModels(
   q: string,
   curation: BioModelsCuration,
   offset: number,
   signal?: AbortSignal,
 ): Promise<BioModelsResults> {
-  const query = new URLSearchParams({ q, curation, offset: String(offset) });
-  return request<BioModelsResults>(`/biomodels/search?${query}`, { signal });
-}
-
-export function getBioModelsModel(id: string, signal?: AbortSignal): Promise<BioModelsDetail> {
-  return request<BioModelsDetail>(`/biomodels/${encodeURIComponent(id)}`, { signal });
-}
-
-/** Fetch the report of one example by its id. */
-export function getExample(id: string, signal?: AbortSignal): Promise<ReportResponse> {
-  return request<ReportResponse>(`/examples/${encodeURIComponent(id)}`, { signal });
-}
-
-/** Download and report the SBML (or COMBINE archive) at a url. */
-export function getUrl(url: string, signal?: AbortSignal): Promise<ReportResponse> {
-  return request<ReportResponse>(
-    `/url?url=${encodeURIComponent(url)}`,
-    { signal, cache: "no-store" },
-    (response, body) => {
-      const snapshot = response.headers.get("X-SBML4Humans-Source");
-      if (snapshot && /^[A-Za-z0-9_-]{22}$/.test(snapshot) && body && typeof body === "object")
-        sourceSnapshots.set(body, snapshot);
-    },
-  );
-}
-
-/** Upload a file for its report, as the multipart field the backend expects. */
-export function postFile(file: File): Promise<ReportResponse> {
-  const form = new FormData();
-  form.append("source", file, file.name);
-  return request<ReportResponse>("/file", { method: "POST", body: form });
-}
-
-/** Report raw SBML content posted as the request body. */
-export function postContent(text: string): Promise<ReportResponse> {
-  return request<ReportResponse>("/content", {
-    method: "POST",
-    body: text,
-    headers: { "Content-Type": "application/xml" },
+  if (!q.trim() || q.length > 300)
+    throw new ApiError("Enter a search term or a BioModels identifier.");
+  let search = q
+    .trim()
+    .replace(/\b(?:PMID|PUBMED):\s*"?(\d{1,10})"?/gi, "$1")
+    .replace(/\b(GO|CHEBI|SBO):(?=\d)/gi, "$1\\:");
+  if (curation !== "all")
+    search = `(${search}) AND curationstatus:"${curation === "curated" ? "Manually curated" : "Non-curated"}"`;
+  const query = new URLSearchParams({
+    query: search,
+    offset: String(offset),
+    numResults: "20",
+    format: "json",
   });
+  const body = await bioData(`/search?${query}`, signal);
+  return {
+    total: Number(body.matches ?? 0),
+    offset,
+    pageSize: 20,
+    models: items(body.models)
+      .slice(0, 20)
+      .filter((item) => typeof item.id === "string" && MODEL_ID.test(item.id))
+      .map((item) => ({
+        id: String(item.id),
+        name: text(item.name) ?? String(item.id),
+        format: text(item.format),
+        url: `${BIOMODELS}/${String(item.id)}`,
+      })),
+  };
 }
-
-/** The report the local server of `sbml4humans.show` holds under a token. */
-export function getLocal(token: string, signal?: AbortSignal): Promise<ReportResponse> {
-  return request<ReportResponse>(`/local/reports/${encodeURIComponent(token)}`, { signal });
-}
-
-/** The report of a model another tool uploaded (`POST /api/upload`), which the backend keeps
- * for 24 hours under its id. */
-export function getUpload(id: string, signal?: AbortSignal): Promise<ReportResponse> {
-  return request<ReportResponse>(`/upload/${encodeURIComponent(id)}`, { signal });
-}
-
-/** The validation of the source of a report, which every report request has a twin of: the
- * backend keeps no state between the two, so the source is sent again. The validation runs apart
- * from the report and may take a minute, a newer report aborts it by the signal. */
-export function getExampleValidation(
+export async function getBioModelsModel(
   id: string,
   signal?: AbortSignal,
-): Promise<ValidationResponse> {
-  return request<ValidationResponse>(`/validation/examples/${encodeURIComponent(id)}`, {
-    signal,
-  });
+): Promise<BioModelsDetail> {
+  if (!MODEL_ID.test(id)) throw new ApiError("Invalid BioModels identifier.");
+  id = id.toUpperCase();
+  const body = await bioData(`/${id}?format=json`, signal);
+  if (![body.submissionId, body.publicationId].includes(id))
+    throw new ApiError(
+      "BioModels returned metadata for a different model. Open the entry on BioModels.",
+    );
+  const format =
+    typeof body.format === "string" ? text(body.format) : text(object(body.format).name);
+  const fileData = object(body.files);
+  const files: BioModelsDetail["files"] = [];
+  for (const [group, main] of [
+    [fileData.main, true],
+    [fileData.additional, false],
+  ] as const) {
+    for (const item of items(group)) {
+      const name = typeof item.name === "string" ? item.name : "";
+      // Provider filenames are plain basenames, without controls or path separators.
+      if (
+        !/^[^/\\]{1,255}$/.test(name) ||
+        [...name].some(
+          (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+        )
+      )
+        continue;
+      const kind = /\.omex$/i.test(name)
+        ? "OMEX"
+        : /\.sbml(?:\.gz)?$/i.test(name) ||
+            (main && format === "SBML" && /\.xml(?:\.gz)?$/i.test(name))
+          ? "SBML"
+          : null;
+      if (!kind || files.some((file) => file.name === name) || files.length >= 20) continue;
+      const size = /^\d{1,16}$/.test(String(item.fileSize ?? "")) ? Number(item.fileSize) : null;
+      files.push({
+        name,
+        format: kind,
+        url: `${BIOMODELS}/model/download/${id}?${new URLSearchParams({ filename: name })}`,
+        size,
+      });
+    }
+  }
+  if (files.length && !files.some((file) => file.format === "OMEX"))
+    files.push({
+      name: "COMBINE archive",
+      format: "OMEX",
+      url: `${BIOMODELS}/model/download/${id}`,
+      size: null,
+    });
+  const publication = object(body.publication);
+  let publicationUrl: string | null = null;
+  const accession = text(publication.accession);
+  const provider = text(publication.type);
+  if (provider === "PubMed ID" && accession && /^\d{1,10}$/.test(accession))
+    publicationUrl = `https://pubmed.ncbi.nlm.nih.gov/${accession}/`;
+  if (
+    provider?.toLowerCase() === "doi" &&
+    accession &&
+    /^10\.\d{4,9}\/\S+$/.test(accession.replace(/^doi:/, ""))
+  )
+    publicationUrl = `https://doi.org/${encodeURI(accession.replace(/^doi:/, ""))}`;
+  let description: string | null = null;
+  if (typeof body.description === "string") {
+    const { default: purify } = await import("dompurify");
+    const element = document.createElement("textarea");
+    element.innerHTML = purify.sanitize(body.description.slice(0, 32000), {
+      ALLOWED_TAGS: [],
+      ALLOWED_ATTR: [],
+    });
+    description = text(element.value.split(/\bTerms of use\b/i)[0], 1200);
+  }
+  return {
+    id,
+    name: text(body.name) ?? id,
+    format,
+    url: `${BIOMODELS}/${id}`,
+    description,
+    curation:
+      body.curationStatus === "CURATED"
+        ? "curated"
+        : body.curationStatus === "NON_CURATED"
+          ? "non-curated"
+          : null,
+    formatVersion: text(object(body.format).version),
+    publication:
+      text(publication.title) || text(publication.journal) || publicationUrl
+        ? {
+            title: text(publication.title),
+            journal: text(publication.journal),
+            year: typeof publication.year === "number" ? publication.year : null,
+            url: publicationUrl,
+          }
+        : null,
+    annotations: items(body.modelLevelAnnotations)
+      .filter((item) => text(item.resource) && text(item.accession))
+      .slice(0, 12)
+      .map((item) => ({
+        resource: text(item.resource)!,
+        accession: text(item.accession)!,
+        name: text(item.name),
+      })),
+    files,
+  };
 }
-
-/** Validate exactly the retained source of a URL report. */
-export function getUrlValidation(
-  url: string,
-  signal: AbortSignal | undefined,
-  snapshot: string,
-): Promise<ValidationResponse> {
-  const query = new URLSearchParams({ url, snapshot });
-  return request<ValidationResponse>(`/validation/url?${query}`, { signal, cache: "no-store" });
-}
-
-/** The validation of a file, uploaded again. */
-export function postFileValidation(file: File, signal?: AbortSignal): Promise<ValidationResponse> {
-  const form = new FormData();
-  form.append("source", file, file.name);
-  return request<ValidationResponse>("/validation/file", { method: "POST", body: form, signal });
-}
-
-/** The validation of raw SBML content, posted again. */
-export function postContentValidation(
-  text: string,
-  signal?: AbortSignal,
-): Promise<ValidationResponse> {
-  return request<ValidationResponse>("/validation/content", {
-    method: "POST",
-    body: text,
-    headers: { "Content-Type": "application/xml" },
-    signal,
-  });
-}
-
-/** The validation of the file the local server of `sbml4humans.show` holds under a token, which
- * it reads again. */
-export function getLocalValidation(
-  token: string,
-  signal?: AbortSignal,
-): Promise<ValidationResponse> {
-  return request<ValidationResponse>(`/local/validation/${encodeURIComponent(token)}`, {
-    signal,
-  });
-}
-
-/** The validation of a model another tool uploaded. */
-export function getUploadValidation(id: string, signal?: AbortSignal): Promise<ValidationResponse> {
-  return request<ValidationResponse>(`/validation/upload/${encodeURIComponent(id)}`, { signal });
-}
-
-/** Tell the local server that a report of it is still open: it ends itself when it is idle. */
-export async function pingLocal(): Promise<void> {
-  await request<{ version: string }>("/local/ping", { signal: AbortSignal.timeout(15_000) });
-}
-
-/** Resolve an annotation resource (identifiers.org and similar) via pymetadata. Aborts after 15
- * seconds, so a request the annotation service never answers still fails like any other error
- * instead of holding its resolve queue slot forever. */
 export function getAnnotationResource(resource: string): Promise<AnnotationResource> {
-  return request<AnnotationResource>(
-    `/annotation_resource?resource=${encodeURIComponent(resource)}`,
-    {
-      signal: AbortSignal.timeout(15_000),
-    },
-  );
+  return resolveAnnotation(resource);
 }
-
-/** The url of the structure of a ChEBI compound, the source of an `<img>`. */
 export function annotationStructureUrl(chebi: string): string {
-  return `${API_URL}/annotation_structure/${encodeURIComponent(chebi)}`;
+  return `https://www.ebi.ac.uk/chebi/displayImage.do?defaultImage=true&imageIndex=0&chebiId=${encodeURIComponent(chebi)}`;
 }

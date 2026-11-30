@@ -1,19 +1,18 @@
 """Build or verify the pinned Rust parser used by the application.
 
 The browser package is committed so regular frontend builds need no Rust toolchain.
-Application wheels bundle the exact native runtime; source builds compile this pin. CI rebuilds it from pinned source and verifies every shipped byte.
+CI rebuilds the browser runtime from pinned source and verifies every shipped byte.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -42,7 +41,7 @@ def run(arguments: list[str], cwd: Path) -> None:
 
 
 @contextmanager
-def checkout(pin: dict[str, str], local: Path | None) -> Iterator[Path]:
+def checkout(pin: dict[str, str], local: Path | None) -> Generator[Path]:
     """Use the exact reviewed revision, in a temporary checkout by default."""
     with tempfile.TemporaryDirectory(prefix="sbml-parser-") as temporary:
         source = Path(temporary) if local is None else local.resolve()
@@ -109,17 +108,8 @@ def render(source: Path, destination: Path, pin: dict[str, str]) -> None:
     (destination / "SOURCE.json").write_text(json.dumps(provenance, indent=2) + "\n")
 
 
-def native_manifest(pin: dict[str, str]) -> str:
-    """Record the single source pin in installed packages and source distributions."""
-    return json.dumps({"generator": "scripts/build_parser.py", **pin}, indent=2) + "\n"
-
-
 def verify(pin: dict[str, str]) -> None:
     """Check committed artifacts without a compiler, network or external checkout."""
-    if (ROOT / "backend/sbml4humans/native-source.json").read_text() != native_manifest(
-        pin
-    ):
-        raise SystemExit("The native runtime manifest differs from parser-source.json")
     provenance = json.loads((VENDOR / "SOURCE.json").read_text())
     for key, value in pin.items():
         if provenance.get(key) != value:
@@ -139,7 +129,7 @@ def verify(pin: dict[str, str]) -> None:
 
 
 def main() -> None:
-    """Build the pinned browser/native package or verify committed artifacts."""
+    """Build the pinned browser package or verify committed artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--source", type=Path, help="Existing clean checkout at the pinned revision"
@@ -147,14 +137,13 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--wasm", action="store_true")
     parser.add_argument("--verify-build", action="store_true")
-    parser.add_argument("--wheel-out", type=Path)
     args = parser.parse_args()
     pin = json.loads((ROOT / "parser-source.json").read_text())
     if args.check:
         verify(pin)
-    if not (args.wasm or args.verify_build or args.wheel_out):
+    if not (args.wasm or args.verify_build):
         if not args.check:
-            parser.error("Choose --check, --wasm, --verify-build or --wheel-out")
+            parser.error("Choose --check, --wasm or --verify-build")
         return
     with checkout(pin, args.source) as source:
         if args.wasm or args.verify_build:
@@ -174,23 +163,6 @@ def main() -> None:
                     print("Rebuilt parser matches all committed artifacts.")
             else:
                 render(source, VENDOR, pin)
-                (ROOT / "backend/sbml4humans/native-source.json").write_text(
-                    native_manifest(pin)
-                )
-                for license_file in (source / "python/sbml4humans_core/licenses").glob(
-                    "*.txt"
-                ):
-                    shutil.copyfile(
-                        license_file, ROOT / "backend/licenses" / license_file.name
-                    )
-        if args.wheel_out:
-            spec = importlib.util.spec_from_file_location(
-                "sbml4humans_native_build", ROOT / "backend/build_native.py"
-            )
-            assert spec is not None and spec.loader is not None
-            builder = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(builder)
-            builder.build_core(source, args.wheel_out.resolve(), pin)
 
 
 if __name__ == "__main__":

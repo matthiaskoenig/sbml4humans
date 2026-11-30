@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 export const REPOSITORY = new URL("../../../", import.meta.url).pathname;
-export const REPRESSILATOR_FILE = `${REPOSITORY}backend/sbml4humans/resources/models/repressilator/BIOMD0000000012_urn.xml`;
+export const REPRESSILATOR_FILE = `${REPOSITORY}frontend/public/data/models/examples/BIOMD0000000012_urn.xml`;
 
 /** Wait for the report page of a report which was requested. Creating a report is CPU bound in
  * the backend, and the parallel workers of the other specs compete for the machine, so the wait
@@ -94,7 +94,7 @@ export async function search(
 }
 
 export function query(page: Page, key: string): string | null {
-  return new URL(page.url()).searchParams.get(key);
+  return new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get(key);
 }
 
 /** The attribute row of the inspector whose label is this field, the way `report.spec.ts` picks a
@@ -110,7 +110,10 @@ export function attributeRow(scope: Locator, field: string): Locator {
 export async function serveModel(): Promise<{ url: string; close: () => Promise<void> }> {
   const body = readFileSync(REPRESSILATOR_FILE);
   const server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "application/xml" });
+    response.writeHead(200, {
+      "content-type": "application/xml",
+      "access-control-allow-origin": "*",
+    });
     response.end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

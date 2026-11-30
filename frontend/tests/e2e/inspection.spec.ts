@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("inspects a math symbol by hover and keyboard, then follows its real dependencies", async ({
   page,
@@ -33,7 +33,9 @@ test("inspects a math symbol by hover and keyboard, then follows its real depend
   await expect(symbol).toBeFocused();
   await page.keyboard.press("Enter");
   await expect
-    .poll(() => new URL(page.url()).searchParams.get("pk"))
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
     .toBe("BIOMD0000000012/Species:PX");
 });
 
@@ -68,7 +70,9 @@ test("shows validation evidence and opens the exact associated formula and XML",
   const xml = page.getByTestId("xml-view");
   await expect(xml.getByTestId("xml-code")).toContainText("<kineticLaw");
   await expect
-    .poll(() => new URL(page.url()).searchParams.get("pk"))
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
     .toBe("validation/KineticLaw:R1.kineticLaw");
 });
 

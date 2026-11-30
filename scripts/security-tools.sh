@@ -12,12 +12,6 @@ case "$tool" in
         member="$filename/cargo-audit"
         sha256=b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
         ;;
-    trivy)
-        version=0.76.2
-        asset="https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_Linux-64bit.tar.gz"
-        member=trivy
-        sha256=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-        ;;
     *)
         printf 'Unknown audit tool: %s\n' "$tool" >&2
         exit 2

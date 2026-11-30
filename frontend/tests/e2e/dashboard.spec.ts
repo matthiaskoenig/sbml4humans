@@ -1,6 +1,7 @@
+import { mockExample, mockAnnotations } from "./browserFixtures";
 import { readFileSync } from "node:fs";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 import { query, search } from "./helpers";
 
@@ -141,12 +142,8 @@ function connectedReport(length: number): FixtureResponse {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route(`**/api${PATH}`, (route) => route.fulfill({ json: report }));
-  await page.route(`**/api/validation${PATH}`, (route) => route.fulfill({ json: validation }));
-  await page.route(/\/api\/annotation_resource\?/, (route) => {
-    const resource = new URL(route.request().url()).searchParams.get("resource");
-    return route.fulfill({ json: { resource, errors: [], warnings: [] } });
-  });
+  await mockExample(page, EXAMPLE, report, validation);
+  await mockAnnotations(page, (resource) => ({ resource, errors: [], warnings: [] }));
 });
 
 async function waitForGraph(page: Page): Promise<Locator> {
@@ -463,23 +460,17 @@ test("maximizes panels over the whole workspace and restores the same graph with
 test("shows annotations directly after attributes in Details and keeps full metadata reachable", async ({
   page,
 }) => {
-  await page.route(/\/api\/annotation_resource\?/, (route) => {
-    const resource = new URL(route.request().url()).searchParams.get("resource");
-    if (!resource?.includes("P03023")) return route.fallback();
-    return route.fulfill({
-      json: {
-        resource,
-        identifier: "P03023",
-        url: "https://www.uniprot.org/uniprotkb/P03023",
-        collection: { prefix: "uniprot", name: "UniProt Knowledgebase" },
-        ontology: {
-          label: "Lac repressor",
-          description: "Repressor of the lactose operon.",
-        },
-        uniprot: { organism: "Escherichia coli" },
-      },
-    });
-  });
+  await mockAnnotations(page, (resource) =>
+    resource.includes("P03023")
+      ? {
+          resource,
+          identifier: "P03023",
+          collection: { prefix: "uniprot", name: "UniProt Knowledgebase" },
+          ontology: { label: "Lac repressor", description: "Repressor of the lactose operon." },
+          uniprot: { organism: "Escherichia coli" },
+        }
+      : { resource, errors: [], warnings: [] },
+  );
   await openDashboard(page);
   await tableRow(page, speciesPk("PX")).locator("td").first().click();
   const inspector = page.getByTestId("inspector");
@@ -528,10 +519,7 @@ test("searching across models opens the matching model and object", async ({ pag
   const response = JSON.parse(
     readFileSync(new URL("../fixtures/model_definitions.json", import.meta.url), "utf8"),
   );
-  await page.route(`**/api/examples/${id}`, (route) => route.fulfill({ json: response }));
-  await page.route(`**/api/validation/examples/${id}`, (route) =>
-    route.fulfill({ json: { entries: { "./model_definitions.xml": { issues: [] } } } }),
-  );
+  await mockExample(page, id, response);
 
   await page.goto(`/examples/${id}`);
   await expect(page.getByTestId("model-select")).toHaveValue(id);
@@ -701,13 +689,7 @@ test("the overview follows the active entry and model while selection stays clea
     const response = JSON.parse(
       readFileSync(new URL(`../fixtures/${fixture}.json`, import.meta.url), "utf8"),
     ) as FixtureResponse;
-    const entries = Object.fromEntries(
-      Object.keys(response.reports).map((entry) => [entry, { issues: [] }]),
-    );
-    await page.route(`**/api/examples/${id}`, (route) => route.fulfill({ json: response }));
-    await page.route(`**/api/validation/examples/${id}`, (route) =>
-      route.fulfill({ json: { entries } }),
-    );
+    await mockExample(page, id, response);
   }
 
   const overview = page.getByTestId("report-overview");
@@ -757,10 +739,7 @@ test("shows the objectives and declared bounds next to the network of an FBC mod
   const response = JSON.parse(
     readFileSync(new URL("../fixtures/fbc_constraints_v3.json", import.meta.url), "utf8"),
   );
-  await page.route(`**/api/examples/${id}`, (route) => route.fulfill({ json: response }));
-  await page.route(`**/api/validation/examples/${id}`, (route) =>
-    route.fulfill({ json: { entries: { "./fbc_constraints_v3.xml": { issues: [] } } } }),
-  );
+  await mockExample(page, id, response);
 
   await page.goto(`/examples/${id}`);
   await waitForGraph(page);
@@ -777,7 +756,7 @@ test("selects an offscreen result in a large graph and reveals its virtual row a
 }) => {
   const steps = 1_000;
   const response = connectedReport(steps);
-  await page.route(`**/api${PATH}`, (route) => route.fulfill({ json: response }));
+  await mockExample(page, EXAMPLE, response, validation);
 
   const canvas = await openDashboard(page);
   await rememberCanvas(canvas);
@@ -860,7 +839,7 @@ test("scrolls continuously through large equation sections and refreshes after c
       { event: null, trigger: "t > 10", assignments: [], persistent: true, initialValue: false },
     ],
   });
-  await page.route(`**/api${PATH}`, (route) => route.fulfill({ json: response }));
+  await mockExample(page, EXAMPLE, response, validation);
   await openDashboard(page);
   await page.getByTestId("workspace-maximize-equations").click();
   const equations = page.getByTestId("equations-view");
@@ -904,7 +883,7 @@ test("filters a large model beyond the suggestion limit and reveals a late origi
   page,
 }) => {
   const response = connectedReport(1_000);
-  await page.route(`**/api${PATH}`, (route) => route.fulfill({ json: response }));
+  await mockExample(page, EXAMPLE, response, validation);
   const canvas = await openDashboard(page);
   await rememberCanvas(canvas);
   await page.getByTestId("search-input").fill("stressS");

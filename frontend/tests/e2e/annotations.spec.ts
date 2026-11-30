@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { mockAnnotations } from "./browserFixtures";
+import { expect, test } from "./test";
 
 import { expectReport, focusTables } from "./helpers";
 
@@ -102,21 +103,17 @@ test("the inspector shows a card for each resource of an annotation", async ({ p
   });
   page.on("pageerror", (error) => problems.push(error.message));
 
-  await page.route("**/api/annotation_resource?**", async (route) => {
-    const resource = new URL(route.request().url()).searchParams.get("resource");
-    const info = RESOURCES.find((candidate) => candidate.resource === resource);
-    await route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify(info ?? { ...GO, resource, ontology: null }),
-    });
-  });
-  await page.route("**/api/annotation_structure/**", (route) =>
+  await mockAnnotations(
+    page,
+    (resource) =>
+      RESOURCES.find((candidate) => candidate.identifier === resource.split("/").at(-1)) ?? {},
+  );
+  await page.route("https://www.ebi.ac.uk/chebi/displayImage.do?*", (route) =>
     route.fulfill({
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
     }),
   );
-
   await page.goto("/");
   await page.getByTestId("home-tab-paste").click();
   await page.getByTestId("paste-input").fill(ANNOTATED_MODEL);
@@ -132,7 +129,10 @@ test("the inspector shows a card for each resource of an annotation", async ({ p
 
   const go = cards.filter({ hasText: "GO:0006096" });
   await expect(go.getByTestId("annotation-label")).toHaveText("glycolytic process");
-  await expect(go.getByTestId("annotation-ontology")).toHaveAttribute("href", GO.ontology.olsUrl);
+  await expect(go.getByTestId("annotation-ontology")).toHaveAttribute(
+    "href",
+    `https://www.ebi.ac.uk/ols4/ontologies/go/classes?iri=${encodeURIComponent(GO.ontology.iri)}`,
+  );
 
   const chebi = cards.filter({ hasText: "CHEBI:31696" });
   const structure = chebi.getByTestId("annotation-structure");
@@ -154,7 +154,7 @@ test("the inspector shows a card for each resource of an annotation", async ({ p
 
   const identifier = go.getByTestId("annotation-identifier");
   await expect(identifier).toHaveAttribute("target", "_blank");
-  await expect(identifier).toHaveAttribute("href", GO.url);
+  await expect(identifier).toHaveAttribute("href", GO.resource);
 
   expect(problems).toEqual([]);
 

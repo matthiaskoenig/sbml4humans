@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 import { query } from "./helpers";
 
@@ -92,12 +92,15 @@ test("updates an active filter when annotation text finishes resolving", async (
   const available = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/api\/annotation_resource\?/, async (route) => {
-    const resource = new URL(route.request().url()).searchParams.get("resource") ?? "";
-    if (!resource.includes("P03023")) return route.fulfill({ json: { resource } });
+  await page.route("https://rest.uniprot.org/uniprotkb/*.json", async (route) => {
+    if (!route.request().url().includes("P03023")) return route.fulfill({ json: {} });
     await available;
     return route.fulfill({
-      json: { resource, ontology: { label: "Delayed ontology filter match" } },
+      json: {
+        proteinDescription: {
+          recommendedName: { fullName: { value: "Delayed ontology filter match" } },
+        },
+      },
     });
   });
   await page.goto(`${PATH}?pk=${encodeURIComponent(PX)}&filter=1`);

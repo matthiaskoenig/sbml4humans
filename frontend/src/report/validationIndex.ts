@@ -33,9 +33,6 @@ export class ValidationIndex {
   /** Why the consistency of the document was not checked, null where it was: its issues are then
    * those of reading it alone, or none. */
   readonly skipped: EntrySkip | null;
-  /** Whether a reload of the page requests the validation again: false for a file and for pasted
-   * content, which the page does not keep, so the reader loads it again. */
-  readonly reloadable: boolean;
   /** The number of issues of each severity. */
   readonly issueCounts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   private readonly issuesByPk = new Map<string, ValidationIssue[]>();
@@ -43,11 +40,10 @@ export class ValidationIndex {
   /** The issues of the nested elements without a row, by the pk of the row which holds them. */
   private readonly heldByPk = new Map<string, ValidationIssue[]>();
 
-  constructor(report: ReportIndex, validation: EntryResult, reloadable = true) {
+  constructor(report: ReportIndex, validation: EntryResult) {
     this.report = report;
     this.issues = validation.issues;
     this.skipped = validation.skipped;
-    this.reloadable = reloadable;
     for (const issue of this.issues) {
       push(this.issuesByPk, issue.pk, issue);
       // the issue of an element without a row marks the row which holds it

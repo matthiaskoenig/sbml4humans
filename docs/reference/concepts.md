@@ -299,11 +299,11 @@ libsbml reports where in the file an issue is, not which element it concerns, so
 
 The external model definitions are checked against the documents which are part of the report; the validation reads no other file and fetches no url.
 
-The validation runs apart from the report, in a process of its own on the server: the report appears first, and the errors and warnings appear when the validation is done, while a chip "validating" stands in the place of the counts. A validation which failed says so in that place, with the message of the failure, and a click on it opens the inspector of the document, which shows the failure with its details.
+The validation runs apart from the report, in an isolated browser worker: the report appears first, and the errors and warnings appear when the validation is done, while a chip "validating" stands in the place of the counts. A validation which failed says so in that place, with the message of the failure, and a click on it opens the inspector of the document, which shows the failure with its details.
 
 To check a model of the comp package libsbml instantiates every submodel of its main model, the submodels of those in turn, along the [model](model.md) definitions and the [external model definitions](externalmodeldefinition.md), so the work grows with the product of the submodels of every level. A document with submodels which expands to more than 10,000 elements, its own and those of every instance, is not validated, and only the errors libsbml finds while it reads the file are listed; a document without submodels is never skipped for its size.
 
-A validation may take 60 seconds and its process may reserve 2 GiB of memory; one which runs out of either is stopped, and close to the memory limit libsbml may report fewer issues than the document has. The server runs a few validations at a time, and one it has no room for is not run: reloading the report later tries again. A document which was not validated says so and why in the place of the counts and in the inspector of the document. These limits keep the server responsive, they do not make a validation complete.
+A validation may take 60 seconds and its worker may reserve up to 1 GiB of memory. A worker which exceeds either limit is stopped. Completed entry results remain visible; unreached entries state why they were not checked. These limits keep the browser responsive and do not guarantee a complete validation. Model files are not sent to a service for validation.
 
 ## rule
 

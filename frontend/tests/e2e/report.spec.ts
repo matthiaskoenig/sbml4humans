@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./test";
 
 import { openExample, query, search } from "./helpers";
 
@@ -350,11 +350,11 @@ test.describe("a windowed table", () => {
     scroller: Locator,
   ): Promise<{ headerBottom: number; viewportBottom: number; rows: RowBox[] }> {
     return scroller.evaluate((element) => ({
-      headerBottom: element.querySelector("thead").getBoundingClientRect().bottom,
+      headerBottom: element.querySelector("thead")!.getBoundingClientRect().bottom,
       viewportBottom:
         element.getBoundingClientRect().top + element.clientTop + element.clientHeight,
       rows: [...element.querySelectorAll("tbody tr[data-pk]")].map((row) => ({
-        pk: row.getAttribute("data-pk"),
+        pk: row.getAttribute("data-pk")!,
         top: row.getBoundingClientRect().top,
         bottom: row.getBoundingClientRect().bottom,
         focused: row === element.ownerDocument.activeElement,
@@ -374,7 +374,9 @@ test.describe("a windowed table", () => {
     await scroller.evaluate((element, top) => (element.scrollTop = top), 100 * ROW_HEIGHT);
     // the window follows the scroll one animation frame later
     await expect
-      .poll(() => scroller.getByTestId("spacer-before").evaluate((row) => row.offsetHeight))
+      .poll(() =>
+        scroller.getByTestId("spacer-before").evaluate((row) => (row as HTMLElement).offsetHeight),
+      )
       .toBe(95 * ROW_HEIGHT);
   });
 

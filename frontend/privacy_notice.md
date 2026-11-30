@@ -6,19 +6,22 @@ By using the Online SBML4Humans facilities of [sbml4humans.de](https://sbml4huma
 
 ## What is processed in your browser?
 
-Opening a file or pasting SBML builds the report in your browser. Choosing **Validate on server** or an equation code export sends the source to the SBML4Humans server for that operation. The [local Python application](https://github.com/matthiaskoenig/sbml4humans) uses a server on your own machine for those requests.
+Reports, full SBML validation, CellML conversion and equation exports run in isolated browser workers. Opening or pasting a local model does not upload it. The Python helper writes a standalone HTML report and opens it without starting a service.
 
-Loading a model URL asks the server to download it. The server retains a temporary copy for validation and code exports, so those operations use the same source as the report. The app keeps its copy of URLs with query parameters, a fragment or credentials in tab memory. Only plain HTTP(S) URLs can be remembered by the URL input or included in its shareable report addresses.
+Loading a model URL downloads it directly from its source host, or from a checksum-verified public example mirror. That host sees the download request and connection information. The browser retains the downloaded bytes for validation and exports. Cross-origin restrictions may require downloading a file yourself and opening it locally.
+
+The app keeps URLs with query parameters, fragments or credentials out of stored input history and shareable report addresses. Plain HTTP(S) model URLs can be remembered locally or included in hash-route links. Credentials in model URLs are rejected.
 
 ## What information leaves your browser?
 
-- Requests to the site and API expose connection and request information such as your IP address, the time and the requested path. The service uses operational logs and processing diagnostics to run and troubleshoot the application.
-- Requests for annotation metadata can send individual identifiers to the service. It resolves them using resources such as Identifiers.org, the Ontology Lookup Service, ChEBI and UniProt. The report does not send the entire model for these lookups.
-- Embedded raster images in model notes display without a network request. **Load external images** lets the browser contact the image hosts without sending the report address as a referrer. Those hosts receive the image requests and can see your IP address. Links in model notes open their destinations when you follow them.
+- The static hosting provider receives ordinary requests for application files and public model examples, including connection information such as your IP address and the requested path. There is no application API, model upload store or shared processing cache.
+- Annotation lookups send individual identifiers directly to public providers such as the Ontology Lookup Service, ChEBI and UniProt. They do not send the model. Namespace names and provider links use a bundled Identifiers.org registry snapshot.
+- Embedded raster images in model notes display without a network request. **Load external images** lets the browser contact image hosts without sending the report address as a referrer. Those hosts see the image request and your IP address. Standalone reports restrict network connections to their named public metadata and example providers.
+- BioModels search sends the submitted search term directly to BioModels. External links contact their destinations when followed.
 
-## Does the service store your SBML model or file?
+## Does the application store your model?
 
-The service uses temporary files to perform requested server validation and code exports. URL reports retain a source snapshot for up to 15 minutes, subject to cache capacity. Models deliberately uploaded by another tool for sharing are kept for up to 24 hours under an opaque identifier. Local report construction in the browser does not create a server-side copy of the source.
+Model bytes stay in tab memory until the report is closed or replaced. The app does not store private model contents in browser storage or on a server. Standalone HTML reports deliberately contain the original model, so treat a saved report like the source file when sharing it.
 
 ## Analytics
 
@@ -26,7 +29,7 @@ Standard builds disable Google Analytics. A site operator can enable it when bui
 
 ## How do we use information about you and your models?
 
-The service uses submitted sources to provide requested reports, validation, and code exports. Connection and processing information helps maintain the service and diagnose problems.
+The browser uses model sources to provide reports, validation and exports. Public hosting and metadata providers process their requests under their own policies.
 
 ## Terms of service and disclaimers
 

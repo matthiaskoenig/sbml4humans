@@ -1,11 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 import { expectReport, openExample, REPRESSILATOR_FILE } from "./helpers";
 
 const REPOSITORY_URL = "https://github.com/matthiaskoenig/sbml4humans";
 
 // `VITE_DOCS_URL` of `.env.development`, which the dev server of the tests reads
-const DOCS_URL = "https://matthiaskoenig.github.io/sbml4humans/";
+const DOCS_URL = "https://matthiaskoenig.github.io/sbml4humans/docs/";
 
 /** The footer with the links which say who made the application and how to cite it. */
 async function expectFooterLinks(page: Page): Promise<void> {

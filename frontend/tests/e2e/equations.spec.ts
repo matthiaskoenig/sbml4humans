@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 import {
   expectReport,
@@ -21,19 +21,13 @@ test.use({
   },
 });
 
-function examplePython(responseUrl: string): boolean {
-  const url = new URL(responseUrl);
+async function displayedSource(page: Page): Promise<string> {
   return (
-    url.pathname.endsWith(`/api/ode/examples/${REPRESSILATOR}`) &&
-    url.searchParams.get("format") === "python"
-  );
-}
-
-async function codeBytes(page: Page, url: string): Promise<Buffer> {
-  // Chromium's page response does not expose the body of this compressed attachment.
-  const response = await page.request.get(url);
-  await expect(response).toBeOK();
-  return response.body();
+    await page
+      .getByTestId("equations-code-text")
+      .locator(".equation-code-content")
+      .allTextContents()
+  ).join("\n");
 }
 
 test("the equations of a model, linked to the inspector", async ({ page }) => {
@@ -127,7 +121,6 @@ test("the code downloads and copies the ODE system without the simulator", async
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const source = page.waitForResponse((response) => examplePython(response.url()));
   const pk = `${REPRESSILATOR}/Reaction:Reaction1`;
   await page.goto(
     `/examples/${REPRESSILATOR}?view=equations&code=python&pk=${encodeURIComponent(pk)}`,
@@ -139,7 +132,7 @@ test("the code downloads and copies the ODE system without the simulator", async
     "background-color",
     "rgba(0, 0, 0, 0)",
   );
-  const original = await codeBytes(page, (await source).url());
+  const original = Buffer.from(await displayedSource(page));
   const downloading = page.waitForEvent("download");
   await page.getByTestId("equations-code-download").click();
   const download = await downloading;
@@ -159,15 +152,14 @@ test("the code downloads and copies the ODE system without the simulator", async
   );
 });
 
-test("code follows the selected archive entry and caches each export", async ({ page }) => {
+test("code follows the selected archive entry without downloading the source again", async ({
+  page,
+}) => {
   const body = "./models/icg_body_flat.xml";
   const liver = "./models/icg_liver.xml";
-  const requested: (string | null)[] = [];
+  let requested = 0;
   page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname.endsWith("/api/ode/examples/icg_model")) {
-      requested.push(url.searchParams.get("location"));
-    }
+    if (request.url().includes("/data/models/examples/icg_model.omex")) requested++;
   });
   await page.goto("/examples/icg_model?view=equations&code=python");
   await expectReport(page);
@@ -182,7 +174,7 @@ test("code follows the selected archive entry and caches each export", async ({ 
 
   await entry.selectOption(body);
   await expect(filename).toHaveText("icg_body.py");
-  expect(requested).toEqual([body, liver]);
+  expect(requested).toBe(1);
 });
 
 test("dashboard code numbers the source and highlights symbols selected in the network and table", async ({
@@ -190,15 +182,15 @@ test("dashboard code numbers the source and highlights symbols selected in the n
 }) => {
   let requests = 0;
   page.on("request", (request) => {
-    if (examplePython(request.url())) requests++;
+    if (request.url().includes("/data/models/examples/BIOMD0000000012.omex")) requests++;
   });
-  const source = page.waitForResponse((response) => examplePython(response.url()));
   await page.goto(`/examples/${REPRESSILATOR}?code=python`);
   await expectReport(page);
   const code = page.getByTestId("equations-code-text");
   const lines = code.getByTestId("equation-code-line");
   const numbers = code.getByTestId("equation-code-line-number");
-  const sourceLines = (await codeBytes(page, (await source).url())).toString("utf8").split("\n");
+  await expect(code).toContainText("def f_dxdt(");
+  const sourceLines = (await displayedSource(page)).split("\n");
   await expect(lines).toHaveCount(sourceLines.length);
   expect(
     await numbers.evaluateAll((all) => all.map((n) => n.getAttribute("data-line-number"))),
@@ -299,9 +291,7 @@ test("an algebraic rule renders as a residual and code explains its limitation",
   const notice = page.getByTestId("equations-unsupported");
   await expect(notice).toHaveCount(0);
   // code of a system without its algebraic rule would simulate another model
-  const refusal = page.waitForResponse((response) => response.url().includes("/api/ode/examples/"));
   await page.getByTestId("equations-tab-code").click();
-  expect((await refusal).status()).toBe(422);
   await expect(page.getByTestId("equations-code-error")).toBeVisible();
   // Only the executable template is limited; Math continues to render the residual.
   await expect(notice).toContainText("algebraic rule");
@@ -311,7 +301,7 @@ test("a reaction without an id keeps its report and shows the equation failure",
   page,
 }) => {
   const source = readFileSync(
-    new URL("../../../backend/sbml4humans/resources/examples/minimal_model.xml", import.meta.url),
+    new URL("../../../frontend/public/data/models/examples/minimal_model.xml", import.meta.url),
     "utf8",
   );
   expect(source).toContain('<reaction id="J0"');

@@ -24,7 +24,7 @@ jobs:
           python-version: "3.14"
           enable-cache: false
       - name: Audit runtime, development and build dependencies
-        working-directory: backend
+        working-directory: python
         run: uv audit --locked --output-format json | tee "$RUNNER_TEMP/python-audit.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: '!cancelled()'
@@ -67,7 +67,6 @@ jobs:
         id: prepare
         run: |
           python3 scripts/security_pins.py
-          python3 scripts/security_image_gate.py .github/security-exceptions.json
           python3 scripts/security_native.py prepare "$RUNNER_TEMP/security-core"
           mkdir -p "$RUNNER_TEMP/native-audit"
           cp "$RUNNER_TEMP/security-core/Cargo.lock" "$RUNNER_TEMP/native-audit/Cargo.lock"
@@ -79,9 +78,6 @@ jobs:
       - name: Audit exact Git revisions and inventory libSBML
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: python3 scripts/security_native.py audit "$RUNNER_TEMP/security-core" "$RUNNER_TEMP/native-audit"
-      - name: Audit the backend Expat revision
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: python3 scripts/security_expat.py audit "$RUNNER_TEMP/native-audit/expat.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         with:

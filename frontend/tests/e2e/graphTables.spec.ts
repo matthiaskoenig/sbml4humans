@@ -1,6 +1,7 @@
+import { mockExample, mockAnnotations } from "./browserFixtures";
 import { readFileSync } from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 import { query } from "./helpers";
 
@@ -24,11 +25,8 @@ test.use({
 test("graph data tables link visual rows to Details, equations and canonical SBML tables", async ({
   page,
 }) => {
-  await page.route(`**/api${path}`, (route) => route.fulfill({ json: report }));
-  await page.route(`**/api/validation${path}`, (route) => route.fulfill({ json: validation }));
-  await page.route(/\/api\/annotation_resource\?/, (route) =>
-    route.fulfill({ json: { resource: route.request().url(), errors: [], warnings: [] } }),
-  );
+  await mockExample(page, example, report, validation);
+  await mockAnnotations(page, (resource) => ({ resource, errors: [], warnings: [] }));
   await page.goto(path);
   const selector = page.getByTestId("workspace-table-type");
   await selector.selectOption("nodes");

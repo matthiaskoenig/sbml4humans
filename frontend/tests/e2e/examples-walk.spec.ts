@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 import { openExample } from "./helpers";
 
@@ -10,7 +10,7 @@ import { openExample } from "./helpers";
 // a two core CI runner. The walk takes minutes and is tagged `@slow`: it runs locally with every
 // `npm run test:e2e`, continuous integration leaves it out with `--grep-invert @slow`.
 test("every example renders its sections", { tag: "@slow" }, async ({ page, request }) => {
-  const response = await request.get("/api/examples");
+  const response = await request.get("/data/examples.json");
   const { examples } = (await response.json()) as { examples: { id: string }[] };
   test.setTimeout(examples.length * 15_000);
   for (const example of examples) {

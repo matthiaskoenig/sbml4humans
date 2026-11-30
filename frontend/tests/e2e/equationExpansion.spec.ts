@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Definition = readonly [id: string, expression: string];
 
@@ -108,12 +108,20 @@ test("composes both expansions for pasted SBML and keeps leaf symbols selectable
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await symbol(derivative, "Parameter:k").click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBe("m/Parameter:k");
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .toBe("m/Parameter:k");
   await expansionControls(heading);
   await expandRates.uncheck();
   await expect(symbol(derivative, "Reaction:R")).toBeVisible();
   await expect(expandRules).toBeChecked();
-  await expect.poll(() => new URL(page.url()).searchParams.get("pk")).toBe("m/Parameter:k");
+  await expect
+    .poll(() =>
+      new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
+    )
+    .toBe("m/Parameter:k");
 
   await expect(assignments.getByRole("button", { name: /^assignment rules$/i })).toHaveAttribute(
     "aria-expanded",

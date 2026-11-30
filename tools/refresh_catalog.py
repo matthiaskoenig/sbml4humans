@@ -1,0 +1,281 @@
+"""Verify static public model assets or refresh registered repositories from stable releases."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from urllib.parse import quote, urlparse
+from urllib.request import Request, urlopen
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / "frontend/public"
+INDEX = PUBLIC / "data/examples.json"
+REGISTRY = PUBLIC / "data/repositories.json"
+LIMIT = 100 * 1024 * 1024
+
+
+def download(url: str, limit: int = LIMIT) -> bytes:
+    """Read a bounded public resource; authenticate only the fixed GitHub API host."""
+    headers = {
+        "User-Agent": "sbml4humans-catalog",
+        "Accept": "application/vnd.github+json",
+    }
+    if urlparse(url).hostname == "api.github.com" and (
+        token := os.environ.get("GH_TOKEN")
+    ):
+        headers["Authorization"] = f"Bearer {token}"
+    authorization = headers.pop("Authorization", None)
+    request = Request(url, headers=headers)
+    if authorization:
+        request.add_unredirected_header("Authorization", authorization)
+    with urlopen(request, timeout=60) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("The public catalog resource exceeds its byte budget.")
+    return data
+
+
+def verify() -> None:
+    """Check every model checksum and the release-to-mirror mapping without a network."""
+    index = json.loads(INDEX.read_text())
+    seen: set[str] = set()
+    for item in [*index["examples"], *index.get("sources", {}).values()]:
+        asset = item["asset"]
+        if asset.endswith(".gz"):
+            raise ValueError(
+                "Store gzip assets with a .bin suffix to prevent transport decoding."
+            )
+        path = (PUBLIC / asset).resolve()
+        if not path.is_relative_to(PUBLIC.resolve()) or not path.is_file():
+            raise ValueError(f"Missing or escaping model asset: {asset}")
+        if (
+            path.stat().st_size > LIMIT
+            or hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]
+        ):
+            raise ValueError(f"Model checksum or size differs: {asset}")
+    for item in index["examples"]:
+        if item["id"] in seen:
+            raise ValueError(f"Duplicate example identifier: {item['id']}")
+        seen.add(item["id"])
+    for repository in json.loads(REGISTRY.read_text()):
+        for asset in (repository.get("release") or {}).get("assets", []):
+            if asset["url"] not in index.get("sources", {}):
+                raise ValueError(
+                    f"Research release is not mirrored: {repository['id']}"
+                )
+    print(
+        f"Verified {len(seen)} examples and {len(index.get('sources', {}))} public source mirrors."
+    )
+
+
+def update() -> bool:
+    """Refresh stable OMEX releases atomically after license and parser checks."""
+    prettier = ROOT / "frontend/node_modules/.bin/prettier"
+    if not prettier.exists():
+        raise RuntimeError("Run npm ci in frontend/ before refreshing the catalog.")
+    repositories = json.loads(REGISTRY.read_text())
+    index = json.loads(INDEX.read_text())
+    changed = False
+    with tempfile.TemporaryDirectory(prefix="sbml4humans-catalog-") as temporary:
+        staging = Path(temporary)
+        for repository in repositories:
+            match = re.fullmatch(
+                r"https://github.com/([\w.-]+/[\w.-]+-model)", repository["repository"]
+            )
+            if not match:
+                raise ValueError("Register a public GitHub *-model repository.")
+            slug = match[1]
+            repository.setdefault("id", slug.split("/")[1])
+            if not re.fullmatch(r"[\w.-]{1,150}", repository["id"]) or repository[
+                "id"
+            ] in {".", ".."}:
+                raise ValueError("A repository ID must be a plain directory name.")
+            if repository.get("category") not in {"pbpk", "tissue"}:
+                raise ValueError("Classify each model repository as pbpk or tissue.")
+            repository.setdefault(
+                "title",
+                repository["id"].removesuffix("-model").replace("-", " ").title(),
+            )
+            repository.setdefault("summary", None)
+            repository.setdefault("website", None)
+            repository.setdefault("packages", None)
+            repository.setdefault("release", None)
+            release = json.loads(
+                download(
+                    f"https://api.github.com/repos/{slug}/releases/latest",
+                    4 * 1024 * 1024,
+                )
+            )
+            tag = release["tag_name"]
+            if release.get("draft") or release.get("prerelease"):
+                raise ValueError(f"The latest stable release is unavailable: {slug}")
+            assets = [
+                item
+                for item in release.get("assets", [])
+                if item["name"].lower().endswith(".omex")
+            ]
+            current = repository.get("release") or {}
+            model_path = repository.get("modelPath")
+            if not assets:
+                if (
+                    not isinstance(model_path, str)
+                    or any(part in {".", ".."} for part in model_path.split("/"))
+                    or not re.fullmatch(
+                        r"(?:[\w.-]+/)*[\w.-]+\.(?:xml|sbml|omex)", model_path
+                    )
+                ):
+                    raise ValueError(
+                        f"The release has no OMEX asset or registered model path: {slug}"
+                    )
+                if current.get("releaseTag") == tag:
+                    continue
+                # Older research repositories publish tagged SBML instead of release assets.
+                # Resolve their tag to an immutable commit before mirroring the registered file.
+                commit = json.loads(
+                    download(
+                        f"https://api.github.com/repos/{slug}/commits/{quote(tag, safe='')}",
+                        4 * 1024 * 1024,
+                    )
+                )["sha"]
+                if not re.fullmatch(r"[a-f0-9]{40}", commit):
+                    raise ValueError(
+                        "The release tag did not resolve to an immutable revision."
+                    )
+                assets = [
+                    {
+                        "name": Path(model_path).name,
+                        "size": None,
+                        "browser_download_url": f"https://raw.githubusercontent.com/{slug}/{commit}/{model_path}",
+                    }
+                ]
+            elif (
+                current.get("releaseTag") == tag
+                and [(item["name"], item["size"]) for item in current.get("assets", [])]
+                == [(item["name"], item["size"]) for item in assets]
+                and all(
+                    not asset.get("digest", "")
+                    or asset["digest"]
+                    == "sha256:"
+                    + index.get("sources", {})
+                    .get(asset["browser_download_url"], {})
+                    .get("sha256", "")
+                    for asset in assets
+                )
+            ):
+                continue
+            readme = download(
+                f"https://raw.githubusercontent.com/{slug}/{quote(tag, safe='')}/README.md",
+                2 * 1024 * 1024,
+            ).decode()
+            if not re.search(r"Models[^\n]*CC BY-SA 4\.0", readme, re.IGNORECASE):
+                raise ValueError(
+                    f"Review the model redistribution license before mirroring {slug}@{tag}."
+                )
+            staged: list[Path] = []
+            summaries = []
+            for asset in assets:
+                name = asset["name"]
+                if not isinstance(name, str) or not re.fullmatch(
+                    r"[^/\\\x00-\x1f]{1,255}", name
+                ):
+                    raise ValueError("A release asset has an unsafe filename.")
+                origin = asset["browser_download_url"]
+                if not isinstance(origin, str):
+                    raise ValueError("A release asset has no download URL.")
+                if not (
+                    origin.startswith(repository["repository"] + "/releases/download/")
+                    or (
+                        model_path
+                        and origin.startswith(
+                            f"https://raw.githubusercontent.com/{slug}/"
+                        )
+                    )
+                ):
+                    raise ValueError(
+                        "A release asset leaves its registered repository."
+                    )
+                target = (
+                    staging
+                    / "data/models/repositories"
+                    / repository["id"]
+                    / quote(tag, safe="")
+                    / name
+                )
+                target.parent.mkdir(parents=True, exist_ok=True)
+                content = download(origin)
+                if asset["size"] is not None and len(content) != asset["size"]:
+                    raise ValueError("The release asset size changed during download.")
+                digest = asset.get("digest")
+                if digest and digest != "sha256:" + hashlib.sha256(content).hexdigest():
+                    raise ValueError(
+                        "The downloaded release asset differs from its GitHub digest."
+                    )
+                target.write_bytes(content)
+                staged.append(target)
+                summaries.append({"name": name, "url": origin, "size": len(content)})
+                index.setdefault("sources", {})[origin] = {
+                    "asset": target.relative_to(staging).as_posix(),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                    "filename": name,
+                    "source": origin,
+                    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+                    "attribution": repository["repository"],
+                }
+            packages = subprocess.check_output(
+                ["node", str(ROOT / "tools/catalog_summary.mjs"), *map(str, staged)],
+                cwd=ROOT,
+                text=True,
+                timeout=120,
+            )
+            repository["packages"] = json.loads(packages)
+            repository["release"] = {
+                "releaseTag": tag,
+                "releaseUrl": release["html_url"],
+                "publishedAt": release.get("published_at"),
+                "assets": summaries,
+                "stale": False,
+            }
+            print(f"Staged {slug} at {tag}")
+            changed = True
+        if changed:
+            # No public file changes occur until all downloads and parsing have succeeded.
+            shutil.copytree(staging / "data", PUBLIC / "data", dirs_exist_ok=True)
+            REGISTRY.write_text(
+                json.dumps(repositories, ensure_ascii=False, indent=2) + "\n"
+            )
+            INDEX.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")
+            prettier = ROOT / "frontend/node_modules/.bin/prettier"
+            if not prettier.exists():
+                raise RuntimeError(
+                    "Run npm ci in frontend/ before refreshing the catalog."
+                )
+            subprocess.run(
+                [str(prettier), "--write", str(REGISTRY), str(INDEX)],
+                cwd=ROOT / "frontend",
+                check=True,
+            )
+    verify()
+    return changed
+
+
+def main() -> None:
+    """Verify frozen models or adopt latest stable releases from registered repositories."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--update", action="store_true", help="Refresh the latest stable OMEX releases"
+    )
+    args = parser.parse_args()
+    if args.update:
+        update()
+    else:
+        verify()
+
+
+if __name__ == "__main__":
+    main()

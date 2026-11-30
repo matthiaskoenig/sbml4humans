@@ -1,11 +1,11 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./test";
 
 import { expectReport, focusTables, openExample, search } from "./helpers";
 
 /** The cells of the nested tables of the inspector whose content covers more than one line. */
 function wrappedCells(column: Locator): Promise<string[]> {
   return column.evaluate((element) => {
-    const view = element.ownerDocument.defaultView;
+    const view = element.ownerDocument.defaultView!;
     // the empty cell which closes a table of aligned columns holds nothing to wrap
     return [...element.querySelectorAll('[data-testid="nested-table"] tbody td:not([aria-hidden])')]
       .filter((cell) => {
@@ -15,7 +15,7 @@ function wrappedCells(column: Locator): Promise<string[]> {
         const line = parseFloat(view.getComputedStyle(cell).lineHeight);
         return content.getBoundingClientRect().height > 1.5 * line;
       })
-      .map((cell) => cell.textContent.trim());
+      .map((cell) => (cell.textContent ?? "").trim());
   });
 }
 
