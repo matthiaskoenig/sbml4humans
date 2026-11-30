@@ -115,7 +115,7 @@ const xmlEmptyMessage = computed(() =>
             ? 'flex-1 gap-0.75 text-xs'
             : [
                 'shrink-0 gap-1 border-b border-gray-200',
-                compact ? 'h-8 px-2.5 text-xs' : 'h-10 px-3 text-sm',
+                compact ? 'h-8 px-2.5 text-xs' : 'h-10 px-3 text-xs',
               ]
         "
         data-testid="inspector-header"
@@ -132,11 +132,7 @@ const xmlEmptyMessage = computed(() =>
         >
           <ArrowLeftIcon class="size-4" />
         </button>
-        <TypeMark
-          v-if="element.sbmlType && !headerTarget"
-          :type="element.sbmlType"
-          :size="compact ? 'sm' : 'md'"
-        />
+        <TypeMark v-if="element.sbmlType && !headerTarget" :type="element.sbmlType" size="sm" />
         <!-- the type keeps the colour it had as the link to its reference page, which it still is,
       of the explanation and not of the page; a type the glossary does not carry opens nothing
       and is as quiet as the rest of the header -->

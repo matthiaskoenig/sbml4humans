@@ -212,6 +212,10 @@ test("the header of the inspector keeps a long type on one line at a laptop widt
     await page.goto(
       "/examples/fbc_constraints_v3%20(fbc_constraints_v3.xml)?view=tables&pk=fbc_constraints_v3/UserDefinedConstraintComponent:ratio_v1",
     );
+    // Exercise the wider font installed on CI even when the local default is narrower.
+    await page.addStyleTag({
+      content: '[data-testid="inspector-header"] { font-family: "DejaVu Sans", sans-serif; }',
+    });
     const header = page.getByTestId("inspector-header");
     await expect(header.getByTestId("inspector-type")).toHaveText("UserDefinedConstraintComponent");
     return header.evaluate((element) => {
