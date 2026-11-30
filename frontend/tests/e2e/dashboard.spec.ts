@@ -652,8 +652,10 @@ test("reveals a selected row below the sticky header in a short table", async ({
     const heading = (await header.boundingBox())!;
     return (await row.boundingBox())!.y - heading.y - heading.height;
   };
-  await table.hover();
-  await page.mouse.wheel(0, 300);
+  // Set up a hidden row independently of hover hit testing over a resized pane.
+  await table.evaluate((element) => {
+    element.scrollTop = 300;
+  });
   await expect.poll(rowOffset).toBeLessThan(0);
 
   await toggleNetworkObjects(page);
