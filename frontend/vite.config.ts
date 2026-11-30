@@ -40,7 +40,7 @@ function commit(): string {
 }
 
 export default defineConfig(({ mode, command }) => ({
-  base: process.env.VITE_BASE_URL || "./",
+  base: "./",
   // a chunk above `CHUNK_SIZE_LIMIT` fails every build, the one of the CI among them
   plugins: [
     vue(),
@@ -99,11 +99,11 @@ export default defineConfig(({ mode, command }) => ({
   },
   server: {
     port: 3456,
-    host: true,
+    host: "localhost",
     strictPort: true,
     fs: previewCore ? { allow: [root, coreRoot] } : undefined,
     // Browser-test builds must not reload the independent interactive explorer.
     watch: { ignored: ["**/dist-e2e/**", "**/dist-network/**", "**/test-results/**"] },
   },
-  preview: { port: 3456, host: true, strictPort: true },
+  preview: { port: 3456, host: "localhost", strictPort: true },
 }));
