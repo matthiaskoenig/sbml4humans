@@ -39,12 +39,16 @@ import { useReportView } from "@/report/view";
  * assignments and the events, a section without an equation left out. A click on a symbol selects
  * its element, the symbols of the selected element are marked in every equation and the row of
  * its own equation is marked. */
-const props = defineProps<{
-  index: ReportIndex;
-  location: string;
-  embedded?: boolean;
-  searchTarget?: EquationSearchTarget | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    index: ReportIndex;
+    location: string;
+    embedded?: boolean;
+    allowCode?: boolean;
+    searchTarget?: EquationSearchTarget | null;
+  }>(),
+  { allowCode: true, searchTarget: null },
+);
 const emit = defineEmits<{ "symbol-select": [pk: string] }>();
 const view = useReportView();
 const filter = useReportFilter();
@@ -56,7 +60,7 @@ const failure = computed(() =>
   props.index.odeError === null ? null : new ApiError(props.index.odeError),
 );
 const selected = computed(() => view.state.value.pk);
-const modelId = computed(() => props.index.mainModel?.id ?? null);
+const modelId = computed(() => props.index.equationModel?.id ?? null);
 const equations = conceptEntry("equations");
 const equationsKey = conceptKey("equations");
 const unsupported = conceptEntry("odeUnsupported");
@@ -68,8 +72,16 @@ const SECTIONS = [
   ["reactions", "reactionRates"],
   ["odes", "odeSystem"],
   ["initial", "odeInitial"],
+  ["algebraic", "odeAlgebraic"],
 ] as const;
-const WORKSPACE_SECTIONS = [SECTIONS[3], SECTIONS[2], SECTIONS[1], SECTIONS[0], SECTIONS[4]];
+const WORKSPACE_SECTIONS = [
+  SECTIONS[3],
+  SECTIONS[5],
+  SECTIONS[2],
+  SECTIONS[1],
+  SECTIONS[0],
+  SECTIONS[4],
+];
 const SELECTION_SETTLE_MS = 200;
 
 interface ExpansionPage {
@@ -104,6 +116,19 @@ export interface EquationSearchTarget extends EquationLocation {
 
 /** The format whose code the view shows, null for the math. */
 const code = computed(() => view.state.value.code);
+const executable = computed(
+  () => code.value !== null && ["python", "diffrax", "julia", "r"].includes(code.value),
+);
+const diagnostics = computed(() => [
+  ...(system.value?.unsupported ?? []),
+  ...(executable.value ? (system.value?.exportWarnings ?? []) : []),
+]);
+const notice = computed(() =>
+  executable.value ? conceptEntry("odeExportLimitations") : unsupported,
+);
+const noticeKey = computed(() =>
+  executable.value ? conceptKey("odeExportLimitations") : unsupportedKey,
+);
 
 const sections = computed<SectionRows[]>(() => {
   const current = system.value;
@@ -543,8 +568,8 @@ watch(
           :size="embedded ? 'sm' : 'md'"
         />
         <ElementLink
-          v-if="!embedded && index.mainModel"
-          :pk="index.mainModel.pk"
+          v-if="!embedded && index.equationModel"
+          :pk="index.equationModel!.pk"
           :label="modelId"
           mark
         />
@@ -565,35 +590,32 @@ watch(
           :icon-only="embedded"
         />
         <EquationTabs
-          v-if="system"
+          v-if="index.equationModel"
           class="ml-auto"
           :class="{ '[&>span]:max-w-full': heading }"
           :code="code"
           panel="equations-panel"
           :compact="embedded"
+          :allow-code="allowCode"
           @select="selectFormat"
         />
       </div>
     </Teleport>
-    <ErrorState v-if="failure" :error="failure" />
-    <template v-else-if="system">
+    <ErrorState v-if="failure && !code" :error="failure" />
+    <template v-else-if="system || code">
       <div
-        v-if="system.unsupported?.length"
+        v-if="diagnostics.length && code !== 'antimony'"
         class="rounded border border-amber-300 bg-amber-50 text-amber-900"
         :class="embedded ? 'mx-2 my-1 px-2 py-1 text-xs' : 'mx-4 mt-3 px-3 py-2 text-sm'"
         data-testid="equations-unsupported"
       >
         <span class="flex items-baseline gap-2 font-semibold">
-          <span class="first-letter:uppercase">{{ unsupported?.label }}</span>
-          <HelpButton
-            v-if="unsupportedKey"
-            :help-key="unsupportedKey"
-            :label="unsupported?.label ?? ''"
-          />
+          <span class="first-letter:uppercase">{{ notice?.label }}</span>
+          <HelpButton v-if="noticeKey" :help-key="noticeKey" :label="notice?.label ?? ''" />
         </span>
-        <p class="first-letter:uppercase">{{ unsupported?.summary }}</p>
+        <p class="first-letter:uppercase">{{ notice?.summary }}</p>
         <ul class="mt-1 list-disc pl-5">
-          <li v-for="(item, k) in system.unsupported" :key="k">
+          <li v-for="(item, k) in diagnostics" :key="k">
             {{ item.kind }}
             <ElementLink v-if="item.element" :pk="item.element" mark />
           </li>

@@ -355,12 +355,17 @@ export async function searchReport(
       await checkpoint();
     }
     const system = current.odeSystem;
-    if (!system || !scope.matchesModel(current.mainModel) || isConstraintModel(current.mainModel))
+    if (
+      !system ||
+      !scope.matchesModel(current.equationModel) ||
+      isConstraintModel(current.equationModel)
+    )
       continue;
     for (const field of [
       "odes",
       "reactions",
       "assignments",
+      "algebraic",
       "functions",
       "initial",
       "events",
@@ -380,7 +385,7 @@ export async function searchReport(
             positions.add(position);
             if (owner && ownerInScope) recordElement(current, entry, owner.pk);
           }
-          const element = owner ?? current.mainModel;
+          const element = owner ?? current.equationModel;
           if (textual && element && inScope && (terms.length || ownerInScope)) {
             add({
               ...hit(

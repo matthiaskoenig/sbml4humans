@@ -436,19 +436,28 @@ def ode_for_path(
     budget: int | None = None,
     *,
     source_entry: str | None = None,
+    model: str | None = None,
 ) -> OdeFile:
     """Select and export an admitted model through the shared Rust generator."""
+    if fmt == "sbml-source":
+        raise ValueError("Unknown public export format.")
     content = native.ode_json(
         path,
-        fmt,
+        "sbml-source" if fmt == "antimony" else fmt,
         location,
         limits.ContentLimits.current(),
         limits.MAX_EXPANDED_ELEMENTS if budget is None else budget,
         trusted=trusted,
         simulator=simulator,
         source_entry=source_entry,
+        model=model,
     )
-    return OdeFile(**json.loads(content))
+    result = OdeFile(**json.loads(content))
+    if fmt == "antimony":
+        from sbml4humans.antimony_report import convert
+
+        return OdeFile(filename=result.filename, content=convert(result.content))
+    return result
 
 
 @dataclass(frozen=True)
@@ -465,6 +474,7 @@ class OdeJob:
         fmt: the format, a key of `sbmlsim_core.ODE_FORMATS`.
         location: the SBML entry of an archive, by default its master entry or
             the first one.
+        model: the canonical model key, by default the entry's main model.
         budget: the elements the entry may expand to, read by the server when
             the file is asked for.
     """
@@ -476,6 +486,7 @@ class OdeJob:
     location: str | None
     budget: int
     source_entry: str | None = None
+    model: str | None = None
 
 
 # the key of the one result of an ODE download, the file of the whole system
@@ -514,6 +525,7 @@ def ode_source(job: OdeJob) -> Iterator[tuple[str, OdeFile]]:
                 job.trusted,
                 budget=job.budget,
                 source_entry=job.source_entry,
+                model=job.model,
             ),
         )
 
@@ -525,6 +537,7 @@ def isolated_ode_for_path(
     *,
     trusted: bool = False,
     source_entry: str | None = None,
+    model: str | None = None,
 ) -> OdeFile:
     """Export a path under the same bounds as uploaded ODE sources."""
     job = OdeJob(
@@ -535,6 +548,7 @@ def isolated_ode_for_path(
         location,
         limits.MAX_EXPANDED_ELEMENTS,
         source_entry,
+        model,
     )
     run = isolation.run_isolated(ode_source, job, isolation.REPORT_BUDGET)
     if run.interruption is not None or not run.results:
@@ -543,7 +557,10 @@ def isolated_ode_for_path(
 
 
 def ode_for_bytes(
-    content: SourceInput, fmt: str, location: str | None = None
+    content: SourceInput,
+    fmt: str,
+    location: str | None = None,
+    model: str | None = None,
 ) -> OdeFile:
     """Write the ODE system of untrusted content in a format of sbmlsim-core.
 
@@ -558,6 +575,7 @@ def ode_for_bytes(
         fmt: the format, a key of `sbmlsim_core.ODE_FORMATS`.
         location: the SBML entry of an archive, by default its master entry or
             the first one.
+        model: the canonical model key, by default the entry's main model.
 
     Returns:
         The ODE system of the model of the entry, as a file.
@@ -580,6 +598,7 @@ def ode_for_bytes(
                 fmt=fmt,
                 location=location,
                 budget=limits.MAX_EXPANDED_ELEMENTS,
+                model=model,
             )
             run = isolation.run_isolated(ode_source, job, isolation.REPORT_BUDGET)
     finally:

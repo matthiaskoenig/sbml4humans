@@ -333,9 +333,9 @@ The report shows the elements of a model in one table per type, the compartments
 
 ## equations
 
-The model as its system of ordinary differential equations.
+The differential, algebraic and delayed equations of the model.
 
-A model in SBML describes a system of ordinary differential equations, but it is not written as one: the equations follow from the reactions, the rules, the events and the units of the model. The view "equations" shows this system as it would be printed in a paper, from the definitions to the system: the [function definitions](#function-definitions), the [assignment rules](#assignment-rules), the [reaction rates](#reaction-rates), the [ODE system](#ode-system) of the states, the [initial assignments](#initial-assignments) and the [events](#events).
+A dynamical SBML model describes differential equations, possibly with algebraic constraints and mathematical delays, but it is not written as one system: the equations follow from the reactions, the rules, the events and the units of the model. The view "equations" shows this system as it would be printed in a paper, from the definitions to the system: the [function definitions](#function-definitions), the [assignment rules](#assignment-rules), the [reaction rates](#reaction-rates), the [ODE system](#ode-system) of the states, the [algebraic rules](#algebraic-rules), the [initial assignments](#initial-assignments) and the [events](#events).
 
 Every symbol of an equation stands for an element of the model: a click on it opens the element in the inspector, and the inspector of a species, a reaction, a parameter or a compartment shows the equation of the element with a link to it in the view. The symbols are written from the identifiers, a subscript after an underscore and a greek letter where an identifier is one, `tau_mRNA` as τ with the subscript mRNA; the rate of a reaction is `v` with the identifier of the reaction as subscript.
 
@@ -363,6 +363,20 @@ The quantities which are given by a formula at every time.
 
 An assignment rule gives a quantity by a formula at every time, which is evaluated before the derivatives: the rate of a reaction or the derivative of a state may use it. The rules are listed in the order of their dependencies, a rule after the rules it uses. The size of a compartment with an assignment rule which changes in time has its rate of change as an assignment of its own, the derivative of the rule in time with the rates of the states it depends on, which dilutes the species in concentration in the compartment; the rate of a size with a rate rule is the rate rule itself.
 
+## algebraic rules
+
+The residual equations that constrain the model at every time.
+
+An algebraic rule is shown as `0 = f(...)`, together with the differential equations it constrains. The rule does not name a variable to solve for. Structural matching identifies algebraic unknowns so the report does not invent dilution ODEs for those quantities. An algebraically determined compartment retains its symbolic size derivative in the concentration balances.
+
+The Math view and Markdown, LaTeX and Typst reports retain algebraic rules and `delay(expression, duration)` calls. A delay evaluates the entire expression at the earlier time, including any changing duration specified by the model. Executable ODE exports have separate limitations.
+
+## export limitations
+
+This executable ODE format cannot represent every construct; Math remains available.
+
+The standalone Python, Diffrax, Julia and R ODE templates cannot represent algebraic constraints or mathematical delays. Export is refused rather than silently changing the model. This is a limitation of these export templates, not the DAE and DDE solvers in sbmlsim-core. Math and Markdown, LaTeX and Typst reports retain the residuals, delay expressions and remaining equations. Antimony uses its complete-model converter and reports its own conversion failures.
+
 ## function definitions
 
 The functions the math of the model calls.
@@ -385,7 +399,7 @@ An event changes the values of the model at the moment its trigger becomes true,
 
 The parts of the model which the ODE system does not hold.
 
-An algebraic rule makes the system a system of differential algebraic equations, a `delay` function makes it a system of delay differential equations, and a fast reaction is in equilibrium at every time. None of them is part of an ODE system, so the equations are shown without them and say which elements they leave out: the system they show is not the whole model. The size of a compartment whose assignment rule has no derivative, for example a rule with `rem`, has no rate of change, which the dilution of its species needs.
+Some constructs, such as fast-reaction equilibrium constraints or an assigned compartment size whose expression cannot be differentiated, are not fully represented. The remaining equations stay visible and the notice identifies the missing part. Algebraic rules and mathematical delays are rendered in Math; restrictions of executable code formats appear separately as export limitations.
 
 ## code
 
@@ -394,6 +408,22 @@ The equations as code or as a document, to copy or download.
 The tabs of the view show the equations in the formats of [sbmlsim-core](https://matthiaskoenig.github.io/sbmlsim-core/odes/), to copy or to download: as Python/NumPy, Diffrax/JAX, Julia or R code, the ODE system as functions of the time, the states and the constants (the initial values, the rates of change and the assigned values), and as a LaTeX, typst or markdown document with the units, the tables and the equations of the model. A model with an unsupported construct is written as a document, but not as code.
 
 The code holds the system alone. sbmlsim-core writes more: code which integrates the model with SciPy, Diffrax, OrdinaryDiffEq or deSolve and is verified against libroadrunner over the SBML test suite, documents with the names of the elements as symbols, and formats of templates of one's own. These custom exports are made with sbmlsim-core itself, see its [formats](https://matthiaskoenig.github.io/sbmlsim-core/odes/).
+
+## defining equations
+
+The formulas that define or update this element.
+
+The table and Details show a state variable's ODE, a reaction's kinetic law, assignment and rate rules, initial assignments and event assignments that set the element. Rule and kinetic-law objects show the equation of their actual target or owner. Authored mathematical expressions remain visible when the ODE system cannot be generated or belongs to another model definition.
+
+The last table column shows a compact first equation and the number of additional equations. Its Options control shares reaction-rate and assignment-rule expansion with the Equations panel. Selecting a row shows its equations in Details, where each expandable equation also offers a row override and a reset to the shared options. Symbols with verified source identities can be selected directly.
+
+## Antimony report
+
+The complete source model in human-readable Antimony notation.
+
+The Antimony report converts the selected SBML entry with [libAntimony](https://github.com/sys-bio/antimony). It includes the model's reactions, rules, events, functions, units and annotations supported by Antimony. It describes the source model rather than replacing its reactions with the derived ODE system.
+
+Companion models are limited to the documents admitted with the selected source. Conversion warnings appear as comments at the beginning of the report. Copy and Download preserve the generated Antimony text. The original SBML remains the authoritative source for constructs that Antimony cannot represent.
 
 ## network neighborhood
 
@@ -458,3 +488,21 @@ Follow the validator's diagnostic to the affected objects and compare the equati
 Review the indicated expression and its diagnostic to check how the mathematical expression is declared.
 
 Inspect the original expression and the canonical specification rule named by the validator. A generated equation can help investigate the finding, but the original source remains the evidence for how the expression was declared.
+
+## CellML import
+
+Explore CellML models through SBML generated by sbml2cellml.
+
+Standalone CellML 1.0, 1.1 and 2.0 models are converted by the pure Rust converter from [sbml2cellml 0.6.0](https://github.com/matthiaskoenig/sbml2cellml/releases/tag/0.6.0), then read by the same SBML report pipeline. Files and pasted content are converted locally in the browser. The source label and conversion warnings stay visible. Validation and exports operate on the generated SBML, not on the original CellML syntax. CellML RDF annotations and sidecar metadata remain in the original source and are not transferred by this converter.
+
+The converter does not resolve imports. Flatten imported models with sbml2cellml first. Unsupported mathematics produces a clear conversion error; converter warnings identify any mathematics or quantities it could not preserve. No CellML imports are fetched over the network or read from local paths.
+
+The Physiome section of Examples links original CellML files at immutable workspace commits from the SBML2CellML collection. Each card links its Physiome exposure for authorship, citation and license information. Entries that cannot be converted remain listed separately with their reason.
+
+## definition equations
+
+Definition equations before parent replacements, deletions and conversion factors.
+
+Select a ModelDefinition to explore its authored equations, tables and network. The equations are generated with that definition as the root, including its own nested submodels and admitted external references. Reports and code exports use the same selected root. A definition is distinct from an instantiated submodel: parent replacements, deletions and conversion factors apply in the parent composition. Open the composition to inspect its effective equations. The selected source entry and canonical model key identify each scope, including archives where several entries reuse the same model identifiers.
+
+Equation generation is lazy, cancellable and bounded by the same expansion budget as the main model. An unavailable definition equation does not substitute equations from the parent. A submodel's modelRef links to its definition; the Explore definition action opens that same source scope.

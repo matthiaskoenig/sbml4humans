@@ -6,6 +6,7 @@ export type CellKind =
   | "number"
   | "boolean"
   | "math"
+  | "formulas"
   | "units"
   | "link"
   | "assignments"

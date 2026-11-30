@@ -11,6 +11,7 @@ import type {
   BioModelsResults,
 } from "@/api/types";
 import SelectInput from "@/components/input/SelectInput.vue";
+import logo from "@/assets/logo.png";
 
 const props = defineProps<{ query: string }>();
 const router = useRouter();
@@ -146,7 +147,8 @@ defineExpose({ submit });
         data-testid="biomodels-submit"
         @click="submit()"
       >
-        <SearchIcon class="size-3.5" aria-hidden="true" />
+        <img v-if="identifier" :src="logo" alt="" class="size-4 shrink-0" aria-hidden="true" />
+        <SearchIcon v-else class="size-3.5" aria-hidden="true" />
         {{ identifier ? "Open model ID" : "Search BioModels" }}
       </button>
     </div>
@@ -310,7 +312,8 @@ defineExpose({ submit });
             class="inline-flex min-h-7 items-center gap-1 rounded border border-gray-300 bg-white px-2 text-link hover:bg-gray-100"
             data-testid="biomodels-open"
           >
-            Open {{ file.name }} <ArrowRightIcon class="size-3.5 shrink-0" aria-hidden="true" />
+            <img :src="logo" alt="" class="size-4 shrink-0" aria-hidden="true" /> Open
+            {{ file.name }}
           </RouterLink>
           <span v-if="!detail.files.length" class="text-gray-600"
             >No SBML or COMBINE file is available for this entry.</span

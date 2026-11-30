@@ -988,6 +988,7 @@ OdeOrigin = Literal[
     "rate_rule",
     "dilution",
     "assignment_rule",
+    "algebraic_rule",
     "size_rate",
     "initial_assignment",
     "initial_value",
@@ -1025,14 +1026,14 @@ class OdeEvent(ReportModel):
 
 
 class OdeUnsupported(ReportModel):
-    """A construct of the model which the ODE system does not hold."""
+    """A construct omitted from Math or unsupported by an executable export."""
 
     kind: str
     element: str | None = None
 
 
 class OdeSystem(ReportModel):
-    """The ordinary differential equations of the model of a document.
+    """The differential and algebraic equations of the model of a document.
 
     The system of the model, flattened if it has submodels, as sbmlsim-core writes it:
     the ODE of every state, the rates of the reactions, the assignment rules in
@@ -1043,10 +1044,12 @@ class OdeSystem(ReportModel):
     odes: list[OdeEquation] = Field(default_factory=list)
     reactions: list[OdeEquation] = Field(default_factory=list)
     assignments: list[OdeEquation] = Field(default_factory=list)
+    algebraic: list[OdeEquation] = Field(default_factory=list)
     functions: list[OdeEquation] = Field(default_factory=list)
     initial: list[OdeEquation] = Field(default_factory=list)
     events: list[OdeEvent] = Field(default_factory=list)
     unsupported: list[OdeUnsupported] = Field(default_factory=list)
+    export_warnings: list[OdeUnsupported] = Field(default_factory=list)
     expansion_plan: str | None = Field(
         default=None,
         description="A bounded expansion plan for the linked equations, null if it exceeds the size limit.",
@@ -1097,12 +1100,22 @@ class ReportEntry(ReportModel):
     debug: Debug
 
 
+class ModelConversion(ReportModel):
+    """Original source identity and diagnostics of a model converted to SBML."""
+
+    source_format: Literal["CellML"]
+    source_version: str
+    converter: str
+    warnings: list[str] = Field(default_factory=list)
+
+
 class ReportResponse(ReportModel):
     """The response of the api: the manifest and one report per SBML entry."""
 
     uid: str
     manifest: Manifest
     reports: dict[str, ReportEntry]
+    conversions: dict[str, ModelConversion] = Field(default_factory=dict)
 
 
 # -------------------------------------------------------------------------------------

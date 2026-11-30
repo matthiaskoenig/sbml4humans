@@ -4,6 +4,9 @@ import { useRoute, type LocationQueryRaw } from "vue-router";
 
 import type { FluxObjective, Model, UserDefinedConstraintComponent } from "@/api/types";
 import EquationsView, { type EquationSearchTarget } from "@/components/equations/EquationsView.vue";
+import EquationTabs from "@/components/equations/EquationTabs.vue";
+import { useReportStore } from "@/stores/report";
+import { useReportView } from "@/report/view";
 import { isPlainClick } from "@/components/help/plainClick";
 import SelectInput from "@/components/input/SelectInput.vue";
 import NestedTable from "@/components/inspector/NestedTable.vue";
@@ -11,7 +14,7 @@ import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import ElementLink from "@/components/misc/ElementLink.vue";
 import ShowAllButton from "@/components/misc/ShowAllButton.vue";
 import TermsView from "@/components/misc/TermsView.vue";
-import { attributeLabel, typeEntry } from "@/report/glossary";
+import { attributeLabel, conceptEntry, typeEntry } from "@/report/glossary";
 import type { ReportIndex } from "@/report/index";
 import { isConstraintModel } from "@/report/model-math";
 import { elementLabel } from "@/report/label";
@@ -30,6 +33,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ inspect: []; "symbol-select": [pk: string] }>();
 const route = useRoute();
+const view = useReportView();
 const filter = useReportFilter();
 const entryMatches = computed(() => filter.value?.get(props.index.location));
 const navigation = usePanelNavigation();
@@ -56,13 +60,19 @@ const CONSTRAINT_COLUMNS = [
   { key: "upperBound" },
 ];
 
+async function retryMath(): Promise<void> {
+  const model = props.index.equationModel;
+  if (model) await useReportStore().loadModelMath(props.location, model.pk);
+}
 const mainModel = computed(() => props.index.mainModel);
 const mainModelRoute = computed(() => {
   const query: LocationQueryRaw = { ...route.query, pk: mainModel.value?.pk };
   delete query.model;
   return { path: route.path, query };
 });
-const isMain = computed(() => props.model !== null && props.model.pk === mainModel.value?.pk);
+const isMain = computed(
+  () => props.model !== null && props.model.pk === props.index.equationModel?.pk,
+);
 const hasOdeContent = computed(() => {
   const system = props.index.odeSystem;
   return system !== null && Object.values(system).some((rows) => rows?.length);
@@ -91,8 +101,10 @@ const constraintBased = computed(() => isConstraintModel(props.model));
 const showEquations = computed(
   () =>
     isMain.value &&
-    !constraintBased.value &&
-    (hasOdeContent.value || props.index.odeError !== null),
+    ((view.state.value.code !== null &&
+      (!constraintBased.value ||
+        ["antimony", "markdown", "typst", "latex"].includes(view.state.value.code))) ||
+      (!constraintBased.value && (hasOdeContent.value || props.index.odeError !== null))),
 );
 const activeObjective = computed(() => {
   const id = props.model?.fbc?.activeObjective;
@@ -195,33 +207,77 @@ function onInspectTerms(event: MouseEvent): void {
 </script>
 
 <template>
+  <div
+    v-if="model?.kind === 'modelDefinition' && index.equationModel?.pk === model.pk"
+    class="shrink-0 border-b border-gray-200 px-2 py-1 text-xs text-gray-500"
+    data-testid="math-definition-scope"
+  >
+    {{ conceptEntry("compModelEquations")?.summary }}
+    <RouterLink :to="mainModelRoute" class="text-link hover:underline">Open composition</RouterLink>
+  </div>
+  <p
+    v-if="index.odeRequestError"
+    role="alert"
+    class="px-2 py-1 text-xs text-gray-600"
+    data-testid="model-math-error"
+  >
+    {{ index.odeRequestError }}
+  </p>
+  <button
+    v-if="index.odeRequestError"
+    class="shrink-0 self-start px-2 py-1 text-xs text-link hover:underline"
+    data-testid="model-math-retry"
+    @click="retryMath"
+  >
+    Retry equations
+  </button>
   <EquationsView
     v-if="showEquations"
     :index="index"
     :location="location"
     :embedded="embedded"
+    :allow-code="!constraintBased"
     :search-target="searchTarget"
     @symbol-select="emit('symbol-select', $event)"
   />
   <div
     v-else
+    id="model-math-content"
     ref="panel"
     class="min-h-0 min-w-0 flex-1 overflow-auto"
     :class="embedded ? 'space-y-2 px-2 py-1 text-[.8125rem]' : 'space-y-3 px-3 py-2 text-sm'"
     data-testid="model-math-panel"
   >
-    <Teleport v-if="heading && groupOptions.length > 1" :to="heading">
-      <SelectInput
-        :model-value="groupChoice"
-        :options="groupOptions"
-        aria-label="Jump to model mathematics group"
-        size="xs"
-        data-testid="equations-group"
-        @update:model-value="jumpToGroup"
-      />
+    <Teleport :to="heading ?? 'body'" :disabled="!heading">
+      <div
+        v-if="isMain || groupOptions.length > 1"
+        class="flex min-w-0 items-center gap-1"
+        :class="heading ? 'flex-1' : 'border-b border-gray-200 pb-1'"
+      >
+        <SelectInput
+          v-if="groupOptions.length > 1"
+          :model-value="groupChoice"
+          :options="groupOptions"
+          aria-label="Jump to model mathematics group"
+          size="xs"
+          data-testid="equations-group"
+          @update:model-value="jumpToGroup"
+        />
+        <EquationTabs
+          v-if="isMain"
+          :code="null"
+          panel="model-math-content"
+          :compact="embedded"
+          :allow-code="false"
+          @select="view.setCode($event)"
+        />
+      </div>
     </Teleport>
+    <p v-if="index.odeLoading" class="text-gray-500" role="status" data-testid="model-math-loading">
+      Building equations…
+    </p>
     <p
-      v-if="model && !isMain && mainModel && hasOdeContent"
+      v-else-if="model && !isMain && mainModel && hasOdeContent"
       class="text-gray-600"
       data-testid="math-main-model"
     >

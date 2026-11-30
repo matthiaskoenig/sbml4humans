@@ -3,6 +3,9 @@ import { computed } from "vue";
 
 import type { ReplacedBy, ReplacedElement, SBase } from "@/api/types";
 import AttributeRow from "@/components/inspector/AttributeRow.vue";
+import ElementEquations from "@/components/equations/ElementEquations.vue";
+import { elementFormulas } from "@/report/element-equations";
+import { conceptEntry } from "@/report/glossary";
 import NestedTable from "@/components/inspector/NestedTable.vue";
 import UncertMeasureTable from "@/components/inspector/UncertMeasureTable.vue";
 import { ATTRIBUTE_COMPONENTS } from "@/components/inspector/attributes";
@@ -15,6 +18,9 @@ import { isHttpUrl } from "@/report/text";
 
 const props = defineProps<{ element: SBase; compact?: boolean }>();
 const index = useReportIndex();
+const formulas = computed(() =>
+  index.value && !("math" in props.element) ? elementFormulas(index.value, props.element.pk) : [],
+);
 
 const visibleLists = computed(() =>
   (props.element.lists ?? []).filter(
@@ -147,6 +153,9 @@ const replacedElements = computed(() =>
       </AttributeRow>
     </template>
     <component :is="component" v-if="component" :element="element" />
+    <AttributeRow v-if="formulas.length" :label="conceptEntry('definingEquations')?.label" wide>
+      <ElementEquations :pk="element.pk" />
+    </AttributeRow>
     <!-- a list which states something of its own is an element, and its owner is where a reader
     finds it: the empty list of rules of a model has no table which could name it -->
     <AttributeRow v-if="visibleLists.length" :type="element.sbmlType" field="lists">

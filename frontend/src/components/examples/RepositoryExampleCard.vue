@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 
 import { toApiError } from "@/api/client";
 import type { ExampleRelease, ExampleRepository } from "@/api/types";
+import logo from "@/assets/logo.png";
 import ExamplePackages from "@/components/examples/ExamplePackages.vue";
 
 const props = defineProps<{
@@ -118,6 +119,7 @@ async function openModel(): Promise<void> {
       data-testid="repository-open"
       @click="openModel"
     >
+      <img :src="logo" alt="" class="size-4 shrink-0" aria-hidden="true" />
       {{ loading ? "Checking latest release…" : "Open model" }}
       <LoaderCircleIcon v-if="loading" class="size-3.5 animate-spin" aria-hidden="true" />
     </button>

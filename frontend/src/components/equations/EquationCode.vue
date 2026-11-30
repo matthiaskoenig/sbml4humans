@@ -22,8 +22,9 @@ import { type OdeCode, useReportStore } from "@/stores/report";
 const props = defineProps<{ format: OdeFormat; location: string; index: ReportIndex }>();
 const store = useReportStore();
 const view = useReportView();
-const entry = conceptEntry("odeDownload");
-const helpKey = conceptKey("odeDownload");
+const concept = computed(() => (props.format === "antimony" ? "antimonyReport" : "odeDownload"));
+const entry = computed(() => conceptEntry(concept.value));
+const helpKey = computed(() => conceptKey(concept.value));
 
 /** The page of the formats of sbmlsim-core, where its custom exports are described. */
 const ODE_FORMATS_URL = "https://matthiaskoenig.github.io/sbmlsim-core/odes/";
@@ -46,7 +47,7 @@ const viewport = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportHeight = ref(0);
 const lines = computed(() => code.value?.text.split("\n") ?? []);
-const bound = computed(() => bindCode(lines.value, props.format, props.index.mainModel));
+const bound = computed(() => bindCode(lines.value, props.format, props.index.equationModel));
 const selected = computed(() => view.state.value.pk);
 const width = computed(() => lines.value.reduce((max, line) => Math.max(max, line.length), 0));
 const range = computed(() => {
@@ -180,7 +181,13 @@ watch(
     syntax.value = null;
     error.value = null;
     try {
-      const fetched = await store.odeCode(format, location);
+      const fetched = await store.odeCode(
+        format,
+        location,
+        props.index.equationModel?.pk !== props.index.mainModel?.pk
+          ? props.index.equationModel?.pk
+          : undefined,
+      );
       if (stale) return;
       code.value = fetched;
       const highlighted = await highlight(fetched.text, format).catch(() => null);
@@ -237,6 +244,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
       </span>
       <span class="ml-auto flex items-center gap-2">
         <a
+          v-if="format !== 'antimony'"
           :href="ODE_FORMATS_URL"
           target="_blank"
           rel="noopener"
@@ -268,6 +276,13 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
       </span>
     </div>
     <div v-if="error" data-testid="equations-code-error">
+      <p
+        v-if="format === 'antimony' && error.status === 422"
+        class="px-4 pt-3 text-xs text-gray-600"
+      >
+        Antimony could not represent this complete model. Check validation findings or choose a
+        flattened SBML entry for hierarchical models.
+      </p>
       <ErrorState :error="error" />
     </div>
     <p
@@ -275,14 +290,14 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
       class="px-4 py-3 text-xs text-gray-500"
       data-testid="equations-code-loading"
     >
-      Loading the code…
+      Loading source…
     </p>
     <div
       v-else
       ref="viewport"
       class="equation-code-source min-h-0 min-w-0 flex-1 overflow-auto bg-white text-gray-800"
       role="region"
-      aria-label="Generated source code"
+      aria-label="Generated model source"
       tabindex="0"
       data-testid="equations-code-text"
       @scroll.passive="onScroll"

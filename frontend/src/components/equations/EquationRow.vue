@@ -111,7 +111,7 @@ onBeforeUnmount(() => observer?.disconnect());
 const rhs = computed(() => {
   const lines = displayed.value.lines;
   if (lines.length <= 1) return lines[0] ?? "";
-  return `\\begin{aligned}[t] &${lines.map((line) => `\\mathrm{${line}}`).join(" \\\\ &\\quad ")}\\end{aligned}`;
+  return `\\begin{aligned} &${lines.map((line) => `\\mathrm{${line}}`).join(" \\\\ &\\quad ")}\\end{aligned}`;
 });
 
 const lhsHtml = computed(() =>

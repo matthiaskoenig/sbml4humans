@@ -68,6 +68,7 @@ class NativeCore(Protocol):
         max_expanded_elements: int,
         limits: dict[str, int],
         source_entry: str | None,
+        model: str | None = None,
     ) -> bytes:
         """Select an admitted model and call the shared ODE generator."""
         ...
@@ -187,6 +188,7 @@ def ode_json(
     trusted: bool = False,
     simulator: bool = False,
     source_entry: str | None = None,
+    model: str | None = None,
 ) -> bytes:
     """Generate one ODE download without Python SBML objects or format tables."""
     try:
@@ -199,6 +201,7 @@ def ode_json(
             max_expanded_elements=budget,
             limits=_source_limits(limits),
             source_entry=source_entry,
+            model=model,
         )
     except ValueError as error:
         if getattr(error, "kind", None) == "refused":

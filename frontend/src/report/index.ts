@@ -54,7 +54,8 @@ export interface CrossEdge {
 
 /** Lookups over one report: every element by pk, the elements of a model by type, the edges in both directions. */
 /** The sections of the differential equations of a model, `OdeSystem` without `unsupported`. */
-export type OdeSection = "odes" | "reactions" | "assignments" | "functions" | "initial" | "events";
+export type OdeSection =
+  "odes" | "reactions" | "algebraic" | "assignments" | "functions" | "initial" | "events";
 
 /** An equation of the differential equations with the section it stands in. */
 export interface EquationOf {
@@ -62,6 +63,12 @@ export interface EquationOf {
   /** The original row, or the parent event's row for an event assignment. */
   position: number;
   equation: OdeEquation;
+}
+
+export interface ScopedModelMath {
+  modelPk: string;
+  odeSystem: OdeSystem | null;
+  odeError: string | null;
 }
 
 export class ReportIndex {
@@ -82,6 +89,32 @@ export class ReportIndex {
   private readonly holders = new Map<string, string>();
   /** The equations by the pk of their left hand side, built on the first `equationsOf`. */
   private equationIndex: Map<string, EquationOf[]> | null = null;
+  private mathScope?: {
+    model: Model;
+    read: () => { result: ScopedModelMath | null; loading: boolean; error: string | null };
+  };
+  private equationSource?: OdeSystem | null;
+
+  /** Share the immutable graph and object lookups while isolating equation positions by model. */
+  withModelMath(
+    model: Model,
+    read: () => { result: ScopedModelMath | null; loading: boolean; error: string | null },
+  ): ReportIndex {
+    const scoped = Object.create(this) as ReportIndex;
+    scoped.mathScope = { model, read };
+    scoped.equationIndex = null;
+    scoped.equationSource = undefined;
+    return scoped;
+  }
+  get equationModel(): Model | null {
+    return this.mathScope?.model ?? this.mainModel;
+  }
+  get odeLoading(): boolean {
+    return this.mathScope?.read().loading ?? false;
+  }
+  get odeRequestError(): boolean {
+    return !!this.mathScope?.read().error;
+  }
   /** The element of a table whose nested elements `add` is adding, null outside one. */
   private holder: string | null = null;
 
@@ -173,18 +206,26 @@ export class ReportIndex {
   /** The ordinary differential equations of the model of the document, null without a model
    * or when they could not be built, see `odeError`. */
   get odeSystem(): OdeSystem | null {
-    return this.report.odeSystem ?? null;
+    return this.mathScope
+      ? (this.mathScope.read().result?.odeSystem ?? null)
+      : (this.report.odeSystem ?? null);
   }
 
   /** Why the differential equations of the model could not be built, null when they were. */
   get odeError(): string | null {
-    return this.report.odeError ?? null;
+    return this.mathScope
+      ? (this.mathScope.read().error ?? this.mathScope.read().result?.odeError ?? null)
+      : (this.report.odeError ?? null);
   }
 
   /** The equations whose left hand side is the element of a pk, in the order of the sections of
    * the system: the ODE of a state, the rate of a reaction, an assignment, a function definition,
    * an initial value and the assignments of events. */
   equationsOf(pk: string): EquationOf[] {
+    if (this.equationSource !== this.odeSystem) {
+      this.equationIndex = null;
+      this.equationSource = this.odeSystem;
+    }
     if (this.equationIndex === null) {
       const index = new Map<string, EquationOf[]>();
       const system = this.odeSystem;
@@ -196,6 +237,7 @@ export class ReportIndex {
           "odes",
           "reactions",
           "assignments",
+          "algebraic",
           "functions",
           "initial",
         ] as const) {
@@ -217,7 +259,7 @@ export class ReportIndex {
   }
 
   model(id: string): Model | null {
-    return this.models.find((model) => model.id === id) ?? null;
+    return this.models.find((model) => model.id === id || model.pk === id) ?? null;
   }
 
   get(pk: string): SBase | undefined {

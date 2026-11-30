@@ -107,8 +107,12 @@ describe("ReportPage", () => {
     await flushPromises();
     expect(page.find("[data-testid=validation-pending]").exists()).toBe(false);
     expect(page.get("[data-testid=validation-errors]").text()).toBe("1 error");
-    expect(page.find("[data-testid=bar-issue-model]").exists()).toBe(true);
+    // Validation remains available without adding another warning mark to the model title.
+    expect(page.find("[data-testid=bar-issue-model]").exists()).toBe(false);
     expect(page.find("[data-testid=row-issue]").exists()).toBe(true);
+    await page.get("[data-testid=bar-model]").trigger("click");
+    await flushPromises();
+    expect(page.find("[data-testid=validation-issue]").exists()).toBe(true);
   });
 
   it("leads from a failed validation to its details in the inspector of the document", async () => {

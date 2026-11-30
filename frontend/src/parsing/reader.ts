@@ -3,6 +3,7 @@ import { compileReader } from "@sbml4humans/core/wasm";
 
 import workerUrl from "@sbml4humans-runtime/worker.mjs?worker&url";
 import wasmUrl from "@sbml4humans-runtime/runtime/sbml4humans-core.wasm?url";
+import type { ScopedModelMath } from "@/report/index";
 import type { ReportResponse } from "@/api/types";
 
 /** The browser source budget, passed explicitly to the shared source API. */
@@ -76,6 +77,28 @@ export async function readSource(
     includeExpansionPlan: true,
   };
   return withReader(signal, (reader) => reader.source(bytes, options));
+}
+
+/** Reuse the retained file/paste source without uploading it or retaining a large WASM heap. */
+export async function readScopedMath(
+  input: File | string,
+  entry: string,
+  model: string,
+  signal: AbortSignal,
+): Promise<ScopedModelMath> {
+  if ((typeof input === "string" ? input.length : input.size) > MAX_SOURCE_BYTES)
+    throw new Error("The source is larger than the 100 MB browser limit.");
+  const bytes = typeof input === "string" ? input : await abortable(input.arrayBuffer(), signal);
+  return withReader(signal, (reader) =>
+    reader.scopedMath(bytes, {
+      entry,
+      model,
+      signal,
+      transfer: true,
+      includeExpansionPlan: true,
+      limits: { maxContentSize: MAX_SOURCE_BYTES },
+    }),
+  );
 }
 
 export interface EquationExpansionOptions {

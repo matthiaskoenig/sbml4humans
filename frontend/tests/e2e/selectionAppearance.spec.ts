@@ -55,6 +55,7 @@ test("shares prominent selection fills and accents across graph, table and formu
   await equation(PX).locator(`.katex-html [data-pk="${PX}"]`).first().click();
   await expect(row(PX)).toHaveAttribute("aria-selected", "true");
   await expect(badge(PX)).toBeVisible();
+  await page.getByTestId("equations-mode").selectOption("code");
   await page.getByTestId("equations-format").selectOption("python");
   const codeSymbol = page.locator(`.equation-code-source [data-pk="${PX}"]`).first();
   await expect(codeSymbol).toBeVisible();

@@ -386,7 +386,61 @@ export function bindCode(
 ): CodeBindings {
   if (!model) return links();
   const names = modelNames(model);
+  if (format === "antimony") return antimonyBindings(lines, model, names);
   return format === "latex" || format === "typst" || format === "markdown"
     ? documentBindings(lines, format, names)
     : executableBindings(lines, format, model, names);
+}
+
+/** Link only identifiers inside the verified main module, excluding metadata and child scopes. */
+function antimonyBindings(lines: readonly string[], model: Model, names: Names): CodeBindings {
+  const result = links();
+  let main = false;
+  let comment = false;
+  for (let row = 0; row < lines.length; row++) {
+    const source = lines[row]!;
+    const characters = source.split("");
+    let quoted = false;
+    for (let i = 0; i < source.length; i++) {
+      if (comment) {
+        characters[i] = " ";
+        if (source.startsWith("*/", i)) {
+          characters[i + 1] = " ";
+          i++;
+          comment = false;
+        }
+      } else if (quoted) {
+        characters[i] = " ";
+        if (source[i] === "\\") {
+          characters[++i] = " ";
+        } else if (source[i] === '"') quoted = false;
+      } else if (source.startsWith("//", i)) {
+        characters.fill(" ", i);
+        break;
+      } else if (source.startsWith("/*", i)) {
+        characters[i] = characters[i + 1] = " ";
+        i++;
+        comment = true;
+      } else if (source[i] === '"') {
+        characters[i] = " ";
+        quoted = true;
+      }
+    }
+    const text = characters.join("");
+    const module = /^\s*model\s+(\*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(text);
+    if (module) {
+      main = module[1] === "*" && module[2] === model.id;
+      continue;
+    }
+    if (/^\s*(?:end|function)\b/.test(text)) {
+      main = false;
+      continue;
+    }
+    if (!main) continue;
+    for (const match of text.matchAll(IDENTIFIERS)) {
+      const pk = names.get(match[0]);
+      if (pk) add(result, row, match.index, match.index + match[0].length, pk);
+    }
+  }
+  return result;
 }

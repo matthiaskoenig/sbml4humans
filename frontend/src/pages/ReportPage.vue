@@ -15,6 +15,7 @@ import ModelMathPanel from "@/components/equations/ModelMathPanel.vue";
 import type { EquationSearchTarget } from "@/components/equations/EquationsView.vue";
 import ContextBar from "@/components/report/ContextBar.vue";
 import ReportTables from "@/components/report/ReportTables.vue";
+import ConversionNotice from "@/components/report/ConversionNotice.vue";
 import ExplorerWorkspace from "@/components/report/ExplorerWorkspace.vue";
 import SearchBox from "@/components/report/SearchBox.vue";
 import TypeBar, { type TypeCount } from "@/components/report/TypeBar.vue";
@@ -52,7 +53,7 @@ watch(
     networkWorkspace.legends.value = [];
   },
 );
-const view = useReportView();
+const view = useReportView(() => index.value);
 const narrow = useNarrow();
 const { theme } = useTheme();
 const NetworkView = defineAsyncComponent(() => import("@/components/network/NetworkView.vue"));
@@ -213,8 +214,32 @@ const entry = computed(() => {
   return requested && store.entries.includes(requested) ? requested : store.defaultEntry;
 });
 
-const index = computed(() => (entry.value ? store.indexFor(entry.value) : null));
+/** Resolve canonical selection first, including bookmarked links without a model query. */
+const model = computed(() => {
+  const current = entry.value ? store.indexFor(entry.value) : null;
+  if (!current) return null;
+  const selected = view.state.value.pk;
+  const owner = selected ? current.modelIdOf(selected) : null;
+  return (
+    (selected ? current.models.find((item) => item.pk === selected) : null) ??
+    (owner ? current.model(owner) : null) ??
+    (view.state.value.model ? current.model(view.state.value.model) : null) ??
+    current.mainModel
+  );
+});
+const index = computed(() => (entry.value ? store.indexFor(entry.value, model.value?.pk) : null));
 provide(ReportIndexKey, index);
+// CellML conversion represents dynamical variables as parameters and rules. Start with their
+// dependency graph when loading a new source, while preserving an explicit projection choice.
+watch(
+  [() => store.response, entry],
+  ([response, location]) => {
+    if (location && response?.conversions?.[location] && !route.query.network) {
+      void router.replace({ path: route.path, query: { ...route.query, network: "kinetic" } });
+    }
+  },
+  { immediate: true },
+);
 /** The validation of the entry, which arrives after its report. */
 const validation = computed(() => (entry.value ? store.validationFor(entry.value) : null));
 provide(ValidationIndexKey, validation);
@@ -234,13 +259,16 @@ const validationFailure = computed(() =>
 );
 provide(ValidationFailureKey, validationFailure);
 
-/** The model of the route if it exists in the entry, else the main model. */
-const model = computed(() => {
-  const current = index.value;
-  if (!current) return null;
-  const requested = view.state.value.model;
-  return (requested ? current.model(requested) : null) ?? current.mainModel;
-});
+watch(
+  [entry, () => model.value?.pk],
+  ([location, pk], _, onCleanup) => {
+    if (!location || !pk || pk === index.value?.mainModel?.pk) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    void store.loadModelMath(location, pk, controller.signal);
+  },
+  { immediate: true },
+);
 
 // Stable primitive selectors keep a graph pick from rescanning every model element.
 const typeFilter = computed(() => view.state.value.types?.join(",") ?? null);
@@ -426,6 +454,10 @@ watch([selectedPk, index], ([pk, current]) => {
     :class="{ 'report-dashboard': showsDashboard }"
     data-testid="report-page"
   >
+    <ConversionNotice
+      v-if="entry && store.response?.conversions?.[entry]"
+      :conversion="store.response.conversions[entry]!"
+    />
     <!-- the bar is about the tables, and on a narrow window the inspector stands in their place:
     it gives its rows to the element which is read -->
     <TypeBar

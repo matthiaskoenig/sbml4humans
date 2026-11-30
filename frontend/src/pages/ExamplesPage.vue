@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { ArrowRightIcon, ArrowUpRightIcon, SearchIcon, XIcon } from "@lucide/vue";
+import { ArrowUpRightIcon, SearchIcon, XIcon } from "@lucide/vue";
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import BioModelsSearch from "@/components/examples/BioModelsSearch.vue";
 import ExamplePackages from "@/components/examples/ExamplePackages.vue";
+import PhysiomeExampleCard from "@/components/examples/PhysiomeExampleCard.vue";
+import physiome from "@/data/physiome.json";
 import RepositoryExampleCard from "@/components/examples/RepositoryExampleCard.vue";
 import SelectInput from "@/components/input/SelectInput.vue";
 import AppBar from "@/components/layout/AppBar.vue";
 import AppFooter from "@/components/layout/AppFooter.vue";
 import ErrorState from "@/components/layout/ErrorState.vue";
 import { useExamplesStore } from "@/stores/examples";
+import logo from "@/assets/logo.png";
+
+const PHYSIOME_FEATURED = ["2a6", "3c", "4d", "48"];
 
 const CATEGORIES = [
   {
@@ -29,6 +34,13 @@ const CATEGORIES = [
     label: "BioModels",
     title: "BioModels",
     summary: "Published SBML models from the BioModels collection.",
+  },
+  {
+    value: "physiome",
+    label: "Physiome / CellML",
+    title: "Physiome models",
+    summary:
+      "Original CellML models from the SBML2CellML collection, pinned to their source commits.",
   },
   {
     value: "sbml",
@@ -63,6 +75,10 @@ const TITLES: Record<string, string> = {
   CombineArchiveShowCase: "COMBINE archive showcase",
   e_coli_core: "E. coli core metabolism",
 };
+// This bundled identifier variant is the same Repressilator as the curated BioModels entry.
+const ALIASES: Readonly<Record<string, string>> = {
+  "BIOMD0000000012 (BIOMD0000000012_urn.xml)": "BIOMD0000000012",
+};
 
 const store = useExamplesStore();
 const heading = useTemplateRef("heading");
@@ -71,6 +87,16 @@ const bioModelsSearch = useTemplateRef<InstanceType<typeof BioModelsSearch>>("bi
 const filter = ref("");
 const category = ref<Category | "all">("all");
 const packageFilter = ref("all");
+const formatFilter = ref("all");
+const formatOptions = [
+  { label: "All formats", value: "all" },
+  { label: "SBML", value: "SBML" },
+  { label: "CellML", value: "CellML" },
+  { label: "OMEX", value: "OMEX" },
+];
+function matchesFormat(format: string): boolean {
+  return formatFilter.value === "all" || formatFilter.value === format;
+}
 
 onMounted(() => {
   searchField.value?.focus({ preventScroll: true });
@@ -96,26 +122,36 @@ function descriptionOf(description: string | null, title: string): string {
   return body.replace(/^description\s*:?\s+/i, "");
 }
 
-const bundled = computed(() =>
-  store.examples.map((example) => {
-    const id = example.id.split(" (")[0]!;
-    const name = example.name?.trim();
-    const friendlyId = id.replace(/([a-z\d])([A-Z])/g, "$1 $2").replaceAll("_", " ");
-    const title = Object.hasOwn(TITLES, id) ? TITLES[id]! : name && name !== id ? name : friendlyId;
-    const packages = example.packages.filter((pkg) => pkg.toLowerCase() !== "omex");
-    const archive = packages.length !== example.packages.length;
-    return {
-      id: example.id,
-      category: categoryOf(id),
-      title,
-      description: descriptionOf(example.description, title),
-      repository:
-        id === "Hepatic_glucose_3" ? "https://github.com/matthiaskoenig/glucose-liver" : null,
-      packages: archive && packages.length === 0 ? null : packages,
-      archive,
-    };
-  }),
-);
+const bundled = computed(() => {
+  const ids = new Set(store.examples.map((example) => example.id));
+  return store.examples
+    .filter((example) => {
+      const canonical = ALIASES[example.id];
+      return !canonical || !ids.has(canonical);
+    })
+    .map((example) => {
+      const id = example.id.split(" (")[0]!;
+      const name = example.name?.trim();
+      const friendlyId = id.replace(/([a-z\d])([A-Z])/g, "$1 $2").replaceAll("_", " ");
+      const title = Object.hasOwn(TITLES, id)
+        ? TITLES[id]!
+        : name && name !== id
+          ? name
+          : friendlyId;
+      const packages = example.packages.filter((pkg) => pkg.toLowerCase() !== "omex");
+      const archive = packages.length !== example.packages.length;
+      return {
+        id: example.id,
+        category: categoryOf(id),
+        title,
+        description: descriptionOf(example.description, title),
+        repository:
+          id === "Hepatic_glucose_3" ? "https://github.com/matthiaskoenig/glucose-liver" : null,
+        packages: archive && packages.length === 0 ? null : packages,
+        archive,
+      };
+    });
+});
 
 const availablePackages = computed(() => [
   ...bundled.value.map(({ packages }) => packages),
@@ -153,6 +189,7 @@ const groups = computed(() =>
     const examples = bundled.value.filter(
       (entry) =>
         entry.category === section.value &&
+        matchesFormat(entry.archive ? "OMEX" : "SBML") &&
         matches(
           entry.packages,
           entry.id,
@@ -165,6 +202,12 @@ const groups = computed(() =>
     const repositories = store.repositories.filter(
       (model) =>
         model.category === section.value &&
+        matchesFormat(
+          model.release?.assets.length &&
+            model.release.assets.every(({ name }) => /\.omex$/i.test(name))
+            ? "OMEX"
+            : "SBML",
+        ) &&
         matches(
           model.packages,
           model.id,
@@ -175,7 +218,30 @@ const groups = computed(() =>
           model.release?.assets.map(({ name }) => name).join(" ") ?? null,
         ),
     );
-    return { ...section, examples, repositories, count: examples.length + repositories.length };
+    const cellml =
+      section.value === "physiome" && matchesFormat("CellML") && packageFilter.value === "all"
+        ? physiome.models.filter((model) =>
+            matches(null, model.id, model.title, "Physiome CellML", model.version),
+          )
+        : [];
+    return {
+      ...section,
+      examples,
+      repositories,
+      cellml: cellml
+        .filter(({ available }) => available)
+        .sort((a, b) => {
+          const rank = (id: string) => {
+            const position = PHYSIOME_FEATURED.indexOf(id);
+            return position < 0 ? PHYSIOME_FEATURED.length : position;
+          };
+          return (
+            rank(a.id) - rank(b.id) || Number(a.warnings.length > 0) - Number(b.warnings.length > 0)
+          );
+        }),
+      unavailable: cellml.filter(({ available }) => !available),
+      count: examples.length + repositories.length + cellml.length,
+    };
   }),
 );
 const allCount = computed(() => groups.value.reduce((count, section) => count + section.count, 0));
@@ -186,17 +252,23 @@ const visibleGroups = computed(() =>
   ),
 );
 const showsCatalogStatus = computed(
-  () => category.value !== "biomodels" && category.value !== "sbml",
+  () => category.value === "all" || category.value === "pbpk" || category.value === "tissue",
 );
 const pending = computed(() => store.loading || (showsCatalogStatus.value && store.catalogLoading));
 const filtered = computed(() =>
-  Boolean(filter.value || category.value !== "all" || packageFilter.value !== "all"),
+  Boolean(
+    filter.value ||
+    category.value !== "all" ||
+    packageFilter.value !== "all" ||
+    formatFilter.value !== "all",
+  ),
 );
 
 function clearFilters(): void {
   filter.value = "";
   category.value = "all";
   packageFilter.value = "all";
+  formatFilter.value = "all";
 }
 
 function searchRemote(event: KeyboardEvent): void {
@@ -205,7 +277,7 @@ function searchRemote(event: KeyboardEvent): void {
   void bioModelsSearch.value?.submit();
 }
 
-watch([filter, category, packageFilter], () => {
+watch([filter, category, packageFilter, formatFilter], () => {
   const title = heading.value;
   if (title && title.getBoundingClientRect().top < 0) title.scrollIntoView?.({ block: "start" });
 });
@@ -245,6 +317,12 @@ watch([filter, category, packageFilter], () => {
           />
         </div>
         <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <SelectInput
+            v-model="formatFilter"
+            :options="formatOptions"
+            aria-label="Filter model format"
+            data-testid="examples-format"
+          />
           <SelectInput
             v-model="packageFilter"
             :options="packageOptions"
@@ -287,7 +365,11 @@ watch([filter, category, packageFilter], () => {
       </nav>
     </div>
 
-    <BioModelsSearch v-if="category === 'biomodels'" ref="bioModelsSearch" :query="filter" />
+    <BioModelsSearch
+      v-if="category === 'biomodels' && matchesFormat('SBML')"
+      ref="bioModelsSearch"
+      :query="filter"
+    />
 
     <ErrorState v-if="store.error" :error="store.error" />
     <div
@@ -333,8 +415,19 @@ watch([filter, category, packageFilter], () => {
             {{ section.title }}
           </h2>
           <p class="text-xs text-gray-600">{{ section.summary }}</p>
+          <a
+            v-if="section.value === 'physiome'"
+            :href="physiome.collection"
+            target="_blank"
+            rel="noopener"
+            class="text-xs text-link hover:underline"
+            >SBML2CellML {{ physiome.release }} collection</a
+          >
         </div>
         <ul class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+          <li v-for="model in section.cellml" :key="`physiome:${model.id}`" class="min-w-0">
+            <PhysiomeExampleCard :model="model" />
+          </li>
           <li v-for="model in section.repositories" :key="`repository:${model.id}`" class="min-w-0">
             <RepositoryExampleCard :model="model" :resolve-release="store.resolveRepository" />
           </li>
@@ -352,10 +445,7 @@ watch([filter, category, packageFilter], () => {
                 class="flex min-w-0 items-start justify-between gap-2 text-sm font-semibold text-gray-900 group-hover:text-link"
               >
                 <span class="wrap-anywhere first-letter:uppercase">{{ example.title }}</span>
-                <ArrowRightIcon
-                  class="mt-0.5 size-4 shrink-0 text-gray-500 group-hover:text-link"
-                  aria-hidden="true"
-                />
+                <img :src="logo" alt="" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               </h3>
               <span
                 class="font-mono text-xs wrap-anywhere text-gray-500"
@@ -387,6 +477,28 @@ watch([filter, category, packageFilter], () => {
             </div>
           </li>
         </ul>
+        <details
+          v-if="section.unavailable.length"
+          class="mt-3 text-xs text-gray-600"
+          data-testid="physiome-unavailable"
+        >
+          <summary class="cursor-pointer">
+            {{ section.unavailable.length }} collection entries need additional conversion support
+          </summary>
+          <ul class="mt-2 space-y-2">
+            <li v-for="model in section.unavailable" :key="model.id">
+              <a
+                :href="model.exposureUrl"
+                target="_blank"
+                rel="noopener"
+                class="text-link hover:underline"
+                >{{ model.title }}</a
+              >
+              <span class="ml-1 rounded bg-gray-100 px-1">CellML {{ model.version }}</span>
+              <p>{{ model.reason }}</p>
+            </li>
+          </ul>
+        </details>
       </section>
     </div>
     <AppFooter />

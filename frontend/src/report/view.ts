@@ -1,7 +1,9 @@
-import { computed, type ComputedRef } from "vue";
+import { computed, inject, type ComputedRef } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw, type RouteLocationRaw } from "vue-router";
 
 import type { OdeFormat } from "@/api/client";
+import { ReportIndexKey } from "@/report/context";
+import type { ReportIndex } from "@/report/index";
 import type { ElementType } from "@/api/types";
 import {
   parseQuery,
@@ -19,7 +21,7 @@ type Mode = "push" | "replace";
 const SOURCE_KEYS = ["url", "local", "upload"] as const;
 
 /** The view state of the report page and the actions that write it back to the route. */
-export function useReportView(): {
+export function useReportView(currentIndex?: () => ReportIndex | null): {
   state: ComputedRef<ViewState>;
   select(pk: string | null, mode?: Mode): Promise<unknown>;
   setSearch(q: string): Promise<unknown>;
@@ -37,6 +39,19 @@ export function useReportView(): {
 } {
   const route = useRoute();
   const router = useRouter();
+  const injected = inject(ReportIndexKey, null);
+  function ownerPatch(pk: string | null, location?: string): Partial<ViewState> {
+    const source = currentIndex?.() ?? injected?.value;
+    const index = location ? source?.entry(location) : source;
+    if (!pk || !index?.has(pk)) return {};
+    const ownerId = index.modelIdOf(pk);
+    const owner = index.models.find(
+      (model) => model.pk === pk || (ownerId !== null && model.id === ownerId),
+    );
+    if (!owner) return {};
+    const model = !location && owner.pk === index.mainModel?.pk ? null : (owner.id ?? owner.pk);
+    return { model, ...(model !== state.value.model ? { types: null } : {}) };
+  }
   const state = computed(() => parseQuery(route.query));
 
   /** The query of a view state, with the source of the report the route names. */
@@ -55,7 +70,7 @@ export function useReportView(): {
 
   return {
     state,
-    select: (pk, mode = "push") => update({ pk }, mode),
+    select: (pk, mode = "push") => update({ pk, ...ownerPatch(pk) }, mode),
     // One search serves every panel without replacing the layout being explored.
     setSearch: (q) => update({ q }, "replace"),
     setFilter: (enabled, q) =>
@@ -75,6 +90,7 @@ export function useReportView(): {
         ? {
             entry: across.entry,
             model: across.model,
+            ...ownerPatch(pk, across.entry),
             pk,
             q: state.value.filter ? state.value.q : "",
             filter: state.value.filter,
@@ -84,7 +100,7 @@ export function useReportView(): {
             network: state.value.network,
             code: state.value.code,
           }
-        : { ...state.value, pk };
+        : { ...state.value, pk, ...ownerPatch(pk) };
       return { path: route.path, query: queryOf(next) };
     },
     openHelp: (key) => update({ help: key }),

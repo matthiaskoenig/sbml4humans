@@ -71,15 +71,18 @@ onBeforeUnmount(() => {
       <img :src="logo" alt="The logo of SBML4Humans" class="size-6" data-testid="app-logo" />
       <!-- a phone leaves the name to the logo where the context of a report holds a select, the
       entry of an archive or the model, which the counts of the validation already crowd -->
-      <span class="max-sm:group-has-[select]:sr-only">SBML4Humans</span>
+      <span
+        class="max-sm:group-has-[select]:sr-only max-sm:group-has-[[data-testid=model-name]]:sr-only"
+        >SBML4Humans</span
+      >
     </RouterLink>
-    <div class="order-last w-full min-w-0 empty:hidden max-lg:pb-2 lg:order-none lg:w-auto">
-      <slot name="search" />
-    </div>
     <!-- the first row of the bar keeps the height of `h-12` with the border of the bar, the bar
     itself grows with the row of the search -->
     <div class="flex min-h-[calc(3rem-1px)] min-w-0 flex-1 items-center gap-3">
       <slot name="context" />
+    </div>
+    <div class="order-last w-full min-w-0 empty:hidden max-lg:pb-2 lg:order-none lg:w-auto">
+      <slot name="search" />
     </div>
     <div ref="menu" class="relative flex items-center">
       <button

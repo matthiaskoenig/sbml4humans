@@ -1,34 +1,70 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import type { OdeFormat } from "@/api/client";
 import { tabId } from "@/components/equations/tabId";
 import SelectInput from "@/components/input/SelectInput.vue";
 
-/** The tabs of the equations: the math, typeset by KaTeX, and the code of each format of
- * sbmlsim-core. `null` is the math. The arrow keys, Home and End move between the tabs and select the
- * tab they move to, as a tablist of WAI-ARIA does; every tab controls the panel `panel`, the
- * element of the view which shows the math or the code, whose label is the selected tab
- * (`tabId`). */
-const props = defineProps<{ code: OdeFormat | null; panel: string; compact?: boolean }>();
+/** Three views share the source selection. Each export group remembers its last format. */
+const props = withDefaults(
+  defineProps<{
+    code: OdeFormat | null;
+    panel: string;
+    compact?: boolean;
+    allowCode?: boolean;
+  }>(),
+  { allowCode: true },
+);
 const emit = defineEmits<{ select: [code: OdeFormat | null] }>();
-
-/** The tabs in their order, the formats by the name of their language or markup. */
-const TABS: { code: OdeFormat | null; name: string; testid: string }[] = [
-  { code: null, name: "Math", testid: "equations-tab-math" },
-  { code: "python", name: "Python", testid: "equations-tab-python" },
-  { code: "diffrax", name: "Diffrax/JAX", testid: "equations-tab-diffrax" },
-  { code: "julia", name: "Julia", testid: "equations-tab-julia" },
-  { code: "r", name: "R", testid: "equations-tab-r" },
-  { code: "latex", name: "LaTeX", testid: "equations-tab-latex" },
-  { code: "typst", name: "Typst", testid: "equations-tab-typst" },
-  { code: "markdown", name: "Markdown", testid: "equations-tab-markdown" },
-];
-
+type Mode = "math" | "code" | "reports";
+const MODES = computed(
+  () =>
+    [
+      { value: "math", label: "Math" },
+      ...(props.allowCode === false ? [] : ([{ value: "code", label: "Code" }] as const)),
+      { value: "reports", label: "Reports" },
+    ] as const,
+);
+const FORMATS = {
+  code: [
+    { value: "python", label: "Python" },
+    { value: "diffrax", label: "Diffrax/JAX" },
+    { value: "julia", label: "Julia" },
+    { value: "r", label: "R" },
+  ],
+  reports: [
+    { value: "antimony", label: "Antimony" },
+    { value: "markdown", label: "Markdown" },
+    { value: "typst", label: "Typst" },
+    { value: "latex", label: "LaTeX" },
+  ],
+} as const;
+const mode = computed<Mode>(() =>
+  props.code === null
+    ? "math"
+    : FORMATS.reports.some(({ value }) => value === props.code)
+      ? "reports"
+      : "code",
+);
+const formats = computed(() => (mode.value === "math" ? [] : FORMATS[mode.value]));
+const lastCode = ref<OdeFormat>("python");
+const lastReport = ref<OdeFormat>("antimony");
+watch(
+  () => props.code,
+  (value) => {
+    if (value !== null) {
+      if (mode.value === "reports") lastReport.value = value;
+      else lastCode.value = value;
+    }
+  },
+  { immediate: true },
+);
+function selectMode(value: string): void {
+  emit("select", value === "math" ? null : value === "code" ? lastCode.value : lastReport.value);
+}
 const buttons = ref<(HTMLButtonElement | null)[]>([]);
-
 async function onKeydown(event: KeyboardEvent, index: number): Promise<void> {
-  const last = TABS.length - 1;
+  const last = MODES.value.length - 1;
   const next = {
     ArrowRight: index === last ? 0 : index + 1,
     ArrowLeft: index === 0 ? last : index - 1,
@@ -37,56 +73,58 @@ async function onKeydown(event: KeyboardEvent, index: number): Promise<void> {
   }[event.key];
   if (next === undefined) return;
   event.preventDefault();
-  emit("select", TABS[next]!.code);
+  selectMode(MODES.value[next]!.value);
   await nextTick();
   buttons.value[next]?.focus();
 }
 </script>
 
 <template>
-  <div v-if="compact" class="ml-auto min-w-0" data-testid="equations-tabs">
+  <div class="ml-auto flex min-w-0 items-center gap-1" data-testid="equations-tabs">
     <SelectInput
+      v-if="compact"
       :id="tabId(code)"
-      :model-value="code ?? 'math'"
-      :options="TABS.map((tab) => ({ value: tab.code ?? 'math', label: tab.name }))"
+      :model-value="mode"
+      :options="MODES"
       size="xs"
-      aria-label="Equation format"
+      aria-label="Equation view"
       :aria-controls="panel"
-      data-testid="equations-format"
-      @update:model-value="
-        (value: string) => emit('select', value === 'math' ? null : (value as OdeFormat))
-      "
+      data-testid="equations-mode"
+      @update:model-value="selectMode"
     />
-  </div>
-  <div
-    v-else
-    class="flex flex-wrap items-center text-xs"
-    role="tablist"
-    aria-label="Equations"
-    data-testid="equations-tabs"
-  >
-    <template v-for="(tab, k) in TABS" :key="tab.testid">
-      <span v-if="k === 1" class="mx-1 h-4 w-px bg-gray-300" aria-hidden="true" />
+    <div v-else class="flex items-center text-xs" role="tablist" aria-label="Equations">
       <button
-        :id="tabId(tab.code)"
+        v-for="(tab, k) in MODES"
+        :id="mode === tab.value ? tabId(code) : `equations-tab-${tab.value}`"
+        :key="tab.value"
         :ref="(element) => (buttons[k] = element as HTMLButtonElement | null)"
         type="button"
         role="tab"
         :aria-controls="panel"
         class="border-b-2 px-2 py-1 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-link"
         :class="
-          props.code === tab.code
+          mode === tab.value
             ? 'border-link font-semibold text-link'
             : 'border-transparent text-gray-600'
         "
-        :aria-selected="props.code === tab.code"
-        :tabindex="props.code === tab.code ? 0 : -1"
-        :data-testid="tab.testid"
-        @click="emit('select', tab.code)"
+        :aria-selected="mode === tab.value"
+        :tabindex="mode === tab.value ? 0 : -1"
+        :data-testid="`equations-tab-${tab.value}`"
+        @click="selectMode(tab.value)"
         @keydown="onKeydown($event, k)"
       >
-        {{ tab.name }}
+        {{ tab.label }}
       </button>
-    </template>
+    </div>
+    <SelectInput
+      v-if="code !== null"
+      :model-value="code"
+      :options="formats"
+      size="xs"
+      :aria-label="mode === 'reports' ? 'Report format' : 'Code format'"
+      :aria-controls="panel"
+      data-testid="equations-format"
+      @update:model-value="(value: string) => emit('select', value as OdeFormat)"
+    />
   </div>
 </template>

@@ -76,7 +76,9 @@ function qualified(id: string, renderLocal = localSymbol): string | null {
   const parts = id.split("__");
   if (parts.some((part) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(part))) return null;
   const local = parts.pop()!;
-  return `\\mathord{${[...parts.map(text), renderLocal(local)].join("\\!:\\!")}}`;
+  // A namespace separator is part of the identifier, not a relation. Negative spacing
+  // around a relation colon overlaps letters in subscripts, where relation glue is absent.
+  return `\\mathord{${[...parts.map(text), renderLocal(local)].join("\\mathord{:}")}}`;
 }
 
 export function mathTypography(latex: string): string {

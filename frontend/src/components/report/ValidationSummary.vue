@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { CircleOffIcon, ClipboardCheckIcon, LoaderCircleIcon } from "@lucide/vue";
+import {
+  CircleOffIcon,
+  ClipboardCheckIcon,
+  LoaderCircleIcon,
+  TriangleAlertIcon,
+} from "@lucide/vue";
 import { computed } from "vue";
 
 import type { ApiError } from "@/api/client";
@@ -104,12 +109,17 @@ function words(count: number, severity: "error" | "warning"): string {
       v-if="counts.warning > 0"
       v-tooltip.bottom="tooltip"
       type="button"
-      class="flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-700 tabular-nums hover:bg-amber-100"
+      class="flex items-center gap-1 rounded px-1 py-0.5 text-[.6875rem] text-gray-500 tabular-nums hover:bg-gray-100 hover:text-gray-700"
       :aria-label="`${counts.warning} ${words(counts.warning, 'warning')}`"
       data-testid="validation-warnings"
       @click="view.select(index.document.pk)"
     >
-      <SeverityIcon severity="warning" />{{ counts.warning }}
+      <TriangleAlertIcon
+        class="size-3"
+        role="img"
+        aria-label="warning"
+        data-testid="severity-warning"
+      />{{ counts.warning }}
       <span class="max-md:hidden">{{ words(counts.warning, "warning") }}</span>
     </button>
     <button

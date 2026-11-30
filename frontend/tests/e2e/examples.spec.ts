@@ -10,7 +10,8 @@ test("the examples page lists the examples and opens one", async ({ page }) => {
   await expect(cards.first()).toBeVisible();
   expect(await cards.count()).toBeGreaterThan(50);
   await page.getByTestId("examples-filter").fill("repressilator");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first().getByTestId("example-id")).toHaveText("BIOMD0000000012");
   await cards.first().click();
   await expect(page).toHaveURL(/\/examples\/BIOMD0000000012/);
   await expectReport(page);

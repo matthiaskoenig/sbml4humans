@@ -1,0 +1,598 @@
+{
+  "parserRevision": "8275344bfd8ec3fa1bd8a8d6d0c8a811b3abebf5",
+  "converter": "sbml2cellml 0.6.0",
+  "models": [
+    {
+      "id": "10",
+      "status": "reported",
+      "odeError": null,
+      "equations": 0
+    },
+    {
+      "id": "103",
+      "status": "reported",
+      "odeError": null,
+      "equations": 26
+    },
+    {
+      "id": "105",
+      "status": "reported",
+      "odeError": null,
+      "equations": 118
+    },
+    {
+      "id": "129",
+      "status": "reported",
+      "odeError": null,
+      "equations": 239
+    },
+    {
+      "id": "12b",
+      "status": "reported",
+      "odeError": null,
+      "equations": 64
+    },
+    {
+      "id": "135",
+      "status": "refused",
+      "reason": "CellML conversion failed: the rate of 'Eps_1' and the rate of 'Eps_2' are given by each other"
+    },
+    {
+      "id": "137",
+      "status": "reported",
+      "odeError": null,
+      "equations": 5
+    },
+    {
+      "id": "139",
+      "status": "reported",
+      "odeError": null,
+      "equations": 123
+    },
+    {
+      "id": "13c",
+      "status": "reported",
+      "odeError": null,
+      "equations": 15
+    },
+    {
+      "id": "173",
+      "status": "reported",
+      "odeError": null,
+      "equations": 16
+    },
+    {
+      "id": "17d",
+      "status": "reported",
+      "odeError": null,
+      "equations": 218
+    },
+    {
+      "id": "184",
+      "status": "reported",
+      "odeError": null,
+      "equations": 27
+    },
+    {
+      "id": "188",
+      "status": "reported",
+      "odeError": null,
+      "equations": 166
+    },
+    {
+      "id": "1a0",
+      "status": "reported",
+      "odeError": null,
+      "equations": 157
+    },
+    {
+      "id": "1cc",
+      "status": "reported",
+      "odeError": null,
+      "equations": 1
+    },
+    {
+      "id": "22e",
+      "status": "reported",
+      "odeError": null,
+      "equations": 50
+    },
+    {
+      "id": "236",
+      "status": "reported",
+      "odeError": null,
+      "equations": 7
+    },
+    {
+      "id": "23a",
+      "status": "reported",
+      "odeError": null,
+      "equations": 26
+    },
+    {
+      "id": "24",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "25",
+      "status": "reported",
+      "odeError": null,
+      "equations": 57
+    },
+    {
+      "id": "26",
+      "status": "reported",
+      "odeError": null,
+      "equations": 19
+    },
+    {
+      "id": "260",
+      "status": "reported",
+      "odeError": null,
+      "equations": 110
+    },
+    {
+      "id": "27d",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "2a6",
+      "status": "reported",
+      "odeError": null,
+      "equations": 16
+    },
+    {
+      "id": "2ca",
+      "status": "refused",
+      "reason": "CellML imports are not resolved. Flatten the model with sbml2cellml before opening it. No external files were read."
+    },
+    {
+      "id": "2cb",
+      "status": "refused",
+      "reason": "CellML imports are not resolved. Flatten the model with sbml2cellml before opening it. No external files were read."
+    },
+    {
+      "id": "2d0",
+      "status": "refused",
+      "reason": "CellML imports are not resolved. Flatten the model with sbml2cellml before opening it. No external files were read."
+    },
+    {
+      "id": "2e",
+      "status": "reported",
+      "odeError": null,
+      "equations": 70
+    },
+    {
+      "id": "2e2",
+      "status": "refused",
+      "reason": "CellML imports are not resolved. Flatten the model with sbml2cellml before opening it. No external files were read."
+    },
+    {
+      "id": "2f",
+      "status": "reported",
+      "odeError": null,
+      "equations": 12
+    },
+    {
+      "id": "2ff",
+      "status": "refused",
+      "reason": "CellML imports are not resolved. Flatten the model with sbml2cellml before opening it. No external files were read."
+    },
+    {
+      "id": "30",
+      "status": "reported",
+      "odeError": null,
+      "equations": 36
+    },
+    {
+      "id": "31",
+      "status": "reported",
+      "odeError": null,
+      "equations": 18
+    },
+    {
+      "id": "32",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "33",
+      "status": "reported",
+      "odeError": null,
+      "equations": 40
+    },
+    {
+      "id": "37",
+      "status": "reported",
+      "odeError": null,
+      "equations": 5
+    },
+    {
+      "id": "38",
+      "status": "reported",
+      "odeError": null,
+      "equations": 117
+    },
+    {
+      "id": "39",
+      "status": "reported",
+      "odeError": null,
+      "equations": 70
+    },
+    {
+      "id": "3c",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "3d",
+      "status": "reported",
+      "odeError": null,
+      "equations": 4
+    },
+    {
+      "id": "3f7",
+      "status": "reported",
+      "odeError": null,
+      "equations": 3
+    },
+    {
+      "id": "3f8",
+      "status": "reported",
+      "odeError": null,
+      "equations": 83
+    },
+    {
+      "id": "3fa",
+      "status": "reported",
+      "odeError": null,
+      "equations": 64
+    },
+    {
+      "id": "3fc",
+      "status": "reported",
+      "odeError": null,
+      "equations": 44
+    },
+    {
+      "id": "3fd",
+      "status": "reported",
+      "odeError": null,
+      "equations": 28
+    },
+    {
+      "id": "3fe",
+      "status": "reported",
+      "odeError": null,
+      "equations": 5
+    },
+    {
+      "id": "3ff",
+      "status": "reported",
+      "odeError": null,
+      "equations": 145
+    },
+    {
+      "id": "400",
+      "status": "reported",
+      "odeError": null,
+      "equations": 28
+    },
+    {
+      "id": "403",
+      "status": "reported",
+      "odeError": null,
+      "equations": 4
+    },
+    {
+      "id": "41",
+      "status": "reported",
+      "odeError": null,
+      "equations": 112
+    },
+    {
+      "id": "412",
+      "status": "reported",
+      "odeError": null,
+      "equations": 121
+    },
+    {
+      "id": "413",
+      "status": "reported",
+      "odeError": null,
+      "equations": 36
+    },
+    {
+      "id": "414",
+      "status": "reported",
+      "odeError": null,
+      "equations": 16
+    },
+    {
+      "id": "417",
+      "status": "reported",
+      "odeError": null,
+      "equations": 66
+    },
+    {
+      "id": "423",
+      "status": "reported",
+      "odeError": null,
+      "equations": 2
+    },
+    {
+      "id": "424",
+      "status": "reported",
+      "odeError": null,
+      "equations": 17
+    },
+    {
+      "id": "427",
+      "status": "reported",
+      "odeError": null,
+      "equations": 17
+    },
+    {
+      "id": "42f",
+      "status": "reported",
+      "odeError": null,
+      "equations": 14
+    },
+    {
+      "id": "430",
+      "status": "reported",
+      "odeError": null,
+      "equations": 1
+    },
+    {
+      "id": "434",
+      "status": "reported",
+      "odeError": null,
+      "equations": 6
+    },
+    {
+      "id": "44",
+      "status": "reported",
+      "odeError": null,
+      "equations": 4
+    },
+    {
+      "id": "447",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "449",
+      "status": "reported",
+      "odeError": null,
+      "equations": 57
+    },
+    {
+      "id": "47",
+      "status": "reported",
+      "odeError": null,
+      "equations": 43
+    },
+    {
+      "id": "47f",
+      "status": "reported",
+      "odeError": null,
+      "equations": 55
+    },
+    {
+      "id": "48",
+      "status": "reported",
+      "odeError": null,
+      "equations": 6
+    },
+    {
+      "id": "48a",
+      "status": "reported",
+      "odeError": null,
+      "equations": 134
+    },
+    {
+      "id": "49",
+      "status": "reported",
+      "odeError": null,
+      "equations": 7
+    },
+    {
+      "id": "498",
+      "status": "reported",
+      "odeError": null,
+      "equations": 10
+    },
+    {
+      "id": "4a7",
+      "status": "reported",
+      "odeError": null,
+      "equations": 11
+    },
+    {
+      "id": "4b6",
+      "status": "reported",
+      "odeError": null,
+      "equations": 55
+    },
+    {
+      "id": "4bc",
+      "status": "reported",
+      "odeError": null,
+      "equations": 98
+    },
+    {
+      "id": "4c",
+      "status": "reported",
+      "odeError": null,
+      "equations": 7
+    },
+    {
+      "id": "4c4",
+      "status": "reported",
+      "odeError": null,
+      "equations": 28
+    },
+    {
+      "id": "4c8",
+      "status": "reported",
+      "odeError": null,
+      "equations": 2
+    },
+    {
+      "id": "4d",
+      "status": "reported",
+      "odeError": null,
+      "equations": 6
+    },
+    {
+      "id": "4e",
+      "status": "reported",
+      "odeError": null,
+      "equations": 3
+    },
+    {
+      "id": "4e2",
+      "status": "refused",
+      "reason": "CellML conversion failed: units 'dimensiionless' are neither defined by the model nor units of SBML"
+    },
+    {
+      "id": "4ea",
+      "status": "reported",
+      "odeError": null,
+      "equations": 9
+    },
+    {
+      "id": "4f",
+      "status": "reported",
+      "odeError": null,
+      "equations": 6
+    },
+    {
+      "id": "4f1",
+      "status": "reported",
+      "odeError": null,
+      "equations": 2
+    },
+    {
+      "id": "5",
+      "status": "refused",
+      "reason": "CellML conversion failed: operator 'partialdiff' has no counterpart in SBML"
+    },
+    {
+      "id": "50",
+      "status": "reported",
+      "odeError": null,
+      "equations": 7
+    },
+    {
+      "id": "51",
+      "status": "reported",
+      "odeError": null,
+      "equations": 4
+    },
+    {
+      "id": "513",
+      "status": "reported",
+      "odeError": null,
+      "equations": 129
+    },
+    {
+      "id": "514",
+      "status": "reported",
+      "odeError": null,
+      "equations": 124
+    },
+    {
+      "id": "52",
+      "status": "reported",
+      "odeError": null,
+      "equations": 16
+    },
+    {
+      "id": "53",
+      "status": "reported",
+      "odeError": null,
+      "equations": 226
+    },
+    {
+      "id": "59",
+      "status": "reported",
+      "odeError": null,
+      "equations": 7
+    },
+    {
+      "id": "594",
+      "status": "reported",
+      "odeError": null,
+      "equations": 88
+    },
+    {
+      "id": "5a0",
+      "status": "reported",
+      "odeError": null,
+      "equations": 249
+    },
+    {
+      "id": "5bc",
+      "status": "reported",
+      "odeError": null,
+      "equations": 11
+    },
+    {
+      "id": "5f",
+      "status": "reported",
+      "odeError": null,
+      "equations": 93
+    },
+    {
+      "id": "5f0",
+      "status": "reported",
+      "odeError": null,
+      "equations": 245
+    },
+    {
+      "id": "5f1",
+      "status": "reported",
+      "odeError": null,
+      "equations": 266
+    },
+    {
+      "id": "5f3",
+      "status": "reported",
+      "odeError": null,
+      "equations": 61
+    },
+    {
+      "id": "5f7",
+      "status": "reported",
+      "odeError": null,
+      "equations": 22
+    },
+    {
+      "id": "62",
+      "status": "reported",
+      "odeError": null,
+      "equations": 91
+    },
+    {
+      "id": "631",
+      "status": "reported",
+      "odeError": null,
+      "equations": 150
+    },
+    {
+      "id": "639",
+      "status": "reported",
+      "odeError": null,
+      "equations": 239
+    }
+  ]
+}

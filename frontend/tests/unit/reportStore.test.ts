@@ -3,12 +3,12 @@ import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as client from "@/api/client";
-import { readSource } from "@/parsing/reader";
+import { readSource, readScopedMath } from "@/parsing/reader";
 import { useReportStore } from "@/stores/report";
 
 import { loadFixture, loadValidationFixture } from "./fixtures";
 
-vi.mock("@/parsing/reader", () => ({ readSource: vi.fn() }));
+vi.mock("@/parsing/reader", () => ({ readSource: vi.fn(), readScopedMath: vi.fn() }));
 
 vi.mock("@/api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -427,7 +427,13 @@ describe("report store", () => {
       filename: "m.py",
       text: "x = 1",
     });
-    expect(client.getExampleOde).toHaveBeenCalledWith("BIOMD0000000012", "python", "./model.xml");
+    expect(client.getExampleOde).toHaveBeenCalledWith(
+      "BIOMD0000000012",
+      "python",
+      "./model.xml",
+      undefined,
+      undefined,
+    );
 
     vi.mocked(readSource).mockResolvedValue(loadFixture("repressilator"));
     vi.mocked(client.postContentOde).mockResolvedValue({
@@ -437,7 +443,13 @@ describe("report store", () => {
     await store.loadContent("<sbml/>");
     await store.odeCode("markdown", "./model.xml");
     // pasted content is sent again, the backend keeps nothing of a request
-    expect(client.postContentOde).toHaveBeenCalledWith("<sbml/>", "markdown", "./model.xml");
+    expect(client.postContentOde).toHaveBeenCalledWith(
+      "<sbml/>",
+      "markdown",
+      "./model.xml",
+      undefined,
+      undefined,
+    );
 
     store.clear();
     await expect(store.odeCode("python", "./model.xml")).rejects.toThrow();
@@ -457,8 +469,22 @@ describe("report store", () => {
     expect((await store.odeCode("julia", minimal)).text).toBe(minimal);
     expect((await store.odeCode("julia", comp)).text).toBe(comp);
     expect(client.getExampleOde).toHaveBeenCalledTimes(2);
-    expect(client.getExampleOde).toHaveBeenNthCalledWith(1, "CompModels", "julia", comp);
-    expect(client.getExampleOde).toHaveBeenNthCalledWith(2, "CompModels", "julia", minimal);
+    expect(client.getExampleOde).toHaveBeenNthCalledWith(
+      1,
+      "CompModels",
+      "julia",
+      comp,
+      undefined,
+      undefined,
+    );
+    expect(client.getExampleOde).toHaveBeenNthCalledWith(
+      2,
+      "CompModels",
+      "julia",
+      minimal,
+      undefined,
+      undefined,
+    );
     await store.odeCode("r", comp);
 
     vi.mocked(client.getExampleOde).mockRejectedValueOnce(new client.ApiError("algebraic rule"));
@@ -540,9 +566,40 @@ describe("report store", () => {
       await store.loadUrl(url);
       expect(client.getUrlValidation).toHaveBeenCalledWith(url, expect.any(AbortSignal), snapshot);
       await store.odeCode("python", store.defaultEntry!);
-      expect(client.getUrlOde).toHaveBeenCalledWith(url, "python", store.defaultEntry, snapshot);
+      expect(client.getUrlOde).toHaveBeenCalledWith(
+        url,
+        "python",
+        store.defaultEntry,
+        snapshot,
+        undefined,
+        undefined,
+      );
     } finally {
       observed.mockRestore();
     }
+  });
+  it("keeps model exports separate and cancels a definition request before retry", async () => {
+    vi.mocked(readSource).mockResolvedValue(loadFixture("comp_models"));
+    const pending = deferred<Awaited<ReturnType<typeof readScopedMath>>>();
+    vi.mocked(readScopedMath).mockReturnValueOnce(pending.promise);
+    const result = { modelPk: "selected", odeSystem: null, odeError: "Selected equation failure" };
+    vi.mocked(readScopedMath).mockResolvedValueOnce(result);
+    const store = useReportStore();
+    await store.loadContent("<sbml/>");
+    const controller = new AbortController();
+    const request = store.loadModelMath("./models/omex_comp.xml", "selected", controller.signal);
+    controller.abort();
+    pending.resolve(result);
+    await request;
+    await store.loadModelMath("./models/omex_comp.xml", "selected");
+    expect(readScopedMath).toHaveBeenCalledTimes(2);
+    vi.mocked(client.postContentOde).mockImplementation(async (_, _fmt, _entry, model) => ({
+      filename: "model.md",
+      blob: new Blob([model ?? "parent"]),
+    }));
+    expect((await store.odeCode("markdown", "entry", "first")).text).toBe("first");
+    expect((await store.odeCode("markdown", "entry", "second")).text).toBe("second");
+    expect((await store.odeCode("markdown", "entry", "first")).text).toBe("first");
+    expect(client.postContentOde).toHaveBeenCalledTimes(2);
   });
 });

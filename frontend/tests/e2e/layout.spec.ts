@@ -60,9 +60,11 @@ test("reaction attributes retain the equation without nested participant tables"
 
   const column = page.getByTestId("attributes-column");
   await expect(column.getByTestId("nested-table")).toHaveCount(0);
-  await expect(column.getByTestId("attribute-row").filter({ hasText: "equation" })).toContainText(
-    "M_atp_c",
-  );
+  await expect(
+    column
+      .getByTestId("attribute-row")
+      .filter({ has: page.locator("dt", { hasText: /^equation$/ }) }),
+  ).toContainText("M_atp_c");
   await expect(
     column.getByTestId("attribute-row").filter({ hasText: "listOfReactants" }),
   ).toHaveCount(0);

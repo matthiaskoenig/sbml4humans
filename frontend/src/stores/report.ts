@@ -18,6 +18,7 @@ import {
   getUrlValidation,
   type OdeDownloadFile,
   type OdeFormat,
+  type OdeRequestFormat,
   postContentOde,
   postContentValidation,
   postFileOde,
@@ -26,16 +27,18 @@ import {
   TOO_MANY_REQUESTS,
 } from "@/api/client";
 import type { ReportResponse, ValidationResponse } from "@/api/types";
-import { readSource } from "@/parsing/reader";
-import { ReportIndex } from "@/report/index";
+import { readSource, readScopedMath } from "@/parsing/reader";
+import { ReportIndex, type ScopedModelMath } from "@/report/index";
 import { ValidationIndex } from "@/report/validationIndex";
 import { isShareableModelUrl } from "@/report/sourceUrl";
 
 /** The download of the differential equations of a report in a format, see `odeCode`. */
 type OdeDownload = (
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location: string,
   snapshot?: string,
+  model?: string,
+  signal?: AbortSignal,
 ) => Promise<OdeDownloadFile>;
 
 /** The differential equations of an entry in a format of sbmlsim-core: the code or the document and
@@ -112,8 +115,94 @@ export const useReportStore = defineStore("report", () => {
     return master?.location ?? entries.value[0] ?? null;
   });
 
-  function indexFor(location: string): ReportIndex | null {
-    return indexes.value.get(location) ?? null;
+  type MathState = { result: ScopedModelMath | null; loading: boolean; error: string | null };
+  const modelMath = shallowRef(new Map<string, MathState>());
+  const modelViews = new Map<string, ReportIndex>();
+  const pendingMath = new Map<string, { controller: AbortController; promise: Promise<void> }>();
+  let requestMath:
+    ((entry: string, model: string, signal: AbortSignal) => Promise<ScopedModelMath>) | null = null;
+  const mathKey = (entry: string, model: string) => JSON.stringify([entry, model]);
+
+  function indexFor(location: string, modelId?: string | null): ReportIndex | null {
+    const base = indexes.value.get(location);
+    if (!base) return null;
+    const model = modelId ? base.model(modelId) : base.mainModel;
+    if (!model || model.pk === base.mainModel?.pk) return base;
+    const key = mathKey(location, model.pk);
+    let scoped = modelViews.get(key);
+    if (!scoped) {
+      scoped = markRaw(
+        base.withModelMath(
+          model,
+          () => modelMath.value.get(key) ?? { result: null, loading: true, error: null },
+        ),
+      );
+      modelViews.set(key, scoped);
+    }
+    return scoped;
+  }
+
+  function resetMath(): void {
+    for (const request of pendingMath.values()) request.controller.abort();
+    pendingMath.clear();
+    modelMath.value = new Map();
+    modelViews.clear();
+    requestMath = null;
+  }
+
+  /** One cancellable request per authored definition; composition instances share its source view. */
+  async function loadModelMath(
+    location: string,
+    model: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const key = mathKey(location, model);
+    if (modelMath.value.get(key)?.result || !requestMath || signal?.aborted) return;
+    const existing = pendingMath.get(key);
+    if (existing && !existing.controller.signal.aborted) return existing.promise;
+    const current = generation;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    const request = requestMath;
+    const publish = (state: MathState) => {
+      const next = new Map(modelMath.value);
+      next.delete(key);
+      next.set(key, state);
+      for (const [old, value] of next) {
+        if (next.size <= 16) break;
+        if (old !== key && !value.loading) {
+          next.delete(old);
+          modelViews.delete(old);
+        }
+      }
+      modelMath.value = next;
+    };
+    publish({ result: null, loading: true, error: null });
+    const promise = (async () => {
+      try {
+        const result = await request(location, model, controller.signal);
+        if (result.modelPk !== model)
+          throw new Error("The equations do not match the selected model.");
+        if (current === generation && !controller.signal.aborted)
+          publish({ result, loading: false, error: null });
+      } catch (failure) {
+        if (current === generation && !controller.signal.aborted)
+          publish({ result: null, loading: false, error: toApiError(failure).message });
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+        if (pendingMath.get(key)?.controller === controller) {
+          pendingMath.delete(key);
+          if (current === generation && controller.signal.aborted) {
+            const next = new Map(modelMath.value);
+            next.delete(key);
+            modelMath.value = next;
+          }
+        }
+      }
+    })();
+    pendingMath.set(key, { controller, promise });
+    return promise;
   }
 
   /** The validation of an entry, null while it is pending, after it failed and without a report. */
@@ -190,14 +279,14 @@ export const useReportStore = defineStore("report", () => {
 
   /** The differential equations of an entry of the report in a format of sbmlsim-core, the code and
    * the name of its file, fetched once per report. */
-  function odeCode(format: OdeFormat, location: string): Promise<OdeCode> {
+  function odeCode(format: OdeFormat, location: string, model?: string): Promise<OdeCode> {
     const request = download;
     if (request === null) return Promise.reject(new ApiError("No report is loaded"));
-    const key = `${location}\n${format}`;
+    const key = JSON.stringify([location, model ?? null, format]);
     let code = codes.get(key);
     if (code === undefined) {
       const current = codes;
-      code = request(format, location).then(async (file) => ({
+      code = request(format, location, undefined, model).then(async (file) => ({
         filename: file.filename,
         text: await file.blob.text(),
       }));
@@ -205,6 +294,7 @@ export const useReportStore = defineStore("report", () => {
         if (current.get(key) === code) current.delete(key);
       });
       codes.set(key, code);
+      while (codes.size > 24) codes.delete(codes.keys().next().value!);
     }
     return code;
   }
@@ -214,6 +304,7 @@ export const useReportStore = defineStore("report", () => {
     request: (signal: AbortSignal) => Promise<ReportResponse>,
     validation: (signal: AbortSignal, snapshot?: string) => Promise<ValidationResponse>,
     ode: OdeDownload,
+    localMath?: (entry: string, model: string, signal: AbortSignal) => Promise<ScopedModelMath>,
   ): Promise<boolean> {
     if (response.value && source.value && sameSource(source.value, next)) return true;
     const current = ++generation;
@@ -221,6 +312,7 @@ export const useReportStore = defineStore("report", () => {
     const controller = (reportController = new AbortController());
     download = null;
     codes = new Map();
+    resetMath();
     resetValidation();
     loading.value = true;
     error.value = null;
@@ -233,7 +325,15 @@ export const useReportStore = defineStore("report", () => {
       const result = await request(controller.signal);
       if (current !== generation) return false;
       snapshot = getSourceSnapshot(result);
-      download = (format, location) => ode(format, location, snapshot);
+      download = (format, location, _snapshot, model, signal) =>
+        ode(format, location, snapshot, model, signal);
+      const captured = download;
+      requestMath =
+        localMath ??
+        (async (entry, model, signal) => {
+          const file = await captured("math", entry, undefined, model, signal);
+          return JSON.parse(await file.blob.text()) as ScopedModelMath;
+        });
       connected = ReportIndex.forEntries(result.reports);
       for (const index of connected.values()) markRaw(index);
       indexes.value = connected;
@@ -258,43 +358,50 @@ export const useReportStore = defineStore("report", () => {
       { kind: "example", id, name: id },
       (signal) => getExample(id, signal),
       (signal) => getExampleValidation(id, signal),
-      (format, location) => getExampleOde(id, format, location),
+      (format, location, _snapshot, model, signal) =>
+        getExampleOde(id, format, location, model, signal),
     );
   const loadUrl = (url: string) =>
     load(
       { kind: "url", url, name: isShareableModelUrl(url) ? url : "the remote model" },
       (signal) => getUrl(url, signal),
       async (signal, snapshot) => getUrlValidation(url, signal, requireSourceSnapshot(snapshot)),
-      async (format, location, snapshot) =>
-        getUrlOde(url, format, location, requireSourceSnapshot(snapshot)),
+      async (format, location, snapshot, model, signal) =>
+        getUrlOde(url, format, location, requireSourceSnapshot(snapshot), model, signal),
     );
   const loadLocal = (token: string) =>
     load(
       { kind: "local", token, name: "local report" },
       (signal) => getLocal(token, signal),
       (signal) => getLocalValidation(token, signal),
-      (format, location) => getLocalOde(token, format, location),
+      (format, location, _snapshot, model, signal) =>
+        getLocalOde(token, format, location, model, signal),
     );
   const loadUpload = (id: string) =>
     load(
       { kind: "upload", id, name: "uploaded model" },
       (signal) => getUpload(id, signal),
       (signal) => getUploadValidation(id, signal),
-      (format, location) => getUploadOde(id, format, location),
+      (format, location, _snapshot, model, signal) =>
+        getUploadOde(id, format, location, model, signal),
     );
   const loadFile = (file: File) =>
     load(
       { kind: "file", name: file.name },
       (signal) => readSource(file, signal),
       (signal) => postFileValidation(file, signal),
-      (format, location) => postFileOde(file, format, location),
+      (format, location, _snapshot, model, signal) =>
+        postFileOde(file, format, location, model, signal),
+      (entry, model, signal) => readScopedMath(file, entry, model, signal),
     );
   const loadContent = (text: string) =>
     load(
       { kind: "content", name: "pasted SBML" },
       (signal) => readSource(text, signal),
       (signal) => postContentValidation(text, signal),
-      (format, location) => postContentOde(text, format, location),
+      (format, location, _snapshot, model, signal) =>
+        postContentOde(text, format, location, model, signal),
+      (entry, model, signal) => readScopedMath(text, entry, model, signal),
     );
 
   function clear(): void {
@@ -303,6 +410,7 @@ export const useReportStore = defineStore("report", () => {
     reportController = null;
     download = null;
     codes = new Map();
+    resetMath();
     resetValidation();
     loading.value = false;
     response.value = null;
@@ -330,6 +438,7 @@ export const useReportStore = defineStore("report", () => {
     loadFile,
     loadContent,
     odeCode,
+    loadModelMath,
     clear,
   };
 });

@@ -10,6 +10,7 @@ const text = ref("");
     <textarea
       v-model="text"
       rows="12"
+      aria-label="SBML or CellML source"
       required
       placeholder='<?xml version="1.0" encoding="UTF-8"?>&#10;<sbml ...>'
       class="w-full rounded border border-gray-300 p-2 font-mono text-xs focus:border-link focus:outline-none"

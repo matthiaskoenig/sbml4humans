@@ -124,11 +124,19 @@ def report_for_example(example: ExampleMetaData) -> ReportResponse:
 
 
 def ode_for_example(
-    example: ExampleMetaData, fmt: str, location: str | None = None
+    example: ExampleMetaData,
+    fmt: str,
+    location: str | None = None,
+    model: str | None = None,
 ) -> OdeFile:
     """Export the requested SBML entry of the example's admitted source."""
     return isolated_ode_for_path(
-        example.file, fmt, location, trusted=True, source_entry=example.location
+        example.file,
+        fmt,
+        location,
+        trusted=True,
+        source_entry=example.location,
+        model=model,
     )
 
 

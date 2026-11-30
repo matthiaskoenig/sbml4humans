@@ -8,7 +8,11 @@ import ElementCell from "@/components/report/ElementCell.vue";
 import { useNarrow } from "@/narrow";
 import { fieldValue, visibleColumns, type ColumnDef } from "@/report/columns";
 import { useReportIndex, useValidationIndex } from "@/report/context";
-import { attributeEntry, attributeKey } from "@/report/glossary";
+import { attributeEntry, attributeKey, conceptEntry, conceptKey } from "@/report/glossary";
+import { elementFormulas } from "@/report/element-equations";
+import EquationOptions from "@/components/equations/EquationOptions.vue";
+import { expansionPosition } from "@/report/equation-expansion";
+import type { OdeSection } from "@/report/index";
 import { elementLabel } from "@/report/label";
 import { rowWindow } from "@/report/rowWindow";
 import { sortRows, type SortState } from "@/report/sort";
@@ -49,8 +53,35 @@ const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
 const validation = useValidationIndex();
+const formulaSections = computed(() => {
+  const sections = new Set<OdeSection>();
+  if (!index.value) return [];
+  for (const row of props.allRows ?? props.rows) {
+    for (const formula of elementFormulas(index.value, row.pk)) {
+      const def = formula.definition;
+      if (def && expansionPosition(def.equation, def.section, def.position))
+        sections.add(def.section);
+    }
+    if (sections.size === 2) break;
+  }
+  return [...sections];
+});
 
-const columns = computed(() => visibleColumns(props.type, props.allRows ?? props.rows));
+const columns = computed(() => {
+  const all = props.allRows ?? props.rows;
+  const base = visibleColumns(props.type, all);
+  if (!index.value || !all.some((row) => elementFormulas(index.value!, row.pk).length)) return base;
+  const formulas: ColumnDef = {
+    field: "$equations",
+    kind: "formulas",
+    header: conceptEntry("definingEquations")?.label ?? "equations",
+    width: "22rem",
+  };
+  return [
+    ...base.filter((column) => column.field !== "math" && column.field !== "kineticLaw.math"),
+    formulas,
+  ];
+});
 /** A table of a type with an error or a warning in its model keeps the place of the mark in the
  * id of every row, so that the ids of the marked and the unmarked rows line up; a table without
  * one keeps its narrow width. */
@@ -121,10 +152,22 @@ watch(
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    // Updating the virtual window can resize the observed table. Measure on the next frame
+    // instead of changing its geometry during ResizeObserver delivery.
+    let resizeFrame = 0;
+    const observer = new ResizeObserver(() => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
+        measure();
+      });
+    });
     if (fillHeight) observer.observe(element);
     if (header) observer.observe(header);
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      observer.disconnect();
+      cancelAnimationFrame(resizeFrame);
+    });
   },
   { flush: "post" },
 );
@@ -160,6 +203,7 @@ const visible = computed(() => sorted.value.slice(range.value.start, range.value
 function sortable(column: ColumnDef): boolean {
   return (
     column.kind !== "math" &&
+    column.kind !== "formulas" &&
     column.kind !== "units" &&
     column.kind !== "assignments" &&
     column.kind !== "terms" &&
@@ -172,6 +216,7 @@ function sortable(column: ColumnDef): boolean {
 
 /** The tooltip of a header: the summary of the attribute of the column. */
 function headerTooltip(column: ColumnDef): string | undefined {
+  if (column.kind === "formulas") return conceptEntry("definingEquations")?.summary;
   const summary = attributeEntry(props.type, column.field)?.summary;
   return props.compact ? [column.header, summary].filter(Boolean).join(" · ") : summary;
 }
@@ -188,6 +233,7 @@ function columnLabel(column: ColumnDef): string {
 /** The entry the help of a header opens, the attribute of its column. A column the glossary does
  * not name, which its tests rule out, gets no help rather than one which leads nowhere. */
 function helpKey(column: ColumnDef): string | undefined {
+  if (column.kind === "formulas") return conceptKey("definingEquations");
   return attributeKey(props.type, column.field);
 }
 
@@ -405,6 +451,12 @@ const pinnedHeader = computed(
                 :class="compact ? 'line-clamp-2 max-w-[15ch]' : 'flex items-center gap-1'"
                 >{{ columnLabel(column) }}</span
               >
+              <EquationOptions
+                v-if="column.kind === 'formulas'"
+                :index="index"
+                :sections="formulaSections"
+                icon-only
+              />
               <!-- In focused tables the icon sits in the column's padding. In compact tables
               the header reserves its place so it cannot cover the wrapped label. -->
               <HelpButton

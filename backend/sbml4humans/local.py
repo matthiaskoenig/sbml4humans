@@ -359,6 +359,7 @@ class LocalApp:
             token: str,
             format: str,
             location: str | None = None,
+            model: str | None = None,
         ) -> Response:
             """The ODE system of the path of the report of a token, as a file.
 
@@ -368,7 +369,9 @@ class LocalApp:
                 path = self.reports.get(token).path
             except KeyError:
                 raise ReportNotFoundError() from None
-            return ode_response(ode_for_path(path, format, location, trusted=True))
+            return ode_response(
+                ode_for_path(path, format, location, trusted=True, model=model)
+            )
 
         @local.post("/api/local/shutdown")
         def shutdown(

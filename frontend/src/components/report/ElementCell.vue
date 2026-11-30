@@ -14,6 +14,7 @@ import type {
   UserDefinedConstraintComponent,
 } from "@/api/types";
 import BooleanMark from "@/components/misc/BooleanMark.vue";
+import ElementEquations from "@/components/equations/ElementEquations.vue";
 import ElementLink from "@/components/misc/ElementLink.vue";
 import MathView from "@/components/misc/MathView.vue";
 import MissingValue from "@/components/misc/MissingValue.vue";
@@ -192,6 +193,7 @@ function signOf(influence: Input | Output): string | null | undefined {
   </span>
   <BooleanMark v-else-if="column.kind === 'boolean'" :value="booleanValue" />
   <ValueText v-else-if="column.kind === 'number'" :value="numberValue" double />
+  <ElementEquations v-else-if="column.kind === 'formulas'" :pk="row.pk" compact />
   <MathView v-else-if="column.kind === 'math'" :math="mathValue" />
   <!-- the message of a constraint is XHTML, not text: it is rendered with the markup the notes
   are rendered with -->

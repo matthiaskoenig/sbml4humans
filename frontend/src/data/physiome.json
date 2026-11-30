@@ -1,0 +1,1059 @@
+{
+  "generator": "scripts/sync_physiome_examples.py",
+  "collection": "https://github.com/matthiaskoenig/sbml2cellml/tree/0.6.0/physiome",
+  "release": "0.6.0",
+  "revision": "12ce37abca2831eeb0568c6016bcd8c30d04d1c4",
+  "models": [
+    {
+      "id": "10",
+      "title": "Schmid, Nash, Young, Hunter, 2006",
+      "exposureUrl": "https://models.physiomeproject.org/e/10",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/schmid_nash_young_hunter_2006/@@rawfile/dcf21e2ed6fb40e582c89256fdf72d226415d2ba/schmid_nash_young_hunter_2006_a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [
+        "variable 'E11' has neither a value nor an equation",
+        "variable 'E22' has neither a value nor an equation",
+        "variable 'E33' has neither a value nor an equation",
+        "variable 'E12' has neither a value nor an equation",
+        "variable 'E13' has neither a value nor an equation",
+        "variable 'E23' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "103",
+      "title": "Reconstruction of the action potential of ventricular myocardial fibres, with modifications to demonstrate uncertainty.",
+      "exposureUrl": "https://models.physiomeproject.org/e/103",
+      "sourceUrl": "https://models.physiomeproject.org/w/miller/beeler_reuter_1977_uncertexample/@@rawfile/b5412f13ad89db3cecd00b6c68c1d6e3308e2110/beeler_reuter_1977.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [
+        "the mathematics of component 'time_dependent_outward_current' holds something which is no equation, which the conversion leaves out",
+        "variable 'x1_open' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "105",
+      "title": "A Quantitative Model of Human Jejunal Smooth Muscle Cell Electrophysiology",
+      "exposureUrl": "https://models.physiomeproject.org/e/105",
+      "sourceUrl": "https://models.physiomeproject.org/w/yc_poh/poh_2012/@@rawfile/713cd2940e5d99350a907e3199e29acf2180e094/poh_2012.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "129",
+      "title": "mRNA expression levels in failing human hearts predict cellular electrophysiological remodeling: A population-based simulation study",
+      "exposureUrl": "https://models.physiomeproject.org/e/129",
+      "sourceUrl": "https://models.physiomeproject.org/w/miller/Walmsley_Rodriguez_2013/@@rawfile/394b995d2e2bf78b14a7e7c775304165835ca227/Walmsley_Rodriguez_2013.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "the mathematics of component 'random_variation' holds something which is no equation, which the conversion leaves out",
+        "variable 'GKr_scal_rv' has neither a value nor an equation",
+        "variable 'GKs_scal_rv' has neither a value nor an equation",
+        "variable 'GK1_scal_rv' has neither a value nor an equation",
+        "variable 'PCa_scal_rv' has neither a value nor an equation",
+        "variable 'Jup_scal_rv' has neither a value nor an equation",
+        "variable 'Gncx_b_scal_rv' has neither a value nor an equation",
+        "variable 'Gto_scal_rv' has neither a value nor an equation",
+        "variable 'x' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "12b",
+      "title": "A single compartment model of pacemaking in dissasociated Substantia nigra neurons with hyperbolic tetrahedral geometry",
+      "exposureUrl": "https://models.physiomeproject.org/e/12b",
+      "sourceUrl": "https://models.physiomeproject.org/w/febefrancis/francis_garcia_middleton_2013/@@rawfile/5bb50a225df58220db93b72a6c195ddbd56d73cf/francis_garcia_middleton_2013.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "135",
+      "title": "Bugenhagen 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/135",
+      "sourceUrl": "https://models.physiomeproject.org/w/thompsct/bugenhagen_cowley_beard_2010/@@rawfile/cac8b4a154b4ba5c4ecb50c56779e3eba5c03131/baroreflex.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "the rate of 'Eps_1' and the rate of 'Eps_2' are given by each other"
+    },
+    {
+      "id": "137",
+      "title": "Library of metabolic components in CellML",
+      "exposureUrl": "https://models.physiomeproject.org/e/137",
+      "sourceUrl": "https://models.physiomeproject.org/w/matthiaskoenig/MetabolicComponentLibrary/@@rawfile/a0b670aa4a2052484c3e0fa36417853b2e3b5d89/library/PingPongBiBi.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "139",
+      "title": "An updated computational model of rabbit sinoatrial action potential to investigate the mechanisms of heart rate modulation.",
+      "exposureUrl": "https://models.physiomeproject.org/e/139",
+      "sourceUrl": "https://models.physiomeproject.org/w/sseveri/severi_fantini_charawi_difrancesco_2012/@@rawfile/85ae387b3b06d49216f225b52156c6cad580440f/severi_fantini_charawi_difrancesco_2012.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "13c",
+      "title": "Fink, Slepchenko, Moraru, Watras, Schaff, Loew, 2000",
+      "exposureUrl": "https://models.physiomeproject.org/e/13c",
+      "sourceUrl": "https://models.physiomeproject.org/w/miller/fink_slepchenko_moraru_watras_schaff_loew_2000/@@rawfile/62f9650b5ecba1c7af7e5787fc0ffa0164467ae2/fink_slepchenko_moraru_watras_schaff_loew_2000.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [
+        "variable 'R1' has an initial value and an equation, the equation is used",
+        "variable 'R2' has an initial value and an equation, the equation is used",
+        "variable 'k1_on' has neither a value nor an equation",
+        "variable 'k1_off' has neither a value nor an equation",
+        "variable 'k2_on' has neither a value nor an equation",
+        "variable 'k2_off' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "173",
+      "title": "The Noble (1962) cell model",
+      "exposureUrl": "https://models.physiomeproject.org/e/173",
+      "sourceUrl": "https://models.physiomeproject.org/w/andre/embc13-n62/@@rawfile/e2e13897b3f6eb91f9502860feb890352abcb892/n62.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "17d",
+      "title": "Edwards, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/17d",
+      "sourceUrl": "https://models.physiomeproject.org/w/thompsct/Edwards_et_al._2010/@@rawfile/45cd55ead5e3902b608242ed0364d51ae95aae2a/VasaRecta.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [
+        "the implicit equation of component 'IP3R_Binding_Sites' has no unknown of its own",
+        "the implicit equation of component 'IP3R_Binding_Sites' has no unknown of its own"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "184",
+      "title": "Spronck, 2012",
+      "exposureUrl": "https://models.physiomeproject.org/e/184",
+      "sourceUrl": "https://models.physiomeproject.org/w/thompsct/Spronck_Martens_2012/@@rawfile/02012ee8bbdfd4ec90245c8e889bde945fe70784/CerebralBloodFlow.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "188",
+      "title": "Decker, Heijman, Silva, Hund, Rudy, 2009",
+      "exposureUrl": "https://models.physiomeproject.org/e/188",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/decker_2009/@@rawfile/7370c8ffa3fba2b69d020808648e8c23f42b7153/decker_2009.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "1a0",
+      "title": "Carro, Rodriguez, Laguna, Pueyo (2011)",
+      "exposureUrl": "https://models.physiomeproject.org/e/1a0",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/19e/@@rawfile/46f7f036ed8c8d2036bf20a81196d3312248b495/Carro_Rodriguez_Laguna_Pueyo_2011_EPI.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "1cc",
+      "title": "Cell Viability Models for Tissue Exposed to Ablative Temperatures",
+      "exposureUrl": "https://models.physiomeproject.org/e/1cc",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/1b5/@@rawfile/710c4c8239693a7428318fe5ad9319d8d06eaf8e/arrhenius-cell-death.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "22e",
+      "title": "Renal SGLT1 model",
+      "exposureUrl": "https://models.physiomeproject.org/e/22e",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/eskandari_wright_loo_2005/@@rawfile/5d9d9d818d662c3b398501efcc88bfe59bbc690a/Eskandari_et_al_2005.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "236",
+      "title": "Renal Na+/H+ antiporter (NHE3) model",
+      "exposureUrl": "https://models.physiomeproject.org/e/236",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/28f/@@rawfile/001604d8854b4d6c8f172d58fe5bee5ba6d98617/Weinstein_1995_NHE3_Fig3b.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "23a",
+      "title": "Reconstruction of the action potential of ventricular myocardial fibres",
+      "exposureUrl": "https://models.physiomeproject.org/e/23a",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/239/@@rawfile/507eb5c74435cb52edce28a8adfcfdcbce3a10e2/beeler_reuter_1977.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "24",
+      "title": "Two compartment model of diazepam biotransformation in an organotypical culture of primary human hepatocytes",
+      "exposureUrl": "https://models.physiomeproject.org/e/24",
+      "sourceUrl": "https://models.physiomeproject.org/w/hnielsen/acikgoz_2009/@@rawfile/7036149d16693287d7c50f538a48bca5ce85cb1f/acikgoz_2009a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "25",
+      "title": "Vasalou, Henson, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/25",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/vasalou_henson_2010/@@rawfile/48e0e8d07104ff0690373c4d39300d0ed711d25b/vasalou_2010.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "26",
+      "title": "Smith, Abdala, Koizumi, Rybak, Paton, 2007",
+      "exposureUrl": "https://models.physiomeproject.org/e/26",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/smith_abdala_koizumi_rybak_paton_2007/@@rawfile/8018c7dc4da8bf52ca790a5b9369c23614da6a97/smith_2007_aug_E.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [
+        "variable 'S2' has neither a value nor an equation",
+        "variable 'S4' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "260",
+      "title": "Faber, Rudy, 2000 and Tong, Ghouri, Taggart, 2014",
+      "exposureUrl": "https://models.physiomeproject.org/e/260",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/25e/@@rawfile/976a11364041e93581a83a171fc7922283fdb13d/faber_rudy_2000_with_corrected_ICaT.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "27d",
+      "title": "An analysis of deformation-dependent electromechanical coupling in the mouse heart",
+      "exposureUrl": "https://models.physiomeproject.org/e/27d",
+      "sourceUrl": "https://models.physiomeproject.org/w/dcowan/Land_et_al_2012/@@rawfile/b72790e171cfb67caf46efb0e92ee84a806087e1/Land_et_al_2012.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "2a6",
+      "title": "Noble, 1962",
+      "exposureUrl": "https://models.physiomeproject.org/e/2a6",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/noble_1962/@@rawfile/c70f8962407db00673f1fdcac9f35a2593781c17/noble_1962.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "2ca",
+      "title": "H+-ATPase (V-type) Model",
+      "exposureUrl": "https://models.physiomeproject.org/e/2ca",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/293/@@rawfile/ebe84cac89ef0c682ae159548d463e46011e7536/Weinstein_2000_HATPase.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'mM' are imported, which the converter does not resolve"
+    },
+    {
+      "id": "2cb",
+      "title": "Na+/K+-ATPase (sodium-potassium pump)",
+      "exposureUrl": "https://models.physiomeproject.org/e/2cb",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/294/@@rawfile/f0ee705bdeffdfa80b7ba8a10a294a3b1895e4b7/Strieter_1992_NaK.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'mM' are imported, which the converter does not resolve"
+    },
+    {
+      "id": "2d0",
+      "title": "Na+/HCO3- Cotransporter",
+      "exposureUrl": "https://models.physiomeproject.org/e/2d0",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/295/@@rawfile/2439e1ebf3c4208a76d1b5ada7ea2ecdea2ed6c4/Ostby_2009_NBC.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'mM' are imported, which the converter does not resolve"
+    },
+    {
+      "id": "2e",
+      "title": "Oyehaug, Ostby, Lloyd, Omholt, Einevoll, 2011",
+      "exposureUrl": "https://models.physiomeproject.org/e/2e",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/oyehaug_ostby_lloyd_omholt_einevoll_2011/@@rawfile/218a299de13f0570531c6e6767a7039f5dbe096d/oyehaug_2009_version1.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "2e2",
+      "title": "Na+/H+ Exchanger (NHE3) Model",
+      "exposureUrl": "https://models.physiomeproject.org/e/2e2",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/28f/@@rawfile/7b31eb3e8a447b4a7eccd7e99815258059f0a8bb/Weinstein_1995_NHE3.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'mM' are imported, which the converter does not resolve"
+    },
+    {
+      "id": "2f",
+      "title": "Fujita, Toyoshima, Uda, Ozaki, Kubota, Kuroda, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/2f",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/fujita_toyoshima_uda_ozaki_kubota_kuroda_2010/@@rawfile/e404cee704e963f2eff00f298ef88cc32bb92998/fujita_2010_EGF_dependent_Akt.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "2ff",
+      "title": "Cl-/HCO3- Exchanger (AE1) Model",
+      "exposureUrl": "https://models.physiomeproject.org/e/2ff",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/290/@@rawfile/6589db271cd13d59ceba7bea8ff51a240d11b860/Weinstein_2000_AE1.cellml",
+      "version": "1.1",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'mM' are imported, which the converter does not resolve"
+    },
+    {
+      "id": "30",
+      "title": "Maurya, Bornheimer, Venkatasubramanian, Subramaniam, 2005",
+      "exposureUrl": "https://models.physiomeproject.org/e/30",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/maurya_bornheimer_venkatasubramanian_subramaniam_2005/@@rawfile/ef66087f637708f8fd210680ed353cd84f642eeb/maurya_2005.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "31",
+      "title": "Wang, Cirit, Haugh, 2009",
+      "exposureUrl": "https://models.physiomeproject.org/e/31",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/wang_cirit_haugh_2009/@@rawfile/174b58815bc0a80838b3c32e2e2b5d94ea83f100/wang_2009.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "32",
+      "title": "De Vries, Sherman, 2000",
+      "exposureUrl": "https://models.physiomeproject.org/e/32",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/devries_sherman_2000/@@rawfile/9d382c8d1945b471c33c9a89f34224e209e2be99/devries_sherman_2000.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "33",
+      "title": "Shiferaw, Watanabe, Garfinkel, Weiss, Karma, 2003",
+      "exposureUrl": "https://models.physiomeproject.org/e/33",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/shiferaw_watanabe_garfinkel_weiss_karma_2003/@@rawfile/b21a103f3f16a75e38c997620678c526071c98d0/shiferaw_watanabe_garfinkel_weiss_karma_2003.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [
+        "variable 'tau_q' has an initial value and an equation, the equation is used",
+        "variable 'cf_nsr' has neither a value nor an equation",
+        "variable 'M' has neither a value nor an equation",
+        "variable 'gamma' has neither a value nor an equation",
+        "variable 's' has neither a value nor an equation",
+        "variable 'A' has neither a value nor an equation",
+        "variable 'm' has neither a value nor an equation",
+        "variable 'membrane_T' has neither a value nor an equation",
+        "variable 'intracellular_Na_concentration_a' has neither a value nor an equation",
+        "variable 'b' has neither a value nor an equation",
+        "variable 'intracellular_Na_concentration_T' has neither a value nor an equation"
+      ],
+      "reason": ""
+    },
+    {
+      "id": "37",
+      "title": "Rice, Winslow, Hunter, 1999",
+      "exposureUrl": "https://models.physiomeproject.org/e/37",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/rice_winslow_hunter_1999/@@rawfile/1403ca54f01826624e0c0deb39344c4ef20f0203/rice_winslow_hunter_1999_a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "38",
+      "title": "Li, Smith, 2009",
+      "exposureUrl": "https://models.physiomeproject.org/e/38",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/li_smith_2009/@@rawfile/b4c2308e064ca41f05faa8d9f75c72c54382f2b2/Li_Smith_2009_C57BL7_WT.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "39",
+      "title": "Oyehaug, Ostby, Lloyd, Omholt, Einevoll, 2011",
+      "exposureUrl": "https://models.physiomeproject.org/e/39",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/oyehaug_ostby_lloyd_ottersen_omholt_einevoll_2009/@@rawfile/218a299de13f0570531c6e6767a7039f5dbe096d/oyehaug_2009_version1.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3c",
+      "title": "Morris, Lecar, 1981",
+      "exposureUrl": "https://models.physiomeproject.org/e/3c",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/morris_lecar_1981/@@rawfile/c5624f23dcbe41c371614210d6872a6786a6411b/morris_1981.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3d",
+      "title": "Alexander, Wahl, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/3d",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/alexander_wahl_2010/@@rawfile/7045a36c3bd85666e4b738243aa195a95dabccff/alexander_2010.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3f7",
+      "title": "Moore, Li, 2004",
+      "exposureUrl": "https://models.physiomeproject.org/e/3f7",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2d5/@@rawfile/adc249fb7f097043ef1a638cee0e786ace55213f/moore_li_2004.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3f8",
+      "title": "A model for pacemaking in substantia nigra neurons (A simple model based on a spherical geometry)",
+      "exposureUrl": "https://models.physiomeproject.org/e/3f8",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/3e0/@@rawfile/f8ea60406d407d11e087f33bf8501be26442d285/francis_garcia_middleton_2012_spherical.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3fa",
+      "title": "A single compartment model of pacemaking in dissasociated Substantia nigra neurons with hyperbolic tetrahedral geometry",
+      "exposureUrl": "https://models.physiomeproject.org/e/3fa",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/35c/@@rawfile/82f47cbf0e3eebf7b5689de7cb1013723f8b7860/francis_garcia_middleton_2013.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3fc",
+      "title": "Aguda, B, 1999",
+      "exposureUrl": "https://models.physiomeproject.org/e/3fc",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/35e/@@rawfile/a75faa573b3075d7b6417da11f47c98678a227e2/aguda_b_1999.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3fd",
+      "title": "None",
+      "exposureUrl": "https://models.physiomeproject.org/e/3fd",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/35f/@@rawfile/81ef7ed4cf06f0cd4b87da239d282fc559738796/gupta_2009.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3fe",
+      "title": "Arresting the mitotic oscillator and the control of cell proliferation: insights from a cascade model for cdc2 kinase activation",
+      "exposureUrl": "https://models.physiomeproject.org/e/3fe",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/361/@@rawfile/5961f992c9b37bbdd16ed5e38a6388dfd3e99c59/goldbeter_guilmot_1995.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "3ff",
+      "title": "Aslanidi 2009",
+      "exposureUrl": "https://models.physiomeproject.org/e/3ff",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/362/@@rawfile/794b3900e6b2a6f52346dcd312cf6e63c0a50cc2/aslanidi_2009.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "400",
+      "title": "Bagci 2008",
+      "exposureUrl": "https://models.physiomeproject.org/e/400",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/363/@@rawfile/219d126f6f274713b167ca4205b64eca68118808/bagci_2008a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "403",
+      "title": "Alexander, Wahl, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/403",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2d8/@@rawfile/14d77c382a439700e0414a9801805f397073d895/alexander_2010.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "41",
+      "title": "Bondarenko, Szigeti, Bett, Kim, Rasmusson, 2004",
+      "exposureUrl": "https://models.physiomeproject.org/e/41",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/bondarenko_szigeti_bett_kim_rasmusson_2004/@@rawfile/5019e4a76196c45cb6ff3fcfb136f3196b697ae8/bondarenko_szigeti_bett_kim_rasmusson_2004_apical.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "412",
+      "title": "Benson, Aslanidi, Zhang, Holden, 2008",
+      "exposureUrl": "https://models.physiomeproject.org/e/412",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2e3/@@rawfile/e3b73fb3544034cd75682fb4bcc7ff8e866fadd1/benson_epicardial_2008.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "413",
+      "title": "Barberis, Klipp, Vanoni, Alberghina, 2007",
+      "exposureUrl": "https://models.physiomeproject.org/e/413",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/364/@@rawfile/ede13a96066e5d08fc2e2486c3d6589150e80c2e/barberis_klipp_vanoni_alberghina_2007.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "414",
+      "title": "Ben-Tal, 2006",
+      "exposureUrl": "https://models.physiomeproject.org/e/414",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/366/@@rawfile/a854d85c5ff5d861498569fe6a7ce51aa0b61522/bental_2006.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "417",
+      "title": "Chen, Calzone, Csikasznagy, Cross, Novak, Tyson, 2004",
+      "exposureUrl": "https://models.physiomeproject.org/e/417",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/369/@@rawfile/433bd6bdd21f55d7379c33a17415726d0eca1615/chen_calzone_csikasznagy_cross_novak_tyson_2004.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "423",
+      "title": "Wodarz, Hamer, 2007",
+      "exposureUrl": "https://models.physiomeproject.org/e/423",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2e6/@@rawfile/6788ff9d1853daddcec10af85edb60349d3d5b5c/wodarz_hamer_2007_a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "424",
+      "title": "Bertram, Rhoads, Cimbora, 2008",
+      "exposureUrl": "https://models.physiomeproject.org/e/424",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2e7/@@rawfile/ea80a8b76c175383dfb9df909bf5acb8c108d372/bertram_2008_noisy.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "427",
+      "title": "Butera, Rinzel, Smith, 1999",
+      "exposureUrl": "https://models.physiomeproject.org/e/427",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2e8/@@rawfile/d4ce067eab26a6c2af9323abcd74a89ea214354e/butera_rinzel_smith_1999.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "42f",
+      "title": "Novak, Tyson, 1993",
+      "exposureUrl": "https://models.physiomeproject.org/e/42f",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/314/@@rawfile/4c7ab2c8cd93988531875a094911e5695a03fa93/novak_tyson_1993_b.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "430",
+      "title": "Models for the OpenCOR and PMR tutorial by Peter Hunter",
+      "exposureUrl": "https://models.physiomeproject.org/e/430",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/25d/@@rawfile/c702d05c6a698b7b97dbb5b106600a16abfbff97/Firstorder.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "434",
+      "title": "Goldbeter, Dupont, Berridge, 1990",
+      "exposureUrl": "https://models.physiomeproject.org/e/434",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/35a/@@rawfile/8b52d8562bf3008f28a7aa7fffa86c3b461d439e/goldbeter_dupont_berridge_1990.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "44",
+      "title": "Tabak, Mascagni, Bertram, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/44",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/tabak_mascagni_bertram_2010/@@rawfile/1b01e88f8cde30cb7ad5bf23728f8910aded12b9/tabak_mascagni_bertram_2010.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "447",
+      "title": "Cui, Kaandorp, 2006",
+      "exposureUrl": "https://models.physiomeproject.org/e/447",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/354/@@rawfile/1dc4fc4918dea86a86e8281f105d39d6bae6e352/cui_kaandorp_2006.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "449",
+      "title": "Vasalou, Henson, 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/449",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/2f1/@@rawfile/b73ad1c7108929e165f2670eb8d5eda57585e289/vasalou_2010.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "47",
+      "title": "Bornheimer, Maurya, Farquhar, Subramaniam, 2004",
+      "exposureUrl": "https://models.physiomeproject.org/e/47",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/bornheimer_maurya_farquhar_subramaniam_2004/@@rawfile/0958dc339ee1c6c2c4dafeda0afbbfa93c23d469/bornheimer_2004.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "47f",
+      "title": "Kholodenko, Demin, Moehren, Hoek, 1999",
+      "exposureUrl": "https://models.physiomeproject.org/e/47f",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/394/@@rawfile/6029198d56f34b30841b0e339f1d17d148359f30/kholodenko_demin_moehren_hoek_1999.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "48",
+      "title": "Elowitz, Leibler, 2000",
+      "exposureUrl": "https://models.physiomeproject.org/e/48",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/elowitz_leibler_2000/@@rawfile/cb2913da4514ce15e56e9c2b46cfb3096525e49b/elowitz_leibler_2000.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "48a",
+      "title": "Computational analysis of the human sinus node action potential: model development and effects of mutations",
+      "exposureUrl": "https://models.physiomeproject.org/e/48a",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/486/@@rawfile/74dd66754e25e271b5983c5f2610392ce5b88120/HumanSAN_Fabbri_Fantini_Wilders_Severi_2017.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "49",
+      "title": "Farhy, Bowers, Veldhuis, 2007",
+      "exposureUrl": "https://models.physiomeproject.org/e/49",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/farhy_bowers_veldhuis_2007/@@rawfile/1aa30279b2f9254c8f123a4d2a9d51a7dc9e270b/farhy_bowers_veldhuis_2007_a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "498",
+      "title": "BG Mica models",
+      "exposureUrl": "https://models.physiomeproject.org/e/498",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/496/@@rawfile/7969d101dce362cd6da085364838284fb6f9760a/BG%20tutorial%20model%20solid%20mechanics%204%20Lorenz%20s-domain.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4a7",
+      "title": "A model of intracellular pH control",
+      "exposureUrl": "https://models.physiomeproject.org/e/4a7",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4a3/@@rawfile/978a149fc8313f23192b8877b8fb2f4d3849fb99/model.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4b6",
+      "title": "Tran 2010",
+      "exposureUrl": "https://models.physiomeproject.org/e/4b6",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/tran_2009/@@rawfile/d13a29d07a2cc3c4dd176961b67ebdd6f67cc3a5/tran_2009.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4bc",
+      "title": "Varela - Canine Atrial Cell Models",
+      "exposureUrl": "https://models.physiomeproject.org/e/4bc",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/47c/@@rawfile/a9ee067108b4abfd444c8fa58b80ec2305367c1b/Varela_LA_2016.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4c",
+      "title": "Goldbeter, 1991",
+      "exposureUrl": "https://models.physiomeproject.org/e/4c",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/goldbeter_1991/@@rawfile/930898d5d5f4820b8d29b3b9572ab49f85a5873b/goldbeter_1991.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4c4",
+      "title": "Atrial fibroblast model",
+      "exposureUrl": "https://models.physiomeproject.org/e/4c4",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4be/@@rawfile/ecea16d658431d9c96e1d9889f031fb022d20771/Morgan%20atrial%20fibroblast%202016.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4c8",
+      "title": "SED-ML example",
+      "exposureUrl": "https://models.physiomeproject.org/e/4c8",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4c6/@@rawfile/5257320c5ba49114bf89a9d8453db39de85088a1/vanderpol.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4d",
+      "title": "Goldbeter, 1995",
+      "exposureUrl": "https://models.physiomeproject.org/e/4d",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/goldbeter_1995/@@rawfile/81161a6037564a35e850673c214df8a7e1b4e234/goldbeter_1995.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4e",
+      "title": "Goldbeter,",
+      "exposureUrl": "https://models.physiomeproject.org/e/4e",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/goldbeter_2006/@@rawfile/e51f2a3912860c260122acb53a46d4a8040dbae5/goldbeter_2006.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4e2",
+      "title": "Hill, 1972 - a model of feto-maternal oxygen exchange",
+      "exposureUrl": "https://models.physiomeproject.org/e/4e2",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4cd/@@rawfile/2cf04f333fadd8b8d11568aeed95d00b4a3a191c/Feto_maternal_Oxygen_transfer.cellml",
+      "version": "1.0",
+      "available": false,
+      "warnings": [],
+      "reason": "units 'dimensiionless' are neither defined by the model nor units of SBML"
+    },
+    {
+      "id": "4ea",
+      "title": "HH Sodium Current model for estimation task",
+      "exposureUrl": "https://models.physiomeproject.org/e/4ea",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4e9/@@rawfile/0ad8f43a185151f43f5cbe97a584a57c9eb0ed8f/sodium_ion_channel.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4f",
+      "title": "Goldbeter, Dupont, Berridge, 1990",
+      "exposureUrl": "https://models.physiomeproject.org/e/4f",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/goldbeter_dupont_berridge_1990/@@rawfile/e803177d4571e14e2c20dc71b0ab57eecfa60c11/goldbeter_dupont_berridge_1990.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "4f1",
+      "title": "Steady state HMT",
+      "exposureUrl": "https://models.physiomeproject.org/e/4f1",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4f0/@@rawfile/746a9569a42515d549497d72cb6abd74ea63dfba/1998_nash.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5",
+      "title": "Bernus, Wilders, Zemlin, Verschelde, Panfilov, 2002",
+      "exposureUrl": "https://models.physiomeproject.org/e/5",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/bernus_wilders_zemlin_verschelde_panfilov_2002/@@rawfile/1503a0990dcc8f21542c3a4819af771d2864f206/bernus_wilders_zemlin_verschelde_panfilov_2002.cellml",
+      "version": "1.0",
+      "available": false,
+      "warnings": [],
+      "reason": "operator 'partialdiff' has no counterpart in SBML"
+    },
+    {
+      "id": "50",
+      "title": "Goldbeter, Gonze, Pourquie, 2007",
+      "exposureUrl": "https://models.physiomeproject.org/e/50",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/goldbeter_gonze_pourquie_2007/@@rawfile/4c91e73415264f6e3af5c3a863c3652161e7c035/goldbeter_2007.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "51",
+      "title": "Guyton, Volume Receptors, 2008",
+      "exposureUrl": "https://models.physiomeproject.org/e/51",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/guyton_volume_receptors_2008/@@rawfile/5a3365827fa6034c635acc3bdf9de155b7a2efeb/guyton_volume_receptors_2008.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "513",
+      "title": "Clancy, Rudy, 2002",
+      "exposureUrl": "https://models.physiomeproject.org/e/513",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/clancy_rudy_2002/@@rawfile/2bd2a331ca0c4387cab0acac237c8a9c1cc1f01b/clancy_rudy_2002.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "514",
+      "title": "Clancy, Rudy, 2001",
+      "exposureUrl": "https://models.physiomeproject.org/e/514",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/clancy_rudy_2001/@@rawfile/6b827a4ab6b604a44eeb8bf3925ccf98d7eb2cad/clancy_rudy_2001.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "52",
+      "title": "Nelson, Perelson, 1995",
+      "exposureUrl": "https://models.physiomeproject.org/e/52",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/nelson_perelson_1995/@@rawfile/837457a7e189f570fbebc6663100d72a12d8fd12/nelson_1995a.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "53",
+      "title": "Schoeberl, Eichler-Jonsson, Gilles, Muller, 2002",
+      "exposureUrl": "https://models.physiomeproject.org/e/53",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/schoeberl_eichlerjonsson_gilles_muller_2002/@@rawfile/8b48eacb54d223b2ce96b4d69dfe849b8ed59bab/Schoeberl_EichlerJonsson_Gilles_Muller_2002.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "59",
+      "title": "[Ca2+]i oscillations in sympathetic neurons: an experimental test of a theoretical model",
+      "exposureUrl": "https://models.physiomeproject.org/e/59",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/friel_1995/@@rawfile/5d02b7540693a17504c68de20aecbe41ea4ab624/friel_1995.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "594",
+      "title": "Paci, Hyttinen, Aalto-Setala, Severi 2013 HiPSC models",
+      "exposureUrl": "https://models.physiomeproject.org/e/594",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/593/@@rawfile/d31c9935f4038c8646a33d7bfeea68255a0bb881/paci_hyttinen_aaltosetala_severi_atrialVersion.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5a0",
+      "title": "O'Hara-Rudy-CiPA-v1.0 (2017)",
+      "exposureUrl": "https://models.physiomeproject.org/e/5a0",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/4e4/@@rawfile/2c2629a8e2b60c2cde677903e03c9c9be3f39a00/ohara_rudy_cipa_v1_2017.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5bc",
+      "title": "Fenton, Karma, 1998",
+      "exposureUrl": "https://models.physiomeproject.org/e/5bc",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/5bb/@@rawfile/129998a1e15191a21f08ce3f93b0d96e3c0b1ce0/fenton_karma_1998_BR.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5f",
+      "title": "Winslow, Rice, Jafri, Marban, O'Rorke, 1999",
+      "exposureUrl": "https://models.physiomeproject.org/e/5f",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/winslow_rice_jafri_marban_ororke_1999/@@rawfile/3ffc9c31276695967c979a48ad2618a0fb23aa5b/winslow_rice_jafri_marban_ororke_1999.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5f0",
+      "title": "C. Trovato, E. Passini, N. Nagy, et al. (2019),A computational human cardiac Purkinje electrophysiological model",
+      "exposureUrl": "https://models.physiomeproject.org/e/5f0",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/5d7/@@rawfile/13d5908f9122600fb79960898a83637cc88798d6/ModTrovato2020.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5f1",
+      "title": "Tomek, Jakub, et al. (2019)- A computational human ventricular electrophysiological model",
+      "exposureUrl": "https://models.physiomeproject.org/e/5f1",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/5e1/@@rawfile/bfc578e28020f362fa4592938f464ea02f169949/Tomek_model_endo.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5f3",
+      "title": "SED-ML simulation for Di Francesco and Noble (1985).",
+      "exposureUrl": "https://models.physiomeproject.org/e/5f3",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/59a/@@rawfile/0c3da9a59fd0cdf81188b1d931332d8015efe918/model/DiFrancesco_Noble_1985.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "5f7",
+      "title": "McIntyre, Richardson, Grill, 2001",
+      "exposureUrl": "https://models.physiomeproject.org/e/5f7",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/5f5/@@rawfile/125f548ce204c1d815298d2c8c1d9b774d89e3a7/mcintyre_richardson_grill_model_2001.cellml",
+      "version": "1.1",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "62",
+      "title": "Model of a rabbit Purkinje cell",
+      "exposureUrl": "https://models.physiomeproject.org/e/62",
+      "sourceUrl": "https://models.physiomeproject.org/w/alberto/CorriasPurkinje/@@rawfile/f81b09717960ede48befc1e2433e76816f5a9c23/corrias_rabbit_purkinje_model_2011.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "631",
+      "title": "Koivumäki, Korhonen, Tavi 2011 Atrial AP model",
+      "exposureUrl": "https://models.physiomeproject.org/e/631",
+      "sourceUrl": "https://models.physiomeproject.org/workspace/630/@@rawfile/dbf305e925d3f801fc2e71fccd8177dbb21fcc7f/koivumaki-2011-pmr.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    },
+    {
+      "id": "639",
+      "title": "An encoding of the human ORd model by Steve Neiderer",
+      "exposureUrl": "https://models.physiomeproject.org/e/639",
+      "sourceUrl": "https://models.physiomeproject.org/w/andre/SAN-ORd/@@rawfile/fe51425ce5ef054bcf04128f29e22346717def48/Ohara_Rudy_2011.cellml",
+      "version": "1.0",
+      "available": true,
+      "warnings": [],
+      "reason": ""
+    }
+  ]
+}

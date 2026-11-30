@@ -137,9 +137,10 @@ export function getSourceSnapshot(report: ReportResponse): string | undefined {
   return sourceSnapshots.get(report);
 }
 
-/** The formats sbmlsim-core writes the differential equations of a model in, with the suffix of a
- * file of each. */
+/** Model export formats and their file suffixes. Antimony represents the complete model;
+ * sbmlsim-core writes the ODE code and mathematical documents. */
 export const ODE_FORMATS = {
+  antimony: ".ant",
   python: ".py",
   diffrax: ".py",
   julia: ".jl",
@@ -169,89 +170,115 @@ function filenameOf(response: Response): string | null {
 
 /** A download of the backend: the file, or the error of the error contract, which answers with
  * JSON where the file would be. */
+export type OdeRequestFormat = OdeFormat | "math";
+
 async function requestFile(
   path: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   init: RequestInit = {},
 ): Promise<OdeDownloadFile> {
   const response = await fetchApi(path, init);
-  const filename = filenameOf(response) ?? `model${ODE_FORMATS[format]}`;
+  const filename =
+    filenameOf(response) ?? `model${format === "math" ? ".math.json" : ODE_FORMATS[format]}`;
   return { filename, blob: await response.blob() };
 }
 
 /** The query of a download: the format and the SBML entry of an archive. */
 function odeQuery(
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
   extra?: Record<string, string>,
+  model?: string,
 ): string {
   const params = new URLSearchParams(extra);
   params.set("format", format);
   if (location) params.set("location", location);
+  if (model) params.set("model", model);
   return params.toString();
 }
 
 export function getExampleOde(
   id: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
   return requestFile(
-    `/ode/examples/${encodeURIComponent(id)}?${odeQuery(format, location)}`,
+    `/ode/examples/${encodeURIComponent(id)}?${odeQuery(format, location, undefined, model)}`,
     format,
+    { signal },
   );
 }
 
 export function getUrlOde(
   url: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location: string | null | undefined,
   snapshot: string,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/url?${odeQuery(format, location, { url, snapshot })}`, format, {
+  return requestFile(`/ode/url?${odeQuery(format, location, { url, snapshot }, model)}`, format, {
     cache: "no-store",
+    signal,
   });
 }
 
 export function getUploadOde(
   id: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/upload/${encodeURIComponent(id)}?${odeQuery(format, location)}`, format);
+  return requestFile(
+    `/ode/upload/${encodeURIComponent(id)}?${odeQuery(format, location, undefined, model)}`,
+    format,
+    { signal },
+  );
 }
 
 export function getLocalOde(
   token: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
   return requestFile(
-    `/local/ode/${encodeURIComponent(token)}?${odeQuery(format, location)}`,
+    `/local/ode/${encodeURIComponent(token)}?${odeQuery(format, location, undefined, model)}`,
     format,
+    { signal },
   );
 }
 
 export function postFileOde(
   file: File,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
   const form = new FormData();
   form.append("source", file);
-  return requestFile(`/ode/file?${odeQuery(format, location)}`, format, {
+  return requestFile(`/ode/file?${odeQuery(format, location, undefined, model)}`, format, {
     method: "POST",
+    signal,
     body: form,
   });
 }
 
 export function postContentOde(
   text: string,
-  format: OdeFormat,
+  format: OdeRequestFormat,
   location?: string | null,
+  model?: string,
+  signal?: AbortSignal,
 ): Promise<OdeDownloadFile> {
-  return requestFile(`/ode/content?${odeQuery(format, location)}`, format, {
+  return requestFile(`/ode/content?${odeQuery(format, location, undefined, model)}`, format, {
     method: "POST",
+    signal,
     body: text,
   });
 }
