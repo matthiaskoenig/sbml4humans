@@ -61,7 +61,7 @@ required-version = ">=0.13.10"
 # follows it. Run from this directory: `uv run bump-my-version bump minor`.
 # No tag: the bump is merged into develop with squash or rebase, which rewrites
 # the commit, so the tag is created on develop after the merge (see docs/development.md)
-current_version = "0.16.0"
+current_version = "0.16.1"
 commit = true
 tag = false
 tag_name = "{new_version}"
