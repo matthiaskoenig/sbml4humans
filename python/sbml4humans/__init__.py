@@ -1,6 +1,6 @@
 """Explore SBML and CellML in a portable HTML report, without a web service."""
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 
 from sbml4humans.viewer import report, show
 
