@@ -11,13 +11,19 @@ import {
 
 import type { ReportIndex } from "@/report/index";
 import { isConstraintModel } from "@/report/model-math";
+import { checkSettings } from "@/simulation/protocol";
 import type {
   SimulationControl,
   SimulationModel,
   SimulationObject,
   SimulationResult,
+  SimulationScanRun,
   SimulationSettings,
 } from "@/simulation/types";
+
+export const MAX_SCAN_SAMPLES = 9;
+const LIVE_RUN_DELAY_MS = 120;
+const DEFAULT_SETTINGS: SimulationSettings = { start: 0, end: 1000, points: 1001 };
 
 /** Simulation is a private experiment over the retained source, never an edit to the report. */
 export function createSimulation(
@@ -41,9 +47,14 @@ export function createSimulation(
   const speed = ref(1);
   const mapNodeSizes = ref(false);
   const mapEdgeWidths = ref(false);
-  const settings = ref<SimulationSettings>({ start: 0, end: 1000, points: 1001 });
+  const settings = ref<SimulationSettings>({ ...DEFAULT_SETTINGS });
+  const scanControl = shallowRef<SimulationControl | null>(null);
+  const scanResults = shallowRef<readonly SimulationScanRun[]>([]);
+  const scanProgress = shallowRef<{ done: number; total: number } | null>(null);
+  const scanError = ref<string | null>(null);
   let request: AbortController | null = null;
-  let revision = 0;
+  let runTimer: ReturnType<typeof setTimeout> | null = null;
+  let defaultCancelled = false;
   const available = computed(
     () => !!index.value?.odeSystem?.odes?.length && !isConstraintModel(index.value.equationModel),
   );
@@ -76,46 +87,92 @@ export function createSimulation(
       : null,
   );
 
-  function cancel(): void {
-    revision++;
-    request?.abort();
+  function stopWork(): void {
+    if (runTimer !== null) clearTimeout(runTimer);
+    runTimer = null;
+    const active = request;
     request = null;
+    active?.abort();
     playing.value = false;
+  }
+  function discardScan(): void {
+    scanControl.value = null;
+    scanResults.value = [];
+    scanProgress.value = null;
+    scanError.value = null;
+  }
+  function stopActiveRun(): void {
+    stopWork();
+    if (scanProgress.value) discardScan();
     status.value = result.value ? "complete" : "idle";
   }
+  function cancel(): void {
+    if (status.value === "preparing") defaultCancelled = true;
+    stopActiveRun();
+  }
+  function clearScan(): void {
+    if (scanProgress.value) stopActiveRun();
+    else discardScan();
+  }
   function reset(): void {
-    cancel();
+    stopWork();
+    discardScan();
+    defaultCancelled = false;
     model.value = null;
     result.value = null;
     overrides.value = Object.create(null);
     dirty.value = false;
     completedRuns.value = 0;
+    wallMs.value = 0;
+    status.value = "idle";
     error.value = null;
     visibleKeys.value = new Set();
     frameIndex.value = 0;
     mapNodeSizes.value = false;
     mapEdgeWidths.value = false;
+    settings.value = { ...DEFAULT_SETTINGS };
+    focused.value = false;
   }
-  watch(index, reset, { flush: "sync" });
-  watch(opened, (open) => {
-    if (!open) {
-      cancel();
-      mapNodeSizes.value = false;
-      mapEdgeWidths.value = false;
-    }
-  });
+  function queueRun(delay: number): void {
+    status.value = model.value ? "running" : "preparing";
+    runTimer = setTimeout(() => {
+      runTimer = null;
+      void run(settings.value);
+    }, delay);
+  }
+  watch(
+    [index, source, available],
+    ([current, input, runnable]) => {
+      reset();
+      opened.value = !!(current && input && runnable);
+      // The report index, retained source and scoped ODE system can arrive separately.
+      if (opened.value) queueRun(0);
+    },
+    { immediate: true, flush: "sync" },
+  );
+  watch(
+    opened,
+    (open) => {
+      if (!open) {
+        stopActiveRun();
+        mapNodeSizes.value = false;
+        mapEdgeWidths.value = false;
+      }
+    },
+    { flush: "sync" },
+  );
 
-  async function prepare(): Promise<boolean> {
-    if (model.value) return true;
+  function runScope() {
     const current = index.value;
     const input = source();
     const active = current?.equationModel;
-    if (!available.value || !current || !active || !input) return false;
-    cancel();
-    const id = revision;
-    const controller = (request = new AbortController());
-    status.value = "preparing";
-    error.value = null;
+    return available.value && current && input && active ? { current, input, active } : null;
+  }
+  type RunScope = NonNullable<ReturnType<typeof runScope>>;
+  function isCurrent(controller: AbortController, { current, input }: RunScope): boolean {
+    return request === controller && index.value === current && source() === input;
+  }
+  function simulationScope({ current, active }: RunScope) {
     const types = {
       Species: "species",
       Reaction: "reaction",
@@ -136,91 +193,80 @@ export function createSimulation(
         reactionId: holder ? (current.get(holder)?.id ?? undefined) : undefined,
       });
     }
-    try {
-      const runtime = await import("@/simulation/runtime");
-      const prepared = await runtime.inspectSimulation(
-        input,
-        {
-          entry: current.location,
-          model: active.pk,
-          modelKind: active.kind,
-          modelId: active.id ?? null,
-          objects,
-        },
-        controller.signal,
-      );
-      if (id !== revision || controller.signal.aborted) return false;
-      model.value = prepared;
-      visibleKeys.value = new Set(
-        prepared.series
-          .filter((s) => s.kind === "state")
-          .slice(0, 12)
-          .map((s) => s.id),
-      );
-      status.value = "idle";
-      return true;
-    } catch (caught) {
-      if (id === revision && !controller.signal.aborted) {
-        error.value =
-          caught instanceof Error ? caught.message : "Could not prepare this model for simulation.";
-        status.value = "error";
-      }
-      return false;
-    } finally {
-      if (request === controller) request = null;
-    }
+    return {
+      entry: current.location,
+      model: active.pk,
+      modelKind: active.kind,
+      modelId: active.id ?? null,
+      objects,
+    };
   }
   async function open(): Promise<void> {
     opened.value = true;
     focused.value = true;
-    await prepare();
+    if (!defaultCancelled && !model.value && !request && status.value !== "error")
+      await run(settings.value);
   }
   async function run(next: SimulationSettings): Promise<void> {
-    const started = performance.now();
-    if (
-      !Number.isFinite(next.start) ||
-      !Number.isFinite(next.end) ||
-      next.start < 0 ||
-      next.end <= next.start ||
-      !Number.isInteger(next.points) ||
-      next.points < 2 ||
-      next.points > 1001
-    ) {
-      error.value = "Use a nonnegative start, a later end, and 2–1001 output points.";
+    const scope = runScope();
+    if (!scope) return;
+    try {
+      if (next.start < 0) throw new Error("Enter a nonnegative start time.");
+      checkSettings(next);
+    } catch (caught) {
+      error.value = caught instanceof Error ? caught.message : "Enter a valid time range.";
       return;
     }
-    if (!(await prepare()) || !model.value) return;
-    cancel();
-    const id = revision;
+    const started = performance.now();
+    stopWork();
+    discardScan();
+    defaultCancelled = false;
     const controller = (request = new AbortController());
     if (
-      result.value &&
-      (next.start !== settings.value.start ||
-        next.end !== settings.value.end ||
-        next.points !== settings.value.points)
-    )
-      dirty.value = true;
-    settings.value = { ...next };
-    status.value = "running";
+      next.start !== settings.value.start ||
+      next.end !== settings.value.end ||
+      next.points !== settings.value.points
+    ) {
+      settings.value = { ...next };
+      if (result.value) dirty.value = true;
+    }
+    status.value = model.value ? "running" : "preparing";
     error.value = null;
     const inputOverrides = overrides.value;
     try {
       const runtime = await import("@/simulation/runtime");
+      if (!isCurrent(controller, scope)) return;
+      if (!model.value) {
+        const prepared = await runtime.inspectSimulation(
+          scope.input,
+          simulationScope(scope),
+          controller.signal,
+        );
+        if (!isCurrent(controller, scope)) return;
+        model.value = prepared;
+        visibleKeys.value = new Set(
+          prepared.series
+            .filter((series) => series.kind === "state")
+            .slice(0, 12)
+            .map((series) => series.id),
+        );
+      }
+      status.value = "running";
       const output = await runtime.runSimulation(
         model.value,
         next,
         inputOverrides,
         controller.signal,
       );
-      if (id !== revision || controller.signal.aborted) return;
+      if (!isCurrent(controller, scope)) return;
       result.value = output;
       wallMs.value = performance.now() - started;
       completedRuns.value++;
       frameIndex.value = 0;
-      dirty.value = inputOverrides !== overrides.value;
+      dirty.value = false;
       status.value = "complete";
     } catch (caught) {
-      if (id === revision && !controller.signal.aborted) {
+      if (isCurrent(controller, scope)) {
         error.value = caught instanceof Error ? caught.message : "Simulation failed.";
         status.value = "error";
       }
@@ -228,17 +274,86 @@ export function createSimulation(
       if (request === controller) request = null;
     }
   }
-  function setOverride(id: string, value: number): void {
-    if (!Number.isFinite(value) || !model.value?.controls.some((c) => c.id === id && c.editable))
+  async function scanParameter(id: string, values: readonly number[]): Promise<void> {
+    const scope = runScope();
+    const prepared = model.value;
+    const control = prepared?.controls.find((c) => c.id === id && c.editable);
+    if (
+      !scope ||
+      !prepared ||
+      !control ||
+      control.value === null ||
+      !Number.isFinite(control.value)
+    )
       return;
-    overrides.value = Object.assign(Object.create(null), overrides.value, { [id]: value });
+    const samples = values.length <= MAX_SCAN_SAMPLES ? [...values] : [];
+    if (
+      samples.length < 2 ||
+      !samples.every(Number.isFinite) ||
+      new Set(samples).size !== samples.length
+    ) {
+      scanError.value = `Enter 2 to ${MAX_SCAN_SAMPLES} distinct finite values for the scan.`;
+      return;
+    }
+    stopWork();
+    discardScan();
+    const controller = (request = new AbortController());
+    const next = { ...settings.value };
+    const inputOverrides = overrides.value;
+    const runs: SimulationScanRun[] = [];
+    scanControl.value = control;
+    scanProgress.value = { done: 0, total: samples.length };
+    status.value = "running";
+    error.value = null;
+    try {
+      const runtime = await import("@/simulation/runtime");
+      if (!isCurrent(controller, scope)) return;
+      for (const value of samples) {
+        const started = performance.now();
+        const sample = Object.assign(Object.create(null), inputOverrides, { [id]: value });
+        const output = await runtime.runSimulation(prepared, next, sample, controller.signal);
+        if (!isCurrent(controller, scope)) return;
+        runs.push({ value, result: output, wallMs: performance.now() - started });
+        scanResults.value = [...runs];
+        scanProgress.value = { done: runs.length, total: samples.length };
+      }
+    } catch (caught) {
+      if (isCurrent(controller, scope)) {
+        scanError.value = caught instanceof Error ? caught.message : "The parameter scan failed.";
+      }
+    } finally {
+      if (request === controller) {
+        request = null;
+        scanProgress.value = null;
+        status.value = result.value ? "complete" : "idle";
+      }
+    }
+  }
+  function updateOverrides(next: Readonly<Record<string, number>>): void {
+    stopWork();
+    discardScan();
+    overrides.value = next;
     dirty.value = true;
-    playing.value = false;
+    error.value = null;
+    queueRun(LIVE_RUN_DELAY_MS);
+  }
+  function setOverride(id: string, value: number): void {
+    const control = model.value?.controls.find((c) => c.id === id && c.editable);
+    if (!control || !Number.isFinite(value) || overrides.value[id] === value) return;
+    if (value === control.value) {
+      clearOverride(id);
+      return;
+    }
+    updateOverrides(Object.assign(Object.create(null), overrides.value, { [id]: value }));
+  }
+  function clearOverride(id: string): void {
+    if (!Object.hasOwn(overrides.value, id)) return;
+    const next = Object.assign(Object.create(null), overrides.value);
+    delete next[id];
+    updateOverrides(next);
   }
   function resetOverrides(): void {
-    overrides.value = Object.create(null);
-    dirty.value = !!result.value;
-    playing.value = false;
+    if (Object.keys(overrides.value).length) updateOverrides(Object.create(null));
   }
   function toggleSeries(key: string, show: boolean): void {
     const next = new Set(visibleKeys.value);
@@ -280,7 +395,7 @@ export function createSimulation(
   };
   document.addEventListener("visibilitychange", pauseHidden);
   onScopeDispose(() => {
-    cancel();
+    stopActiveRun();
     cancelAnimationFrame(animation);
     document.removeEventListener("visibilitychange", pauseHidden);
   });
@@ -308,11 +423,17 @@ export function createSimulation(
     controlsByPk,
     seriesByPk,
     plotResult,
+    scanControl,
+    scanResults,
+    scanProgress,
+    scanError,
     open,
-    prepare,
     run,
     cancel,
+    scanParameter,
+    clearScan,
     setOverride,
+    clearOverride,
     resetOverrides,
     toggleSeries,
     seek,

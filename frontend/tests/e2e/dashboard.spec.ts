@@ -369,7 +369,8 @@ test("picking the graph, a table row, and an equation symbol shares one selectio
   expect(networkPanel.y).toBeLessThan(tablesPanel.y);
   expect(detailsPanel.x).toBeLessThan(networkPanel.x);
   expect(networkPanel.x).toBeLessThan(mathPanel.x);
-  expect(detailsPanel.height).toBeCloseTo(mathPanel.height, 0);
+  const simulationPanel = (await page.getByTestId("workspace-panel-simulation").boundingBox())!;
+  expect(detailsPanel.height + simulationPanel.height + 4).toBeCloseTo(mathPanel.height, 0);
   await details.click();
   await expect(page.getByTestId("inspector")).toBeHidden();
   await networkObject(page, px).click();
@@ -570,7 +571,7 @@ test("keeps Details left and Equations full-height with independent column width
   const rects = async () =>
     Object.fromEntries(
       await Promise.all(
-        ["network", "details", "tables", "equations"].map(
+        ["network", "details", "simulation", "tables", "equations"].map(
           async (name) =>
             [name, (await page.getByTestId(`workspace-panel-${name}`).boundingBox())!] as const,
         ),
@@ -590,7 +591,10 @@ test("keeps Details left and Equations full-height with independent column width
   expect(initial.details!.x + initial.details!.width).toBeLessThanOrEqual(initial.network!.x);
   expect(initial.network!.x + initial.network!.width).toBeLessThanOrEqual(initial.equations!.x);
   expect(initial.details!.y).toBe(initial.equations!.y);
-  expect(initial.details!.height).toBe(initial.equations!.height);
+  expect(initial.details!.height + initial.simulation!.height + 4).toBeCloseTo(
+    initial.equations!.height,
+    0,
+  );
   expect(initial.network!.height + initial.tables!.height + 4).toBeCloseTo(
     initial.equations!.height,
     0,

@@ -12,6 +12,7 @@ import {
   plotBounds,
   type Scale,
   type SimulationResult,
+  type TraceStyle,
   tickLabels,
   traceStyle,
   visitTraceSamples,
@@ -21,8 +22,10 @@ import { useTheme } from "@/theme";
 const props = defineProps<{
   result: SimulationResult;
   visibleKeys: ReadonlySet<string>;
-  currentIndex: number;
+  currentIndex?: number;
   selectedKey?: string | null;
+  scanOutput?: string;
+  traceStyles?: ReadonlyMap<string, TraceStyle>;
   scale: Scale;
 }>();
 const emit = defineEmits<{ seek: [index: number]; "update:scale": [scale: Scale] }>();
@@ -39,13 +42,20 @@ const series = computed(() =>
 );
 const xDomain = computed<Domain>(() => {
   const { times } = props.result;
-  return [times[0] ?? 0, times[times.length - 1] ?? 1];
+  let start = times[0] ?? Infinity;
+  let end = times[times.length - 1] ?? -Infinity;
+  for (const { times } of props.result.series) {
+    if (!times?.length) continue;
+    start = Math.min(start, times[0]!);
+    end = Math.max(end, times[times.length - 1]!);
+  }
+  return start <= end ? [start, end] : [0, 1];
 });
 const bounds = computed(() => plotBounds(series.value, props.scale));
 const hasData = computed(
   () =>
     bounds.value.finite - (props.scale === "log" ? bounds.value.nonPositive : 0) > 0 &&
-    props.result.times.length > 0,
+    series.value.some(({ series }) => (series.times ?? props.result.times).length > 0),
 );
 const yLabel = computed(() => {
   const units = new Set(series.value.map(({ series }) => series.unit ?? ""));
@@ -54,7 +64,21 @@ const yLabel = computed(() => {
   return unit ? `Value (${unit})` : "Value";
 });
 const xLabel = computed(() => (props.result.timeUnit ? `Time (${props.result.timeUnit})` : "Time"));
+const missingValueUnit = computed(() => series.value.some(({ series }) => !series.unit));
+const plotLabel = computed(() =>
+  props.scanOutput ? `Parameter scan for ${props.scanOutput}` : "Time course",
+);
+const canvasLabel = computed(() => {
+  const [start, end] = xDomain.value;
+  const unit = props.result.timeUnit ? ` ${props.result.timeUnit}` : "";
+  const scale = props.scale === "log" ? "base-10 logarithmic" : "linear";
+  const description = `${plotLabel.value} from ${numberLabel(start)} to ${numberLabel(end)}${unit} with a ${scale} vertical scale.`;
+  return props.currentIndex === undefined
+    ? description
+    : `${description} Use the time slider to inspect sample values.`;
+});
 const cursor = computed(() => {
+  if (props.currentIndex === undefined) return null;
   const current = props.result.times[props.currentIndex];
   const geometry = frame.value;
   if (current === undefined || !geometry) return null;
@@ -180,10 +204,9 @@ watchPostEffect(() => {
   const drawOrder = active
     ? [...series.value.filter((entry) => entry !== active), active]
     : series.value;
-  const times = props.result.times;
-
   for (const { series: trace, index } of drawOrder) {
-    const style = traceStyle(index, dark);
+    const times = trace.times ?? props.result.times;
+    const style = props.traceStyles?.get(trace.key) ?? traceStyle(index, dark);
     context.strokeStyle = style.color;
     context.setLineDash(style.dash);
     context.lineWidth = trace.key === props.selectedKey ? 2.4 : 1.4;
@@ -219,7 +242,13 @@ watchPostEffect(() => {
 
 let dragPointer: number | null = null;
 function seek(event: PointerEvent, initial: boolean): void {
-  if (!canvas.value || !frame.value || !props.result.times.length) return;
+  if (
+    props.currentIndex === undefined ||
+    !canvas.value ||
+    !frame.value ||
+    !props.result.times.length
+  )
+    return;
   const { left, top, width, height } = frame.value;
   const rect = canvas.value.getBoundingClientRect();
   const x = event.clientX - rect.left - left;
@@ -245,7 +274,7 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
   <figure
     class="simulation-plot flex min-w-0 flex-col overflow-hidden"
     data-testid="simulation-plot"
-    aria-label="Time course"
+    :aria-label="plotLabel"
   >
     <div class="plot-toolbar flex min-w-0 items-center justify-between gap-2">
       <span class="min-w-0 truncate text-gray-600" :title="yLabel">{{ yLabel }}</span>
@@ -271,11 +300,10 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
     <div class="plot-surface relative min-h-0 flex-1">
       <canvas
         ref="canvas"
-        class="absolute inset-0 h-full w-full cursor-crosshair touch-pan-y"
+        class="absolute inset-0 h-full w-full"
+        :class="{ 'cursor-crosshair touch-pan-y': currentIndex !== undefined }"
         role="img"
-        :aria-label="`Time course from ${numberLabel(xDomain[0])} to ${numberLabel(xDomain[1])}${
-          result.timeUnit ? ` ${result.timeUnit}` : ''
-        } with a ${scale === 'log' ? 'base-10 logarithmic' : 'linear'} vertical scale. Use the time slider to inspect sample values.`"
+        :aria-label="canvasLabel"
         @pointerdown="seek($event, true)"
         @pointermove="seek($event, false)"
         @pointerup="endSeek"
@@ -294,7 +322,9 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
       >
         {{
           !series.length
-            ? "Select variables to display their time courses."
+            ? scanOutput
+              ? "Select values to display their scan curves."
+              : "Select variables to display their time courses."
             : scale === "log" && bounds.nonPositive
               ? "The selected variables have no positive values."
               : "The selected variables have no finite values."
@@ -302,8 +332,8 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
       </p>
     </div>
     <figcaption
-      v-if="excluded || bounds.missing"
-      class="plot-note text-gray-600"
+      v-if="excluded || bounds.missing || !result.timeUnit || missingValueUnit"
+      class="plot-note flex flex-wrap gap-x-1.5 text-gray-600"
       data-testid="simulation-scale-note"
     >
       <span v-if="excluded">
@@ -314,6 +344,8 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
         {{ bounds.missing.toLocaleString() }} non-finite
         {{ bounds.missing === 1 ? "sample" : "samples" }} omitted.
       </span>
+      <span v-if="!result.timeUnit">Time unit unspecified.</span>
+      <span v-if="missingValueUnit">Units unspecified for some curves.</span>
     </figcaption>
   </figure>
 </template>

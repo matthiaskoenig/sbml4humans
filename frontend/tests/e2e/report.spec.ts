@@ -176,8 +176,7 @@ test.describe("repressilator", () => {
     await expect(idHeader).toHaveAttribute("aria-sort", "descending");
     expect(await ids()).toEqual(["Z", "Y", "X", "PZ", "PY", "PX"]);
     // an order other than the report order: Y has the initial amount 20, the others 0
-    const amount = page.getByRole("button", { name: "initialAmount", exact: true });
-    const amountHeader = table.locator("thead th", { has: amount });
+    const amountHeader = table.locator('thead th[aria-label="Simulation input"]');
     await amountHeader.click();
     await expect(idHeader).toHaveAttribute("aria-sort", "none");
     await expect(amountHeader).toHaveAttribute("aria-sort", "ascending");
@@ -185,6 +184,7 @@ test.describe("repressilator", () => {
   });
 
   test("hovering an authored formula in Details shows its tooltip below it", async ({ page }) => {
+    await expect(page.getByTestId("table-Species").getByTestId("simulation-input")).toHaveCount(6);
     await page.getByTestId("table-AssignmentRule").locator("tbody tr[data-pk]").first().click();
     const math = page.getByTestId("attributes-column").getByTestId("math").first();
     await math.scrollIntoViewIfNeeded();

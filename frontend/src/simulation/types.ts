@@ -54,3 +54,9 @@ export interface SimulationResult {
   compileMs: number;
   simulationMs: number;
 }
+
+export interface SimulationScanRun {
+  value: number;
+  result: SimulationResult;
+  wallMs: number;
+}

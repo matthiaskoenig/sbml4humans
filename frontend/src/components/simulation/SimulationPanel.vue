@@ -8,6 +8,7 @@ import {
 } from "@lucide/vue";
 import { computed, ref, useId, watch } from "vue";
 
+import ParameterScanPlot from "@/components/simulation/ParameterScanPlot.vue";
 import TimecoursePlot from "@/components/simulation/TimecoursePlot.vue";
 import {
   numberLabel,
@@ -17,6 +18,7 @@ import {
   type SimulationStatus,
   traceStyle,
 } from "@/components/simulation/timecourse";
+import type { SimulationControl, SimulationScanRun } from "@/simulation/types";
 import { useTheme } from "@/theme";
 
 const props = withDefaults(
@@ -39,6 +41,10 @@ const props = withDefaults(
     dirty?: boolean;
     mapNodeSizes?: boolean;
     mapEdgeWidths?: boolean;
+    scanControl?: SimulationControl | null;
+    scanResults?: readonly SimulationScanRun[];
+    scanProgress?: { done: number; total: number } | null;
+    scanError?: string | null;
   }>(),
   {
     error: null,
@@ -48,11 +54,16 @@ const props = withDefaults(
     selectedKey: null,
     mapNodeSizes: undefined,
     mapEdgeWidths: undefined,
+    scanControl: null,
+    scanResults: () => [],
+    scanProgress: null,
+    scanError: null,
   },
 );
 const emit = defineEmits<{
   run: [options: SimulationOptions];
   cancel: [];
+  "clear-scan": [];
   "toggle-series": [key: string, visible: boolean];
   seek: [index: number];
   "update:playing": [playing: boolean];
@@ -77,7 +88,10 @@ watch(
   },
 );
 
-const pending = computed(() => props.status === "preparing" || props.status === "running");
+const scanPending = computed(() => props.scanProgress != null);
+const pending = computed(
+  () => scanPending.value || props.status === "preparing" || props.status === "running",
+);
 const available = computed(() => !pending.value && !props.unavailable);
 const resultSettingsChanged = computed(
   () =>
@@ -243,7 +257,7 @@ const visibleCount = computed(
     </p>
 
     <div
-      v-if="pending || unavailable || error || dirty || resultSettingsChanged"
+      v-if="pending || unavailable || error || scanError || dirty || resultSettingsChanged"
       class="simulation-messages"
     >
       <p
@@ -253,7 +267,11 @@ const visibleCount = computed(
         data-testid="simulation-status"
       >
         <LoaderCircleIcon class="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-        {{ status === "preparing" ? "Preparing model…" : "Integrating model…" }}
+        <span v-if="scanProgress" data-testid="simulation-scan-progress">
+          Scanning {{ scanControl?.label }} · {{ scanProgress.done }} of
+          {{ scanProgress.total }} runs complete
+        </span>
+        <span v-else>{{ status === "preparing" ? "Preparing model…" : "Integrating model…" }}</span>
       </p>
       <p v-if="unavailable" class="text-gray-600" role="status">
         {{ unavailable }}
@@ -262,16 +280,41 @@ const visibleCount = computed(
         {{ error }}
       </p>
       <p
-        v-if="result && !pending && (dirty || resultSettingsChanged)"
+        v-if="scanError"
+        class="simulation-warning"
+        role="alert"
+        data-testid="simulation-scan-error"
+      >
+        {{ scanError }}
+      </p>
+      <p
+        v-if="result && !pending && !scanControl && (dirty || resultSettingsChanged)"
         class="simulation-warning"
         role="status"
         data-testid="simulation-dirty"
       >
-        Inputs changed. Run again to update the results.
+        {{
+          dirty
+            ? "Showing results from the previous inputs."
+            : "Apply the new settings with Run simulation."
+        }}
       </p>
     </div>
 
-    <div v-if="result" class="simulation-result min-w-0">
+    <ParameterScanPlot
+      v-if="scanControl"
+      :key="scanControl.id"
+      v-model:scale="scale"
+      :control="scanControl"
+      :runs="scanResults"
+      :live-result="result"
+      :live-visible-keys="visibleKeys"
+      :selected-key="selectedKey"
+      :time-unit="timeUnitLabel"
+      :pending="scanPending"
+      @clear="emit('clear-scan')"
+    />
+    <div v-else-if="result" class="simulation-result min-w-0">
       <dl
         class="run-metrics flex flex-wrap items-baseline gap-x-3 gap-y-0.5"
         aria-label="Run information"
@@ -477,9 +520,7 @@ const visibleCount = computed(
       class="simulation-empty flex flex-1 flex-col items-center justify-center gap-2 text-center"
     >
       <ChartNoAxesCombinedIcon class="size-7 text-gray-400" aria-hidden="true" />
-      <p class="text-gray-600">
-        Set the model time range and run a simulation to plot its state variables.
-      </p>
+      <p class="text-gray-600">Run a simulation to display state variables.</p>
     </div>
   </div>
 </template>

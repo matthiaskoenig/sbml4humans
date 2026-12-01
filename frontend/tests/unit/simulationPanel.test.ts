@@ -11,6 +11,7 @@ import {
   tickLabels,
   visitTraceSamples,
 } from "@/components/simulation/timecourse";
+import type { SimulationScanRun } from "@/simulation/types";
 
 const times = new Float64Array([0, 0.1, 10, 20]);
 const series = {
@@ -130,6 +131,84 @@ describe("SimulationPanel", () => {
     await wrapper.setProps({ currentIndex: 2 });
     expect(wrapper.get('[data-testid="simulation-current-time"]').text()).toContain("t = 10 s");
     expect(wrapper.text()).toContain("0.25 mM");
+    wrapper.unmount();
+  });
+
+  it("plots scan values on their own time grids without changing the live series selection", async () => {
+    function scanRun(value: number, time = times): SimulationScanRun {
+      return {
+        value,
+        wallMs: 120,
+        result: {
+          time,
+          compileMs: 50,
+          simulationMs: 70,
+          series: [
+            { ...series, id: series.key, kind: "state" },
+            { id: "P", kind: "state", label: "Product", values: new Float64Array([1, 2, 3, 4]) },
+            { ...series, id: "reaction", kind: "reaction" },
+          ],
+        },
+      };
+    }
+    const wrapper = mount(SimulationPanel, {
+      props: {
+        ...panelProps(),
+        result,
+        scanControl: {
+          id: "k",
+          label: "k",
+          kind: "parameter",
+          value: 2,
+          editable: true,
+          unit: "per_s",
+        },
+        scanProgress: { done: 1, total: 3 },
+        scanResults: [scanRun(1)],
+      },
+    });
+    expect(wrapper.get('[data-testid="simulation-scan-progress"]').text()).toContain("1 of 3");
+    await wrapper.get('[data-testid="simulation-cancel"]').trigger("click");
+    expect(wrapper.emitted("cancel")).toHaveLength(1);
+    expect(wrapper.find('[data-testid="simulation-play"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="simulation-scan-clear"]').exists()).toBe(false);
+    await wrapper.setProps({
+      scanProgress: null,
+      scanResults: [scanRun(1), scanRun(2), scanRun(3, new Float64Array([0, 0.1, 10, 25]))],
+    });
+    expect(wrapper.get('[data-testid="simulation-scan-default"]').text()).toBe("Default 2 per_s");
+    const output = wrapper.get('[data-testid="simulation-scan-output"]');
+    expect(output.findAll("option").map((option) => option.attributes("value"))).toEqual([
+      "substrate",
+      "P",
+    ]);
+    const plot = wrapper.get('[data-testid="simulation-plot"]');
+    expect(plot.attributes("aria-label")).toBe("Parameter scan for Substrate");
+    expect(plot.get("canvas").attributes("aria-label")).toContain("from 0 to 25 s");
+    const toggles = wrapper.findAll('[data-testid="simulation-scan-toggle"]');
+    expect(toggles.map((toggle) => toggle.attributes("aria-label"))).toEqual([
+      "Show Substrate for k = 1 per_s (below default)",
+      "Show Substrate for k = 2 per_s (default)",
+      "Show Substrate for k = 3 per_s (above default)",
+    ]);
+    await toggles[0]!.setValue(false);
+    await wrapper.get('[data-testid="simulation-scale-log"]').trigger("click");
+    expect(plot.get('[data-testid="simulation-scale-note"]').text()).toContain(
+      "4 non-positive samples",
+    );
+    await output.setValue("P");
+    expect(plot.attributes("aria-label")).toBe("Parameter scan for Product");
+    expect(plot.get('[data-testid="simulation-scale-note"]').text()).toContain("Units unspecified");
+    expect(wrapper.emitted("toggle-series")).toBeUndefined();
+    await wrapper.get('[data-testid="simulation-scan-clear"]').trigger("click");
+    expect(wrapper.emitted("clear-scan")).toHaveLength(1);
+    await wrapper.setProps({ scanControl: null, scanResults: [] });
+    expect(wrapper.get('[data-testid="simulation-plot"]').attributes("aria-label")).toBe(
+      "Time course",
+    );
+    expect(
+      wrapper.get<HTMLInputElement>('[data-testid="simulation-series-toggle"]').element.checked,
+    ).toBe(true);
     wrapper.unmount();
   });
 });

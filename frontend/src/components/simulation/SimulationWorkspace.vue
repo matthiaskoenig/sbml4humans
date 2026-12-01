@@ -27,12 +27,14 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       v-if="simulation.model.value?.controls.length"
       class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-2 py-1 text-[11px] text-gray-500"
     >
+      <span>Edit inputs in Tables for live results.</span>
       <span
-        >Adjust inputs in Tables. Source model stays unchanged.
-        <span v-if="simulation.completedRuns.value" data-testid="simulation-run-count"
-          >Run {{ simulation.completedRuns.value }}</span
-        ></span
+        v-if="simulation.completedRuns.value"
+        class="ml-auto shrink-0"
+        data-testid="simulation-run-count"
       >
+        Run {{ simulation.completedRuns.value }}
+      </span>
       <button
         type="button"
         class="shrink-0 text-link hover:underline"
@@ -57,6 +59,10 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       :loop="simulation.loop.value"
       :speed="simulation.speed.value"
       :dirty="simulation.dirty.value"
+      :scan-control="simulation.scanControl.value"
+      :scan-results="simulation.scanResults.value"
+      :scan-progress="simulation.scanProgress.value"
+      :scan-error="simulation.scanError.value"
       :selected-key="simulation.seriesByPk.value.get(view.state.value.pk ?? '') ?? null"
       :map-node-sizes="simulation.result.value ? simulation.mapNodeSizes.value : undefined"
       :map-edge-widths="
@@ -66,6 +72,7 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       "
       @run="simulation.run"
       @cancel="simulation.cancel"
+      @clear-scan="simulation.clearScan"
       @toggle-series="simulation.toggleSeries"
       @seek="simulation.seek"
       @update:playing="simulation.playing.value = $event"

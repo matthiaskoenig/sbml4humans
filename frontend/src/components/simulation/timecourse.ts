@@ -2,6 +2,7 @@ export interface SimulationSeries {
   key: string;
   label: string;
   values: ArrayLike<number>;
+  times?: ArrayLike<number>;
   unit?: string | null;
 }
 
@@ -25,6 +26,7 @@ export interface SimulationOptions {
 export type SimulationStatus = "idle" | "preparing" | "running" | "complete" | "error" | "canceled";
 export type Scale = "linear" | "log";
 export type Domain = readonly [number, number];
+export type TraceStyle = { color: string; dash: number[] };
 
 const numericLabel = new Intl.NumberFormat(undefined, {
   maximumSignificantDigits: 7,
@@ -273,7 +275,7 @@ const lightColors = [
 
 const patterns = [[], [6, 3], [2, 2], [6, 2, 2, 2]];
 
-export function traceStyle(index: number, dark: boolean): { color: string; dash: number[] } {
+export function traceStyle(index: number, dark: boolean): TraceStyle {
   const colors = dark ? darkColors : lightColors;
   return {
     color: colors[index % colors.length]!,

@@ -180,7 +180,7 @@ test.describe("the help dialog", () => {
   }) => {
     const table = page.getByTestId("table-Species");
     const header = table.locator("thead th", {
-      has: page.getByRole("button", { name: "initialAmount", exact: true }),
+      has: page.getByRole("button", { name: "compartment", exact: true }),
     });
 
     await header.getByTestId("sort-button").click();
@@ -195,7 +195,7 @@ test.describe("the help dialog", () => {
     await help.click();
 
     await expect(page.getByTestId("help-dialog")).toBeVisible();
-    await expect.poll(() => query(page, "help")).toBe("types/Species/initialAmount");
+    await expect.poll(() => query(page, "help")).toBe("types/Species/compartment");
     await expect(header).toHaveAttribute("aria-sort", "ascending");
   });
 

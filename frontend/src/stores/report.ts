@@ -223,10 +223,10 @@ export const useReportStore = defineStore("report", () => {
   /** The download of the differential equations of the source of the report, null without one:
    * a file and pasted content are sent again like for the validation. */
   let download: OdeDownload | null = null;
-  let retainedSimulationSource: (() => File | string) | null = null;
+  const retainedSimulationSource = shallowRef<(() => File | string) | null>(null);
 
   function simulationSource(): File | string | null {
-    return retainedSimulationSource?.() ?? null;
+    return retainedSimulationSource.value?.() ?? null;
   }
 
   /** The code of each entry and format which was asked for, a promise each; a failed one is
@@ -268,7 +268,7 @@ export const useReportStore = defineStore("report", () => {
     reportController?.abort();
     const controller = (reportController = new AbortController());
     download = null;
-    retainedSimulationSource = null;
+    retainedSimulationSource.value = null;
     codes = new Map();
     resetMath();
     resetValidation();
@@ -282,7 +282,7 @@ export const useReportStore = defineStore("report", () => {
       const result = await request(controller.signal);
       if (current !== generation) return false;
       download = ode;
-      retainedSimulationSource = retainedSource ?? null;
+      retainedSimulationSource.value = retainedSource ?? null;
       const captured = download;
       requestMath =
         localMath ??
@@ -355,7 +355,7 @@ export const useReportStore = defineStore("report", () => {
     reportController?.abort();
     reportController = null;
     download = null;
-    retainedSimulationSource = null;
+    retainedSimulationSource.value = null;
     codes = new Map();
     resetMath();
     resetValidation();

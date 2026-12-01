@@ -97,6 +97,9 @@ function toggle(name: Panel): void {
   const partner: Partial<Record<Panel, Panel>> = {
     network: "tables",
     tables: "network",
+    ...(simulation?.opened.value
+      ? { details: "simulation" as const, simulation: "details" as const }
+      : {}),
   };
   const neighbor = partner[name];
   if (collapsed[name] && neighbor && collapsed[neighbor]) collapsed[neighbor] = false;

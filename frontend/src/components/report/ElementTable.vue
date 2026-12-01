@@ -55,6 +55,42 @@ const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
 const simulation = useSimulation();
+/** Match each control to its authored field, including the amount or concentration its slider sets. */
+const simulationSources = computed(() => {
+  const sources = new Map<string, { field: string; value?: number; replaced: boolean }>();
+  const type = props.type;
+  if (!simulation?.opened.value || !["Species", "Parameter", "Compartment"].includes(type))
+    return sources;
+  for (const row of props.allRows ?? props.rows) {
+    const control = simulation.controlsByPk.value.get(row.pk);
+    if (!control) continue;
+    const field =
+      type === "Species"
+        ? control.id.startsWith("[")
+          ? "initialConcentration"
+          : "initialAmount"
+        : type === "Compartment"
+          ? "size"
+          : "value";
+    const value = fieldValue(row, field);
+    sources.set(row.pk, {
+      field,
+      value: typeof value === "number" ? value : undefined,
+      replaced: control.editable && (value == null || value === control.value),
+    });
+  }
+  return sources;
+});
+
+function isReplacedSource(pk: string, field: string): boolean {
+  const source = simulationSources.value.get(pk);
+  return source?.field === field && source.replaced;
+}
+const simulationSourceField = computed(() => {
+  const fields = new Set([...simulationSources.value.values()].map(({ field }) => field));
+  return fields.size === 1 ? fields.values().next().value : undefined;
+});
+
 const simulationColumns = computed<ColumnDef[]>(() => {
   if (!simulation?.opened.value) return [];
   const rows = props.allRows ?? props.rows;
@@ -68,7 +104,7 @@ const simulationColumns = computed<ColumnDef[]>(() => {
             field: "$simulation",
             kind: "text" as const,
             header: "Simulation input",
-            width: "14rem",
+            width: "12rem",
           },
         ]
       : []),
@@ -91,7 +127,17 @@ const formulaSections = computed(() => {
 
 const columns = computed(() => {
   const all = props.allRows ?? props.rows;
-  const base = visibleColumns(props.type, all);
+  const replacedFields = new Set<string>();
+  for (const source of simulationSources.value.values()) {
+    if (source.replaced) replacedFields.add(source.field);
+  }
+  const base = visibleColumns(props.type, all).filter(
+    (column) =>
+      !replacedFields.has(column.field) ||
+      all.some(
+        (row) => !isReplacedSource(row.pk, column.field) && fieldValue(row, column.field) != null,
+      ),
+  );
   const withSimulation = (items: readonly ColumnDef[]) => {
     const first = items.findIndex((column) => column.field !== "id" && column.field !== "name");
     const position = first < 0 ? items.length : first;
@@ -124,6 +170,10 @@ const sort = ref<SortState | null>(null);
 /** The value a row sorts by in a column: its field, and in the id column the name a row the
  * file gives no id is shown by. */
 function sortValue(row: SbmlElement, field: string): unknown {
+  if (field === "$simulation") {
+    const control = simulation?.controlsByPk.value.get(row.pk);
+    return control ? (simulation?.overrides.value[control.id] ?? control.value) : undefined;
+  }
   const column = columns.value.find((c) => c.field === field);
   if (column?.kind === "id" && !row.id) return elementLabel(index.value, row.pk);
   return fieldValue(row, field);
@@ -231,7 +281,7 @@ const visible = computed(() => sorted.value.slice(range.value.start, range.value
  * have none, and a list of assignments would be compared as a list of objects, which leaves
  * every row equal and a sort that changes nothing under a header that promises one. */
 function sortable(column: ColumnDef): boolean {
-  if (column.field === "$plot" || column.field === "$simulation") return false;
+  if (column.field === "$plot") return false;
   return (
     column.kind !== "math" &&
     column.kind !== "formulas" &&
@@ -248,7 +298,8 @@ function sortable(column: ColumnDef): boolean {
 /** The tooltip of a header: the summary of the attribute of the column. */
 function headerTooltip(column: ColumnDef): string | undefined {
   if (column.kind === "formulas") return conceptEntry("definingEquations")?.summary;
-  const summary = attributeEntry(props.type, column.field)?.summary;
+  const field = column.field === "$simulation" ? simulationSourceField.value : column.field;
+  const summary = field ? attributeEntry(props.type, field)?.summary : undefined;
   return props.compact ? [column.header, summary].filter(Boolean).join(" · ") : summary;
 }
 
@@ -265,7 +316,8 @@ function columnLabel(column: ColumnDef): string {
  * not name, which its tests rule out, gets no help rather than one which leads nowhere. */
 function helpKey(column: ColumnDef): string | undefined {
   if (column.kind === "formulas") return conceptKey("definingEquations");
-  return attributeKey(props.type, column.field);
+  const field = column.field === "$simulation" ? simulationSourceField.value : column.field;
+  return field ? attributeKey(props.type, field) : undefined;
 }
 
 function toggleSort(column: ColumnDef): void {
@@ -553,7 +605,12 @@ const pinnedHeader = computed(
                 )
               "
             />
-            <TableSimulationInput v-else-if="column.field === '$simulation'" :pk="row.pk" />
+            <TableSimulationInput
+              v-else-if="column.field === '$simulation'"
+              :pk="row.pk"
+              :source="simulationSources.get(row.pk)"
+            />
+            <template v-else-if="isReplacedSource(row.pk, column.field)" />
             <div
               v-else-if="virtual || compact"
               class="flex items-center"
