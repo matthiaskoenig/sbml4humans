@@ -12,6 +12,7 @@ The report shows which element a port names, links it, and lists the ports of a 
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`PortSId`](datatypes.md#portsid) | required | the identifier by which a composition reference selects this port | [comp 3.4.3](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [portRef](#portref) | [`PortSIdRef`](datatypes.md#portsidref) | optional | the port which this reference names | [comp 3.7.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [idRef](#idref) | [`SIdRef`](datatypes.md#sidref) | optional | the element which this port names, by its identifier | [comp 3.7.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [unitRef](#unitref) | [`UnitSIdRef`](datatypes.md#unitsidref) | optional | the unit definition which this port names | [comp 3.7.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
@@ -19,6 +20,12 @@ The report shows which element a port names, links it, and lists the ports of a 
 | [sBaseRef](#sbaseref) | [`SBaseRef`](sbaseref.md) | optional | the reference which reaches from the named submodel into the model it instantiates | [comp 3.7.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The required `comp:id` names an interface port within its model. A [port reference](datatypes.md#portsidref) uses this identifier to reach the element exposed by the port.
+
+- `1020803` (error): A &lt;port&gt; object must have a value for the required attribute 'comp:id', and one, and only one, of the attributes 'comp:idRef', 'comp:unitRef', or 'comp:metaIdRef'. No other attributes from the Hierarchical Model Composition namespace are permitted on a &lt;port&gt; object.
 
 <span id="portref"></span>**portRef**
 
@@ -78,7 +85,6 @@ The report shows the chain in the inspector of the port and links the element at
 - `1010303` (error): Within &lt;model&gt; and &lt;modelDefinition&gt; objects inside an SBML document, the value of the attribute 'comp:id' on every instance of a &lt;port&gt; object must be unique across the set of all 'comp:id' attribute values of all such objects in the model.
 - `1020710` (error): Apart from the general notes and annotation subobjects permitted on all SBML objects, an SBaseRef object may only contain a single &lt;sBaseRef&gt; child.
 - `1020714` (error): Any one SBML object may only be referenced in one of the following ways: referenced by a single &lt;port&gt; object; referenced by a single &lt;deletion&gt; object; referenced by a single &lt;replacedElement&gt;; be the parent of a single &lt;replacedBy&gt; child; be referenced by one or more &lt;replacedBy&gt; objects; or be referenced by one or more &lt;replacedElement&gt; objects all using the 'deletion' attribute. Essentially, once an object has been referenced in one of these ways it cannot be referenced again.
-- `1020803` (error): A &lt;port&gt; object must have a value for the required attribute 'comp:id', and one, and only one, of the attributes 'comp:idRef', 'comp:unitRef', or 'comp:metaIdRef'. No other attributes from the Hierarchical Model Composition namespace are permitted on a &lt;port&gt; object.
 - `1020804` (error): Port definitions must be unique; that is, no two &lt;port&gt; objects in a given Model may reference the same object in that Model.
 
 ## Related elements

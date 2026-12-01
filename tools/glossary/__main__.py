@@ -1,0 +1,9 @@
+"""Generate or check the repository's glossary."""
+
+import sys
+
+from .cli import main
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

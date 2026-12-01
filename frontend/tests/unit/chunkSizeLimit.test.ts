@@ -61,6 +61,12 @@ describe("chunkSizeLimit", () => {
     expect(message).not.toContain("index.js");
   });
 
+  it("counts UTF-8 bytes rather than JavaScript characters", () => {
+    expect(
+      check([{ type: "chunk", fileName: "assets/unicode.js", code: "π".repeat(250_001) }]),
+    ).toContain("larger than 500 kB");
+  });
+
   it("takes another limit", () => {
     expect(check([chunk("assets/index.js", 2_000)], 1)).toContain("larger than 1 kB");
   });

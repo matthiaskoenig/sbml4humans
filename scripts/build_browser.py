@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
 
 
@@ -52,10 +54,82 @@ def checkout(path: Path, pin: dict[str, str]) -> None:
     run(["git", "checkout", "--detach", pin["revision"]], cwd=path)
 
 
+def antimony_patch(pin: dict[str, str]) -> Path:
+    """Verify the compatibility patch declared by the Antimony source pin."""
+    name = pin.get("patch")
+    expected = pin.get("patchSha256")
+    if not name or not expected:
+        raise ValueError(
+            "The Antimony patch requires a path and SHA-256 in browser-source.json."
+        )
+    patch = ROOT / name
+    if hashlib.sha256(patch.read_bytes()).hexdigest() != expected:
+        raise ValueError(
+            f"Antimony patch checksum differs from browser-source.json: {patch}"
+        )
+    return patch
+
+
+def source_checksum(source: Path) -> str:
+    """Hash the archived inputs, including their relative paths."""
+    if source.is_symlink() or not source.is_dir():
+        raise RuntimeError(f"Missing Antimony source overlay: {source}")
+    digest = hashlib.sha256()
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise RuntimeError(f"Unexpected entry in Antimony source overlay: {path}")
+        if path.is_file():
+            digest.update(path.relative_to(source).as_posix().encode())
+            digest.update(b"\0")
+            with path.open("rb") as file:
+                digest.update(hashlib.file_digest(file, "sha256").digest())
+    return digest.hexdigest()
+
+
+def antimony_source(checkout_path: Path, pin: dict[str, str], patch: Path) -> Path:
+    """Build from a verified patched archive while keeping the pinned checkout clean."""
+    overlay = checkout_path.with_name(
+        f"antimony-{pin['revision']}-{pin['patchSha256']}"
+    )
+    source = overlay / "source"
+    checksum = overlay / "source.sha256"
+    if overlay.exists():
+        if (
+            checksum.is_symlink()
+            or not checksum.is_file()
+            or source_checksum(source) != checksum.read_text().strip()
+        ):
+            raise RuntimeError(
+                f"The cached Antimony source overlay is modified: {overlay}"
+            )
+        return source
+
+    with tempfile.TemporaryDirectory(
+        prefix="antimony-archive-", dir=overlay.parent
+    ) as temp:
+        temporary = Path(temp)
+        archive = temporary / "source.tar"
+        run(
+            ["git", "archive", "--output", str(archive), pin["revision"]],
+            cwd=checkout_path,
+        )
+        prepared = temporary / "overlay"
+        extracted = prepared / source.name
+        extracted.mkdir(parents=True)
+        with tarfile.open(archive) as tar:
+            tar.extractall(extracted, filter="data")
+        run(["git", "apply", str(patch)], cwd=extracted)
+        (prepared / checksum.name).write_text(source_checksum(extracted) + "\n")
+        prepared.rename(overlay)
+    return source
+
+
 def snapshot() -> dict[str, object]:
     """Record reviewed source pins and SHA256 checksums of generated browser artifacts."""
+    pins = json.loads((ROOT / "browser-source.json").read_text())
+    antimony_patch(pins["antimony"])
     return {
-        "sources": json.loads((ROOT / "browser-source.json").read_text()),
+        "sources": pins,
         "parser": json.loads((ROOT / "parser-source.json").read_text()),
         "artifacts": {
             name: hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest()
@@ -67,6 +141,7 @@ def snapshot() -> dict[str, object]:
 def build(cache: Path, core: Path | None) -> None:
     """Compile all browser libraries with one pinned SDK and bounded compiler concurrency."""
     pins = json.loads((ROOT / "browser-source.json").read_text())
+    patch = antimony_patch(pins["antimony"])
     cache.mkdir(parents=True, exist_ok=True)
     sdk = cache / "emsdk"
     checkout(sdk, pins["emscripten"])
@@ -76,6 +151,7 @@ def build(cache: Path, core: Path | None) -> None:
     sources.mkdir(exist_ok=True)
     for name in ("expat", "libsbml", "antimony", "sbmlnetwork"):
         checkout(sources / name, pins[name])
+    antimony = antimony_source(sources / "antimony", pins["antimony"], patch)
     if core is None:
         core = sources / "core"
         checkout(core, json.loads((ROOT / "parser-source.json").read_text()))
@@ -118,7 +194,10 @@ def build(cache: Path, core: Path | None) -> None:
     environment["SOURCE_DATE_EPOCH"] = "0"
     environment["BROWSER_SDK_ROOT_REAL"] = str(sdk.resolve())
     environment.update(
-        BROWSER_BUILD_ROOT=str(cache), BROWSER_OUTPUT=str(OUTPUT), REPO_ROOT=str(ROOT)
+        ANTIMONY_SOURCE=str(antimony),
+        BROWSER_BUILD_ROOT=str(cache),
+        BROWSER_OUTPUT=str(OUTPUT),
+        REPO_ROOT=str(ROOT),
     )
     run(["bash", "scripts/browser/build-libraries.sh"], env=environment)
     environment.update(

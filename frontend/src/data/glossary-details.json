@@ -591,7 +591,7 @@
       "kind": "datatype",
       "label": "ID",
       "summary": "an identifier which is unique in the whole file",
-      "description": "`ID` is the identifier type of XML 1.0, which SBML takes over unchanged: `ID ::= ( letter | '_' | ':' ) NameChar*`, where a `NameChar` is a letter, a digit, `.`, `-`, `_`, `:`, a combining character or an extender, and where a letter is one of the upper and lower case letters of the Latin alphabet together with the many related characters Unicode 2.0 defines. Every value of this type lives in one namespace which spans the whole document, whatever element carries it and however deeply that element is nested, so no two elements of a file may carry the same one.\n\nThe [metaid](glossary:types/SBase/metaId) of an element is the only attribute of the core with this type, and the RDF of an [annotation](glossary:types/SBase/cvterms) names the element it describes by it. A meta id which is used twice makes the file invalid, and an annotation which names a meta id no element carries describes nothing. The report shows the meta id in the attributes of the inspector and falls back to it to name an element which has no id.",
+      "description": "An XML `ID` identifies one element in the entire SBML document. Its value has the syntax of an XML name. It can contain characters such as hyphens, periods and many Unicode letters that are unavailable in an [SId](glossary:datatypes/SId). Every element that declares an `ID` must use a distinct value, including elements in separate model definitions within the same document.\n\nCore SBML uses this type for [metaid](glossary:types/SBase/metaId). An RDF annotation with `rdf:about=\"#meta_glucose\"` refers to the element whose `metaid` is `meta_glucose`. The element can independently have the model identifier `glucose` for use in equations. An XML fragment reference matches the document-wide `ID` exactly, including its case.",
       "package": "core",
       "docs": "reference/datatypes/#id",
       "spec": {
@@ -617,6 +617,22 @@
       },
       "related": [
         "datatypes/ID"
+      ]
+    },
+    "datatypes/LocalSId": {
+      "kind": "datatype",
+      "label": "LocalSId",
+      "summary": "an identifier scoped to a reaction",
+      "description": "A `LocalSId` has the spelling rules of an [SId](glossary:datatypes/SId). A [local parameter](glossary:types/LocalParameter/id) must have a unique identifier among the local parameters of its reaction. Another reaction can declare the same identifier independently. Inside a kinetic law a local parameter takes precedence over a global parameter with the same identifier.",
+      "package": "core",
+      "docs": "reference/datatypes/#localsid",
+      "spec": {
+        "label": "core 3.1.11",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "3.1.11"
+      },
+      "related": [
+        "datatypes/SId"
       ]
     },
     "datatypes/Math": {
@@ -650,11 +666,28 @@
       "package": "report",
       "docs": "reference/datatypes/#modelhistory"
     },
+    "datatypes/PortSId": {
+      "kind": "datatype",
+      "label": "PortSId",
+      "summary": "an identifier in the model’s composition port namespace",
+      "description": "A `PortSId` follows the spelling rules of an [SId](glossary:datatypes/SId). Each [port](glossary:types/Port/id) must have a unique identifier among the ports of its model. A port can therefore expose a species called `glucose` and itself be called `glucose`. A [PortSIdRef](glossary:datatypes/PortSIdRef) selects the port.",
+      "package": "comp",
+      "docs": "reference/datatypes/#portsid",
+      "spec": {
+        "label": "comp 3.2.3",
+        "url": "https://sbml.org/documents/specifications/level-3/version-1/comp/",
+        "section": "3.2.3"
+      },
+      "related": [
+        "datatypes/SId",
+        "datatypes/PortSIdRef"
+      ]
+    },
     "datatypes/PortSIdRef": {
       "kind": "datatype",
       "label": "PortSIdRef",
       "summary": "a reference to a port of a model by its identifier",
-      "description": "The identifier of a [port](glossary:types/Port) is of the type `PortSId`, which the comp package derives from [SId](glossary:datatypes/SId): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.\n\nA [deletion](glossary:types/Deletion), a [replaced element](glossary:types/ReplacedElement), a [replaced by](glossary:types/ReplacedBy) and every link of a nested [reference](glossary:types/SBaseRef) name their element in exactly one of four ways, by port, by identifier, by unit identifier or by meta id, and a replaced element by a deletion as well; the port reference is the way which goes through the interface the other model offers instead of reaching past it. A [port](glossary:types/Port) itself has only the other three, because no port may name a port of its own model; it reaches a port of one of its parts through a nested reference. The report resolves a port reference against the ports of the model the reference reaches into and links the port; where that model is not part of the report, it stays the text the file writes.",
+      "description": "The identifier of a [port](glossary:types/Port) is of the type [PortSId](glossary:datatypes/PortSId), which the comp package derives from [SId](glossary:datatypes/SId): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.\n\nA [deletion](glossary:types/Deletion), a [replaced element](glossary:types/ReplacedElement), a [replaced by](glossary:types/ReplacedBy) and every link of a nested [reference](glossary:types/SBaseRef) name their element in exactly one of four ways, by port, by identifier, by unit identifier or by meta id, and a replaced element by a deletion as well; the port reference is the way which goes through the interface the other model offers instead of reaching past it. A [port](glossary:types/Port) itself has only the other three, because no port may name a port of its own model; it reaches a port of one of its parts through a nested reference. The report resolves a port reference against the ports of the model the reference reaches into and links the port; where that model is not part of the report, it stays the text the file writes.",
       "package": "comp",
       "docs": "reference/datatypes/#portsidref",
       "spec": {
@@ -683,7 +716,7 @@
       "kind": "datatype",
       "label": "SBOTerm",
       "summary": "the identifier of a term of the Systems Biology Ontology",
-      "description": "The pattern is fixed: `SBO:` followed by exactly seven digits, for example `SBO:0000014`. The value names a term of the Systems Biology Ontology, a controlled vocabulary of the entities, the roles, the processes and the modelling frameworks a model is built from, and it states in that vocabulary what the class of an element alone does not: that a modifier is a catalyst, that a kinetic law is Michaelis-Menten kinetics, that a parameter is a Michaelis constant. Section 5 of the specification describes how the terms are meant to be used.\n\nThe report shows the term in the attributes of the inspector and links it to its page at identifiers.org, where the label and the definition of the term are read.",
+      "description": "An `SBOTerm` is a stable accession in the Systems Biology Ontology. Its spelling is `SBO:` followed by seven decimal digits, including leading zeroes. For example, `SBO:0000014` identifies the participant role “enzyme”.\n\nAn [sboTerm](glossary:types/SBase/sbo) attribute attaches one term to an SBML element. The ontology distinguishes participant roles, mathematical expressions, modeling frameworks and other categories. The element’s class determines which category is appropriate. A term gives tools and readers a common meaning for an element even when two models use different local names.",
       "package": "core",
       "docs": "reference/datatypes/#sboterm",
       "spec": {
@@ -696,7 +729,7 @@
       "kind": "datatype",
       "label": "SId",
       "summary": "the identifier of an element inside a model",
-      "description": "The type of the [id](glossary:types/SBase/id) every element may carry: `SId ::= ( letter | '_' ) idChar*`, where an `idChar` is a letter, a digit or an underscore. The letters are the plain Latin ones, `a` to `z` and `A` to `Z`, so an identifier holds no accent, no space and no dot, and two identifiers are equal only when they match character by character: `S1` and `s1` are two different elements.\n\nAn identifier is unique within one model and not within the file, so a reaction and a species of one model cannot share one, while two models of a file may each have a species `S1`. Two further spaces of identifiers sit next to this one: the units of a model, whose identifiers are compared only against each other and against the base units of SBML and which are named by a [UnitSIdRef](glossary:datatypes/UnitSIdRef), and the local parameters of a reaction, whose identifiers are private to that reaction and hide an identifier of the model inside its kinetic law. A package may narrow a space further, as the comp package does for its ports, whose identifiers have to be unique only among the ports of their model.\n\nThe report shows the id in the first column of every table, uses it as the label of every link to the element, and builds the [primary key](glossary:concepts/pk) of the element from it.",
+      "description": "An `SId` is a case-sensitive identifier used by SBML elements and references. The first character must be an ASCII letter or underscore. Subsequent characters can also be digits. For example, `S1` and `s1` are distinct identifiers and `1S` is invalid.\n\nWithin a model, elements that share the ordinary identifier namespace must have different identifiers. A reaction and a species in that model cannot both declare `S1`. An [SIdRef](glossary:datatypes/SIdRef) uses an existing identifier to refer to its element. Several derived identifier types use the same spelling rules with their own scopes, including [UnitSId](glossary:datatypes/UnitSId) for a model’s units, [LocalSId](glossary:datatypes/LocalSId) for reaction-local parameters and [PortSId](glossary:datatypes/PortSId) for a model’s composition ports.",
       "package": "core",
       "docs": "reference/datatypes/#sid",
       "spec": {
@@ -772,11 +805,28 @@
         "distribution"
       ]
     },
+    "datatypes/UnitSId": {
+      "kind": "datatype",
+      "label": "UnitSId",
+      "summary": "an identifier in the model’s unit namespace",
+      "description": "A `UnitSId` follows the spelling rules of an [SId](glossary:datatypes/SId) and identifies a unit. Each [unit definition](glossary:types/UnitDefinition/id) must have a unique identifier among the units of its model and must respect the reserved names of SBML’s predefined units. A parameter in the same model can share the spelling of a unit identifier because the two are looked up separately.",
+      "package": "core",
+      "docs": "reference/datatypes/#unitsid",
+      "spec": {
+        "label": "core 3.1.9",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "3.1.9"
+      },
+      "related": [
+        "datatypes/SId",
+        "datatypes/UnitSIdRef"
+      ]
+    },
     "datatypes/UnitSIdRef": {
       "kind": "datatype",
       "label": "UnitSIdRef",
       "summary": "a reference to a unit by its identifier",
-      "description": "The identifiers of units live in a space of their own: the id of a [unit definition](glossary:types/UnitDefinition) is of the type `UnitSId`, which has the syntax of an [SId](glossary:datatypes/SId) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.\n\nThe report links a value which names a unit definition to that definition and renders the unit next to the identifier as a formula, the [rendered units](glossary:concepts/unitsLatex); a base unit is no element of the model, so it stays text and only its rendering is added. The units an element ends up with, declared here or inherited from the model, are the [derived units](glossary:concepts/derivedUnits) the report computes on top of this.",
+      "description": "The identifiers of units live in a space of their own: the id of a [unit definition](glossary:types/UnitDefinition) is of the type [UnitSId](glossary:datatypes/UnitSId), which has the syntax of an [SId](glossary:datatypes/SId) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.\n\nThe report links a value which names a unit definition to that definition and renders the unit next to the identifier as a formula, the [rendered units](glossary:concepts/unitsLatex); a base unit is no element of the model, so it stays text and only its rendering is added. The units an element ends up with, declared here or inherited from the model, are the [derived units](glossary:concepts/derivedUnits) the report computes on top of this.",
       "package": "core",
       "docs": "reference/datatypes/#unitsidref",
       "spec": {
@@ -837,7 +887,7 @@
       "kind": "datatype",
       "label": "double",
       "summary": "a floating point number, which may be infinite or not a number",
-      "description": "The XML Schema type `double` is the type of every numerical quantity of SBML: the size of a compartment, the initial amount of a species, the value of a parameter, the stoichiometry of a reactant. It is an IEEE 754 double precision number written as a mantissa with an optional exponent, `2`, `-0.3`, `234.234e3`, `6.02E-23`. Its value space holds three values which are no ordinary number: positive infinity, negative infinity and the value which is not a number, written `INF`, `-INF` and `NaN`.\n\nThese three are values like any other and say something a reader has to see: the upper flux bound of an unbounded reaction is `INF`, and a `NaN` is a quantity which is declared but whose number is not known. None of them is what an attribute the file leaves out means. The report shows a number with six significant digits and the unrounded value as its tooltip, an infinite value as the sign of infinity with its direction and a `NaN` as itself; [number](glossary:concepts/number) describes the three of them.",
+      "description": "SBML uses the XML Schema type `double` for quantities such as compartment sizes, initial species amounts and parameter values. It represents a number with IEEE 754 double precision. Decimal notation (`-0.3`) and scientific notation (`6.02E-23`) are both valid. Most decimal fractions are rounded to the nearest representable binary value.\n\nThe type also admits positive infinity (`INF`), negative infinity (`-INF`) and the special value `NaN`. For example, an upper flux bound of `INF` places no upper limit on the flux. These special values have their own [numeric displays](glossary:concepts/number). Each is an explicit value of the datatype. An absent attribute takes its meaning from the specification of that attribute.",
       "package": "core",
       "docs": "reference/datatypes/#double",
       "spec": {
@@ -1668,15 +1718,10 @@
           "severity": "warning",
           "message": "The value of the 'sboTerm' attribute on a <compartment> is expected to be an SBO identifier (http://www.biomodels.net/SBO/). In SBML Level 2 prior to Version 4 it is expected to refer to a participant physical type (i.e., terms derived from SBO:0000236, \"participant physical type\"); in Versions 4 and above it is expected to refer to a material entity (i.e., terms derived from SBO:0000240, \"material entity\").",
           "section": "L3V2 Section 5"
-        },
-        {
-          "id": 20517,
-          "severity": "error",
-          "message": "A Compartment object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'spatialDimensions', 'size' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Compartment object.",
-          "section": "L3V2 Section 4.5"
         }
       ],
       "attributes": [
+        "types/Compartment/id",
         "types/Compartment/spatialDimensions",
         "types/Compartment/size",
         "types/Compartment/units",
@@ -1729,6 +1774,33 @@
         "label": "latex",
         "key": "datatypes/latex"
       }
+    },
+    "types/Compartment/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier a species uses to name its compartment",
+      "description": "A species names the compartment that contains it by this identifier. In a mathematical expression the same identifier denotes the size of the compartment. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.",
+      "package": "core",
+      "docs": "reference/compartment/#id",
+      "owner": "types/Compartment",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "core 4.5.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.5.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 20517,
+          "severity": "error",
+          "message": "A Compartment object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'spatialDimensions', 'size' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Compartment object.",
+          "section": "L3V2 Section 4.5"
+        }
+      ]
     },
     "types/Compartment/size": {
       "kind": "attribute",
@@ -2893,15 +2965,10 @@
           "severity": "error",
           "message": "An <externalModelDefinition> object may have the optional SBML Level 3 Core subobjects for notes and annotation. No other subobjects from the SBML Level 3 Core namespace or the Hierarchical Model Composition namespace are permitted on an <externalModelDefinition> object.",
           "section": "L3V1 Comp V1 Section 3.3.2"
-        },
-        {
-          "id": 1020303,
-          "severity": "error",
-          "message": "An <externalModelDefinition> object must have the attributes 'comp:id' and 'comp:source', and may have the optional attributes 'comp:name', 'comp:modelRef', and 'comp:md5'. No other attributes from the Hierarchical Model Composition namespace are permitted on an <externalModelDefinition> object.",
-          "section": "L3V1 Comp V1 Section 3.3.2"
         }
       ],
       "attributes": [
+        "types/ExternalModelDefinition/id",
         "types/ExternalModelDefinition/source",
         "types/ExternalModelDefinition/modelRef",
         "types/ExternalModelDefinition/md5",
@@ -2914,6 +2981,33 @@
         "types/Submodel",
         "types/Model",
         "types/comp"
+      ]
+    },
+    "types/ExternalModelDefinition/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used to select this external model definition",
+      "description": "The required `comp:id` names the definition in the document that declares it. A [submodel](glossary:types/Submodel) uses this identifier in its model reference. The definition’s own [modelRef](glossary:types/ExternalModelDefinition/modelRef) selects the model in the external document.",
+      "package": "comp",
+      "docs": "reference/externalmodeldefinition/#id",
+      "owner": "types/ExternalModelDefinition",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "comp 3.3.2",
+        "url": "https://sbml.org/documents/specifications/level-3/version-1/comp/",
+        "section": "3.3.2"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 1020303,
+          "severity": "error",
+          "message": "An <externalModelDefinition> object must have the attributes 'comp:id' and 'comp:source', and may have the optional attributes 'comp:name', 'comp:modelRef', and 'comp:md5'. No other attributes from the Hierarchical Model Composition namespace are permitted on an <externalModelDefinition> object.",
+          "section": "L3V1 Comp V1 Section 3.3.2"
+        }
       ]
     },
     "types/ExternalModelDefinition/md5": {
@@ -3408,19 +3502,41 @@
           "severity": "warning",
           "message": "The value of the 'sboTerm' attribute on a <functionDefinition> is expected to be an SBO identifier (http://www.biomodels.net/SBO/) referring to a mathematical expression (i.e., terms derived from SBO:0000064, \"mathematical expression\").",
           "section": "L3V2 Section 5"
-        },
+        }
+      ],
+      "attributes": [
+        "types/FunctionDefinition/id",
+        "types/FunctionDefinition/math"
+      ],
+      "related": [
+        "types/Model"
+      ]
+    },
+    "types/FunctionDefinition/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used to call this function in a formula",
+      "description": "A formula calls the function by this identifier and supplies its arguments in order. Function definitions first appeared in SBML Level 2 and have required an `id` since their introduction.",
+      "package": "core",
+      "docs": "reference/functiondefinition/#id",
+      "owner": "types/FunctionDefinition",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "core 4.3.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.3.1"
+      },
+      "required": true,
+      "rules": [
         {
           "id": 20307,
           "severity": "error",
           "message": "FunctionDefinition object must have the required attribute 'id', and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a FunctionDefinition object.",
           "section": "L3V2 Section 4.3"
         }
-      ],
-      "attributes": [
-        "types/FunctionDefinition/math"
-      ],
-      "related": [
-        "types/Model"
       ]
     },
     "types/FunctionDefinition/math": {
@@ -3626,15 +3742,10 @@
           "severity": "error",
           "message": "A <GeneProduct> object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespace are permitted on a <GeneProduct>.",
           "section": "L3V1 Core Section 3.2"
-        },
-        {
-          "id": 2021203,
-          "severity": "error",
-          "message": "A <GeneProduct> object must have the required attributes 'fbc:id' and 'fbc:label' may have the optional attributes 'fbc:name' and 'fbc:associatedSpecies'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on a <GeneProduct> object.",
-          "section": "L3V1 Fbc V3 Section 3.5"
         }
       ],
       "attributes": [
+        "types/GeneProduct/id",
         "types/GeneProduct/label",
         "types/GeneProduct/associatedSpecies"
       ],
@@ -3667,6 +3778,33 @@
           "id": 2021207,
           "severity": "error",
           "message": "The attribute 'fbc:associatedSpecies' on a <GeneProduct> must be the identifier of an existing <Species> defined in the enclosing <Model>.",
+          "section": "L3V1 Fbc V3 Section 3.5"
+        }
+      ]
+    },
+    "types/GeneProduct/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used in gene product associations",
+      "description": "The required `fbc:id` names this gene product in the model. A reaction’s gene product association uses that identifier. The [label](glossary:types/GeneProduct/label) can retain the gene name used in the original reconstruction.",
+      "package": "fbc",
+      "docs": "reference/geneproduct/#id",
+      "owner": "types/GeneProduct",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "fbc v3 3.5",
+        "url": "https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1",
+        "section": "3.5"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 2021203,
+          "severity": "error",
+          "message": "A <GeneProduct> object must have the required attributes 'fbc:id' and 'fbc:label' may have the optional attributes 'fbc:name' and 'fbc:associatedSpecies'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on a <GeneProduct> object.",
           "section": "L3V1 Fbc V3 Section 3.5"
         }
       ]
@@ -4387,12 +4525,6 @@
           "section": "L2V5 Section 4.9.4"
         },
         {
-          "id": 21172,
-          "severity": "error",
-          "message": "A LocalParameter object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a LocalParameter object.",
-          "section": "L3V2 Section 4.11"
-        },
-        {
           "id": 21173,
           "severity": "error",
           "message": "The 'id' attribute of a <localParameter> object must not be the same as the 'species' attribute of any <speciesReference> in the same <reaction>.",
@@ -4400,6 +4532,7 @@
         }
       ],
       "attributes": [
+        "types/LocalParameter/id",
         "types/LocalParameter/value",
         "types/LocalParameter/units",
         "types/LocalParameter/unitsLatex",
@@ -4423,6 +4556,33 @@
         "label": "latex",
         "key": "datatypes/latex"
       }
+    },
+    "types/LocalParameter/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier of the parameter within its reaction",
+      "description": "The kinetic law reads this parameter by its identifier. Two reactions can each define a local parameter called `k` and give it a different value. Levels 1 and 2 write a local parameter as a `parameter` inside the kinetic law, with the identifier in `name` at Level 1 and in `id` at Level 2. Level 3 writes `localParameter` with an `id`.",
+      "package": "core",
+      "docs": "reference/localparameter/#id",
+      "owner": "types/LocalParameter",
+      "type": {
+        "label": "LocalSId",
+        "key": "datatypes/LocalSId"
+      },
+      "spec": {
+        "label": "core 4.11.6",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.11.6"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 21172,
+          "severity": "error",
+          "message": "A LocalParameter object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a LocalParameter object.",
+          "section": "L3V2 Section 4.11"
+        }
+      ]
     },
     "types/LocalParameter/units": {
       "kind": "attribute",
@@ -4495,7 +4655,7 @@
       "kind": "type",
       "label": "Model",
       "summary": "the container of everything a model is made of",
-      "description": "The model holds the lists of every element: the function definitions, the unit definitions, the compartments, the species, the parameters, the initial assignments, the rules, the constraints, the reactions and the events. It also sets the units which the elements inherit when they do not declare their own, in particular the unit of time, which exists nowhere else.\n\nThe report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector.",
+      "description": "The model holds the lists of every element: the function definitions, the unit definitions, the compartments, the species, the parameters, the initial assignments, the rules, the constraints, the reactions and the events. It also sets the units which the elements inherit when they do not declare their own, in particular the unit of time, which exists nowhere else.\n\nThe report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector. The [model kind](glossary:concepts/modelKind) distinguishes the main model of the document from a model definition in a composition.",
       "package": "core",
       "docs": "reference/model/",
       "spec": {
@@ -5782,12 +5942,6 @@
           "section": "L3V1 Core, Section 3.2"
         },
         {
-          "id": 2020503,
-          "severity": "error",
-          "message": "An <objective> object must have the required attributes 'fbc:id' and 'fbc:type' and may have the optional attribute 'fbc:name'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on an <objective> object.",
-          "section": "L3V1 Fbc V3, Section 3.6"
-        },
-        {
           "id": 2020506,
           "severity": "error",
           "message": "An <objective> object must have one and only one instance of the <listOfFluxObjectives> object.",
@@ -5795,6 +5949,7 @@
         }
       ],
       "attributes": [
+        "types/Objective/id",
         "types/Objective/type",
         "types/Objective/listOfFluxObjectives"
       ],
@@ -5802,6 +5957,33 @@
         "types/Reaction",
         "types/Parameter",
         "types/fbc"
+      ]
+    },
+    "types/Objective/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used to select this flux objective function",
+      "description": "The required `fbc:id` distinguishes this objective from other objectives in the model. The `fbc:activeObjective` attribute on the list of objectives names the one to optimize.",
+      "package": "fbc",
+      "docs": "reference/objective/#id",
+      "owner": "types/Objective",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "fbc v3 3.6",
+        "url": "https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1",
+        "section": "3.6"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 2020503,
+          "severity": "error",
+          "message": "An <objective> object must have the required attributes 'fbc:id' and 'fbc:type' and may have the optional attribute 'fbc:name'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on an <objective> object.",
+          "section": "L3V1 Fbc V3, Section 3.6"
+        }
       ]
     },
     "types/Objective/listOfFluxObjectives": {
@@ -6124,15 +6306,10 @@
           "severity": "warning",
           "message": "The value of the 'sboTerm' attribute on a <parameter> is expected to be an SBO identifier (http://www.biomodels.net/SBO/) referring to a quantitative parameter defined in SBO (i.e., terms derived from SBO:0000002, \"quantitative systems description parameter\").",
           "section": "L3V2 Section 5"
-        },
-        {
-          "id": 20706,
-          "severity": "error",
-          "message": "A Parameter object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Parameter object.",
-          "section": "L3V2 Section 4.7"
         }
       ],
       "attributes": [
+        "types/Parameter/id",
         "types/Parameter/value",
         "types/Parameter/units",
         "types/Parameter/unitsLatex",
@@ -6184,6 +6361,33 @@
         "label": "latex",
         "key": "datatypes/latex"
       }
+    },
+    "types/Parameter/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used to read or assign this model parameter",
+      "description": "A formula uses the identifier to read the parameter value. An initial assignment, a rule or an event assignment can name the parameter by the same identifier, subject to its [constant](glossary:types/Parameter/constant) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.",
+      "package": "core",
+      "docs": "reference/parameter/#id",
+      "owner": "types/Parameter",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "core 4.7.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.7.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 20706,
+          "severity": "error",
+          "message": "A Parameter object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Parameter object.",
+          "section": "L3V2 Section 4.7"
+        }
+      ]
     },
     "types/Parameter/units": {
       "kind": "attribute",
@@ -6302,12 +6506,6 @@
           "section": "L3V1 Comp V1 Section 3.7.1"
         },
         {
-          "id": 1020803,
-          "severity": "error",
-          "message": "A <port> object must have a value for the required attribute 'comp:id', and one, and only one, of the attributes 'comp:idRef', 'comp:unitRef', or 'comp:metaIdRef'. No other attributes from the Hierarchical Model Composition namespace are permitted on a <port> object.",
-          "section": "L3V1 Comp V1 Section 3.4.3"
-        },
-        {
           "id": 1020804,
           "severity": "error",
           "message": "Port definitions must be unique; that is, no two <port> objects in a given Model may reference the same object in that Model.",
@@ -6315,6 +6513,7 @@
         }
       ],
       "attributes": [
+        "types/Port/id",
         "types/Port/portRef",
         "types/Port/idRef",
         "types/Port/unitRef",
@@ -6325,6 +6524,33 @@
         "types/Submodel",
         "types/Model",
         "types/comp"
+      ]
+    },
+    "types/Port/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier by which a composition reference selects this port",
+      "description": "The required `comp:id` names an interface port within its model. A [port reference](glossary:datatypes/PortSIdRef) uses this identifier to reach the element exposed by the port.",
+      "package": "comp",
+      "docs": "reference/port/#id",
+      "owner": "types/Port",
+      "type": {
+        "label": "PortSId",
+        "key": "datatypes/PortSId"
+      },
+      "spec": {
+        "label": "comp 3.4.3",
+        "url": "https://sbml.org/documents/specifications/level-3/version-1/comp/",
+        "section": "3.4.3"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 1020803,
+          "severity": "error",
+          "message": "A <port> object must have a value for the required attribute 'comp:id', and one, and only one, of the attributes 'comp:idRef', 'comp:unitRef', or 'comp:metaIdRef'. No other attributes from the Hierarchical Model Composition namespace are permitted on a <port> object.",
+          "section": "L3V1 Comp V1 Section 3.4.3"
+        }
       ]
     },
     "types/Port/idRef": {
@@ -6627,15 +6853,10 @@
           "severity": "error",
           "message": "A <qualitativeSpecies> object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespaces are permitted on a <qualitativeSpecies>.",
           "section": "L3V1 Qual V1 Section 3.5"
-        },
-        {
-          "id": 3020303,
-          "severity": "error",
-          "message": "A <qualitativeSpecies> object must have the required attributes 'qual:id', 'qual:compartment' and 'qual:constant', and may have the optional attributes 'qual:name', 'qual:initialLevel' and 'qual:maxLevel'. No other attributes from the SBML Level 3 Qualitative Models namespace are permitted on a <qualitativeSpecies> object.",
-          "section": "L3V1 Qual V1 Section 3.5"
         }
       ],
       "attributes": [
+        "types/QualitativeSpecies/id",
         "types/QualitativeSpecies/compartment",
         "types/QualitativeSpecies/constant",
         "types/QualitativeSpecies/initialLevel",
@@ -6718,6 +6939,33 @@
           "severity": "error",
           "message": "The <qualitativeSpecies> referred to by the attribute 'qual:qualitativeSpecies' in an <output> object must have the value of its 'qual:constant' attribute set to 'false'.",
           "section": "L3V1 Qual V1 Section 3.6.2"
+        }
+      ]
+    },
+    "types/QualitativeSpecies/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier by which transitions select this qualitative species",
+      "description": "The required `qual:id` identifies this qualitative species in the model. A transition input or output uses it to select the species whose level the transition reads or updates.",
+      "package": "qual",
+      "docs": "reference/qualitativespecies/#id",
+      "owner": "types/QualitativeSpecies",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "qual 3.5",
+        "url": "https://sbml.org/documents/specifications/level-3/version-1/qual/",
+        "section": "3.5"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 3020303,
+          "severity": "error",
+          "message": "A <qualitativeSpecies> object must have the required attributes 'qual:id', 'qual:compartment' and 'qual:constant', and may have the optional attributes 'qual:name', 'qual:initialLevel' and 'qual:maxLevel'. No other attributes from the SBML Level 3 Qualitative Models namespace are permitted on a <qualitativeSpecies> object.",
+          "section": "L3V1 Qual V1 Section 3.5"
         }
       ]
     },
@@ -6972,15 +7220,10 @@
           "severity": "error",
           "message": "A <reaction> object may contain at most one of each of the following elements: <listOfReactants>, <listOfProducts>, <listOfModifiers>, and <kineticLaw>.",
           "section": "L3V2 Section 4.11"
-        },
-        {
-          "id": 21110,
-          "severity": "error",
-          "message": "A <reaction> object must have the required attributes 'id' and 'reversible', and may have the optional attributes 'metaid', 'sboTerm', 'name' and 'compartment'. For SBML Level 3 Version 1 documents only, 'fast' is additionally required. No other attributes from the SBML Level 3 Core namespace are permitted on a Reaction object.",
-          "section": "L3V2 Section 4.11"
         }
       ],
       "attributes": [
+        "types/Reaction/id",
         "types/Reaction/reversible",
         "types/Reaction/fast",
         "types/Reaction/compartment",
@@ -7267,6 +7510,33 @@
           "severity": "error",
           "message": "When the value of the <Model>s 'fbc:strict' attribute is 'true', the <Parameter> object referred to by the attribute 'fbc:lowerFluxBound' must be less than or equal to the value of the <Parameter> object referred to by the attribute 'fbc:upperFluxBound' .",
           "section": "L3V1 Fbc V3 Section 3.3"
+        }
+      ]
+    },
+    "types/Reaction/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier of this reaction in the model",
+      "description": "The identifier distinguishes reactions even when they have the same reactants and products. In Level 3 a mathematical expression can use it to read the reaction rate. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.",
+      "package": "core",
+      "docs": "reference/reaction/#id",
+      "owner": "types/Reaction",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "core 4.11.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.11.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 21110,
+          "severity": "error",
+          "message": "A <reaction> object must have the required attributes 'id' and 'reversible', and may have the optional attributes 'metaid', 'sboTerm', 'name' and 'compartment'. For SBML Level 3 Version 1 documents only, 'fast' is additionally required. No other attributes from the SBML Level 3 Core namespace are permitted on a Reaction object.",
+          "section": "L3V2 Section 4.11"
         }
       ]
     },
@@ -8383,7 +8653,7 @@
       "kind": "type",
       "label": "SBase",
       "summary": "the attributes every element of an SBML model carries",
-      "description": "Almost every object of an SBML model derives from the abstract type `SBase`, which carries the identifier, the name, the term of the Systems Biology Ontology and the two places for annotation: the notes for human readers and the annotation for machine readable metadata. An element type adds its own attributes on top of these, and may make an inherited attribute required, for example the identifier of a species. The lists which hold the elements derive from `SBase` as well, and a [list](glossary:types/ListOf) which states one of these attributes is an element of the report.\n\nThe report shows these attributes for every element: the id and the name in the first two columns of every table, the meta id and the SBO term in the attributes of the inspector, the notes, the annotations and the history in its last section, and the XML behind the button of its header.",
+      "description": "Almost every object of an SBML model derives from the abstract type `SBase`, which carries the identifier, the name, the term of the Systems Biology Ontology and the two places for annotation: the notes for human readers and the annotation for machine readable metadata. An element type adds its own attributes on top of these, and may make an inherited attribute required, for example the identifier of a species. The lists which hold the elements derive from `SBase` as well, and a [list](glossary:types/ListOf) which states one of these attributes is an element of the report.\n\nThe report groups elements by their [SBML type](glossary:concepts/sbmlType). It shows the shared attributes for every element: the id and the name in the first two columns of every table, the meta id and the SBO term in the attributes of the inspector, the notes, the annotations and the history in its last section, and the XML behind the button of its header.",
       "package": "core",
       "docs": "reference/sbase/",
       "spec": {
@@ -9102,15 +9372,10 @@
           "severity": "warning",
           "message": "The value of the 'sboTerm' attribute on a <species> is expected to be an SBO identifier (http://www.biomodels.net/SBO/). In SBML Level 2 prior to Version 4 it is expected to refer to a participant physical type (i.e., terms derived from SBO:0000236, \"participant physical type\"); in Versions 4 and above it is expected to refer to a material entity (i.e., terms derived from SBO:0000240, \"material entity\").",
           "section": "L3V2 Section 5"
-        },
-        {
-          "id": 20623,
-          "severity": "error",
-          "message": "A Species object must have the required attributes 'id', 'compartment', 'hasOnlySubstanceUnits', 'boundaryCondition' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'initialAmount', 'initialConcentration', 'substanceUnits' and 'conversionFactor'. No other attributes from the SBML Level 3 Core namespace are permitted on a Species object.",
-          "section": "L3V2 Section 4.6"
         }
       ],
       "attributes": [
+        "types/Species/id",
         "types/Species/compartment",
         "types/Species/initialAmount",
         "types/Species/initialConcentration",
@@ -9392,6 +9657,33 @@
         "section": "4.6.5"
       },
       "required": true
+    },
+    "types/Species/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier that reactions and formulas use for this species",
+      "description": "A reaction uses this identifier to name the species among its reactants, products or modifiers. In a formula the identifier denotes the species quantity, an amount or a concentration according to its [hasOnlySubstanceUnits](glossary:types/Species/hasOnlySubstanceUnits) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.",
+      "package": "core",
+      "docs": "reference/species/#id",
+      "owner": "types/Species",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "core 4.6.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.6.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 20623,
+          "severity": "error",
+          "message": "A Species object must have the required attributes 'id', 'compartment', 'hasOnlySubstanceUnits', 'boundaryCondition' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'initialAmount', 'initialConcentration', 'substanceUnits' and 'conversionFactor'. No other attributes from the SBML Level 3 Core namespace are permitted on a Species object.",
+          "section": "L3V2 Section 4.6"
+        }
+      ]
     },
     "types/Species/initialAmount": {
       "kind": "attribute",
@@ -9679,15 +9971,10 @@
           "severity": "error",
           "message": "A <submodel> object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespace are permitted on a <submodel> object.",
           "section": "L3V1 Core Section 3.2"
-        },
-        {
-          "id": 1020607,
-          "severity": "error",
-          "message": "A <submodel> object must have the attributes 'comp:id' and 'comp:modelRef' because they are required, and may also have the optional attributes 'comp:name', 'comp:timeConversionFactor, and/or 'comp:extentConversionFactor'. No other attributes from the Hierarchical Model Composition namespace are permitted on a <submodel> object.",
-          "section": "L3V1 Comp V1 Section 3.5"
         }
       ],
       "attributes": [
+        "types/Submodel/id",
         "types/Submodel/modelRef",
         "types/Submodel/timeConversionFactor",
         "types/Submodel/extentConversionFactor",
@@ -9731,6 +10018,33 @@
           "severity": "error",
           "message": "The value of a 'comp:extentConversionFactor' attribute on a given <submodel> object must be the identifier of a <parameter> object defined in the same Model containing the <submodel>.",
           "section": "L3V1 Comp V1 Section 3.5.1"
+        }
+      ]
+    },
+    "types/Submodel/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier of this model instance in its containing model",
+      "description": "The required `comp:id` identifies this particular instance. Two submodels can share a [modelRef](glossary:types/Submodel/modelRef) while using different identifiers, so a replacement can say which instance it applies to.",
+      "package": "comp",
+      "docs": "reference/submodel/#id",
+      "owner": "types/Submodel",
+      "type": {
+        "label": "SId",
+        "key": "datatypes/SId"
+      },
+      "spec": {
+        "label": "comp 3.5.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-1/comp/",
+        "section": "3.5.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 1020607,
+          "severity": "error",
+          "message": "A <submodel> object must have the attributes 'comp:id' and 'comp:modelRef' because they are required, and may also have the optional attributes 'comp:name', 'comp:timeConversionFactor, and/or 'comp:extentConversionFactor'. No other attributes from the Hierarchical Model Composition namespace are permitted on a <submodel> object.",
+          "section": "L3V1 Comp V1 Section 3.5"
         }
       ]
     },
@@ -10307,7 +10621,7 @@
         {
           "id": 1520308,
           "severity": "error",
-          "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' or 'range'.",
+          "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' ,'range' or 'coefficientOfVariation'.",
           "section": "L3V1 Distrib V1 Section"
         }
       ]
@@ -10556,7 +10870,7 @@
         {
           "id": 1520308,
           "severity": "error",
-          "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' or 'range'.",
+          "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' ,'range' or 'coefficientOfVariation'.",
           "section": "L3V1 Distrib V1 Section"
         }
       ]
@@ -10888,15 +11202,10 @@
           "severity": "error",
           "message": "The value of the 'id' attribute in a <unitDefinition> must be of type 'UnitSId' and not be identical to any unit predefined in SBML.",
           "section": "L3V2 Section 4.4.2"
-        },
-        {
-          "id": 20419,
-          "severity": "error",
-          "message": "A UnitDefinition object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a UnitDefinition object.",
-          "section": "L3V2 Section 4.4"
         }
       ],
       "attributes": [
+        "types/UnitDefinition/id",
         "types/UnitDefinition/listOfUnits",
         "types/UnitDefinition/unitsLatex"
       ],
@@ -10905,6 +11214,33 @@
         "types/Compartment",
         "types/Species",
         "types/Parameter"
+      ]
+    },
+    "types/UnitDefinition/id": {
+      "kind": "attribute",
+      "label": "id",
+      "summary": "the identifier used to declare a quantity in these units",
+      "description": "A units attribute such as [substanceUnits](glossary:types/Species/substanceUnits) uses this identifier to select the unit definition. The model reserves a separate namespace for units. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.",
+      "package": "core",
+      "docs": "reference/unitdefinition/#id",
+      "owner": "types/UnitDefinition",
+      "type": {
+        "label": "UnitSId",
+        "key": "datatypes/UnitSId"
+      },
+      "spec": {
+        "label": "core 4.4.1",
+        "url": "https://sbml.org/documents/specifications/level-3/version-2/core/",
+        "section": "4.4.1"
+      },
+      "required": true,
+      "rules": [
+        {
+          "id": 20419,
+          "severity": "error",
+          "message": "A UnitDefinition object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a UnitDefinition object.",
+          "section": "L3V2 Section 4.4"
+        }
       ]
     },
     "types/UnitDefinition/listOfUnits": {

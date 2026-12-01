@@ -10,9 +10,16 @@ The report shows the body of the function as rendered mathematics, in the table 
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier used to call this function in a formula | [core 4.3.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [math](#math) | [`Math`](datatypes.md#math) | optional | the formula of the function, with its arguments | [core 4.3.2](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+A formula calls the function by this identifier and supplies its arguments in order. Function definitions first appeared in SBML Level 2 and have required an `id` since their introduction.
+
+- `20307` (error): FunctionDefinition object must have the required attribute 'id', and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a FunctionDefinition object.
 
 <span id="math"></span>**math**
 
@@ -31,7 +38,6 @@ Default: the function has no mathematical meaning in SBML core.
 ## Validation rules
 
 - `10702` (warning): The value of the 'sboTerm' attribute on a &lt;functionDefinition&gt; is expected to be an SBO identifier (http://www.biomodels.net/SBO/) referring to a mathematical expression (i.e., terms derived from SBO:0000064, "mathematical expression").
-- `20307` (error): FunctionDefinition object must have the required attribute 'id', and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a FunctionDefinition object.
 
 ## Related elements
 

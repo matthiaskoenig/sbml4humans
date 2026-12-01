@@ -8,3 +8,9 @@ declare const __APP_COMMIT__: string;
 // eslint-disable-next-line no-var
 declare var __SBML4HUMANS_READ_WASM__:
   ((url: string) => Promise<Uint8Array<ArrayBuffer>>) | undefined;
+
+/** This glossary must remain a separately emitted JSON asset at every size. */
+declare module "*?url&no-inline" {
+  const url: string;
+  export default url;
+}

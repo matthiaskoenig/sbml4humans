@@ -65,7 +65,7 @@ test.describe("the help dialog", () => {
     await page.goBack();
     await expect.poll(() => query(page, "help")).toBeNull();
     await expect(page.getByTestId("help-dialog")).toBeHidden();
-    expect(query(page, "pk")).toBe(pk);
+    await expect.poll(() => query(page, "pk")).toBe(pk);
   });
 
   test("escape closes the dialog and returns the focus to the label which opened it", async ({
@@ -185,7 +185,7 @@ test.describe("the help dialog", () => {
 
     await header.getByTestId("sort-button").click();
     await expect(header).toHaveAttribute("aria-sort", "ascending");
-    expect(query(page, "help")).toBeNull();
+    await expect.poll(() => query(page, "help")).toBeNull();
 
     // the icon is transparent until the header is hovered or carries the focus, as a user would
     // find it, and only then is it the target a click reaches
@@ -240,7 +240,10 @@ test.describe("the help dialog", () => {
     // explains the column instead of sorting it
     await header.hover();
     const currentHelp = (await header.getByTestId("help-button").boundingBox())!;
-    await page.mouse.click(currentHelp.x - 5, currentHelp.y + currentHelp.height / 2 + 5);
+    await page.mouse.click(
+      currentHelp.x + currentHelp.width + 2,
+      currentHelp.y + currentHelp.height / 2 + 5,
+    );
     await expect(page.getByTestId("help-dialog")).toBeVisible();
     await expect.poll(() => query(page, "help")).toBe("types/Species/compartment");
     await expect(header).toHaveAttribute("aria-sort", "none");

@@ -113,9 +113,9 @@ label = "double"
 spec = { doc = "l3v2", section = "3.1.5" }
 summary = "a floating point number, which may be infinite or not a number"
 description = """
-The XML Schema type `double` is the type of every numerical quantity of SBML: the size of a compartment, the initial amount of a species, the value of a parameter, the stoichiometry of a reactant. It is an IEEE 754 double precision number written as a mantissa with an optional exponent, `2`, `-0.3`, `234.234e3`, `6.02E-23`. Its value space holds three values which are no ordinary number: positive infinity, negative infinity and the value which is not a number, written `INF`, `-INF` and `NaN`.
+SBML uses the XML Schema type `double` for quantities such as compartment sizes, initial species amounts and parameter values. It represents a number with IEEE 754 double precision. Decimal notation (`-0.3`) and scientific notation (`6.02E-23`) are both valid. Most decimal fractions are rounded to the nearest representable binary value.
 
-These three are values like any other and say something a reader has to see: the upper flux bound of an unbounded reaction is `INF`, and a `NaN` is a quantity which is declared but whose number is not known. None of them is what an attribute the file leaves out means. The report shows a number with six significant digits and the unrounded value as its tooltip, an infinite value as the sign of infinity with its direction and a `NaN` as itself; [number](concepts.md#number) describes the three of them.
+The type also admits positive infinity (`INF`), negative infinity (`-INF`) and the special value `NaN`. For example, an upper flux bound of `INF` places no upper limit on the flux. These special values have their own [numeric displays](concepts.md#number). Each is an explicit value of the datatype. An absent attribute takes its meaning from the specification of that attribute.
 """
 related = ["integer"]
 
@@ -124,9 +124,9 @@ label = "ID"
 spec = { doc = "l3v2", section = "3.1.6" }
 summary = "an identifier which is unique in the whole file"
 description = """
-`ID` is the identifier type of XML 1.0, which SBML takes over unchanged: `ID ::= ( letter | '_' | ':' ) NameChar*`, where a `NameChar` is a letter, a digit, `.`, `-`, `_`, `:`, a combining character or an extender, and where a letter is one of the upper and lower case letters of the Latin alphabet together with the many related characters Unicode 2.0 defines. Every value of this type lives in one namespace which spans the whole document, whatever element carries it and however deeply that element is nested, so no two elements of a file may carry the same one.
+An XML `ID` identifies one element in the entire SBML document. Its value has the syntax of an XML name. It can contain characters such as hyphens, periods and many Unicode letters that are unavailable in an [SId](#sid). Every element that declares an `ID` must use a distinct value, including elements in separate model definitions within the same document.
 
-The [metaid](sbase.md#metaid) of an element is the only attribute of the core with this type, and the RDF of an [annotation](sbase.md#annotations) names the element it describes by it. A meta id which is used twice makes the file invalid, and an annotation which names a meta id no element carries describes nothing. The report shows the meta id in the attributes of the inspector and falls back to it to name an element which has no id.
+Core SBML uses this type for [metaid](sbase.md#metaid). An RDF annotation with `rdf:about="#meta_glucose"` refers to the element whose `metaid` is `meta_glucose`. The element can independently have the model identifier `glucose` for use in equations. An XML fragment reference matches the document-wide `ID` exactly, including its case.
 """
 related = ["SId"]
 
@@ -135,11 +135,9 @@ label = "SId"
 spec = { doc = "l3v2", section = "3.1.7" }
 summary = "the identifier of an element inside a model"
 description = """
-The type of the [id](sbase.md#id) every element may carry: `SId ::= ( letter | '_' ) idChar*`, where an `idChar` is a letter, a digit or an underscore. The letters are the plain Latin ones, `a` to `z` and `A` to `Z`, so an identifier holds no accent, no space and no dot, and two identifiers are equal only when they match character by character: `S1` and `s1` are two different elements.
+An `SId` is a case-sensitive identifier used by SBML elements and references. The first character must be an ASCII letter or underscore. Subsequent characters can also be digits. For example, `S1` and `s1` are distinct identifiers and `1S` is invalid.
 
-An identifier is unique within one model and not within the file, so a reaction and a species of one model cannot share one, while two models of a file may each have a species `S1`. Two further spaces of identifiers sit next to this one: the units of a model, whose identifiers are compared only against each other and against the base units of SBML and which are named by a [UnitSIdRef](#unitsidref), and the local parameters of a reaction, whose identifiers are private to that reaction and hide an identifier of the model inside its kinetic law. A package may narrow a space further, as the comp package does for its ports, whose identifiers have to be unique only among the ports of their model.
-
-The report shows the id in the first column of every table, uses it as the label of every link to the element, and builds the [primary key](concepts.md#primary-key) of the element from it.
+Within a model, elements that share the ordinary identifier namespace must have different identifiers. A reaction and a species in that model cannot both declare `S1`. An [SIdRef](#sidref) uses an existing identifier to refer to its element. Several derived identifier types use the same spelling rules with their own scopes, including [UnitSId](#unitsid) for a model’s units, [LocalSId](#localsid) for reaction-local parameters and [PortSId](#portsid) for a model’s composition ports.
 """
 related = ["SIdRef", "ID"]
 
@@ -154,25 +152,43 @@ The report resolves every reference of a model against the elements of that mode
 """
 related = ["SId", "UnitSIdRef"]
 
+[datatypes.UnitSId]
+label = "UnitSId"
+spec = { doc = "l3v2", section = "3.1.9" }
+summary = "an identifier in the model’s unit namespace"
+description = """
+A `UnitSId` follows the spelling rules of an [SId](#sid) and identifies a unit. Each [unit definition](unitdefinition.md#id) must have a unique identifier among the units of its model and must respect the reserved names of SBML’s predefined units. A parameter in the same model can share the spelling of a unit identifier because the two are looked up separately.
+"""
+related = ["SId", "UnitSIdRef"]
+
 [datatypes.UnitSIdRef]
 label = "UnitSIdRef"
 spec = { doc = "l3v2", section = "3.1.10" }
 summary = "a reference to a unit by its identifier"
 description = """
-The identifiers of units live in a space of their own: the id of a [unit definition](unitdefinition.md) is of the type `UnitSId`, which has the syntax of an [SId](#sid) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.
+The identifiers of units live in a space of their own: the id of a [unit definition](unitdefinition.md) is of the type [UnitSId](#unitsid), which has the syntax of an [SId](#sid) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.
 
 The report links a value which names a unit definition to that definition and renders the unit next to the identifier as a formula, the [rendered units](concepts.md#rendered-units); a base unit is no element of the model, so it stays text and only its rendering is added. The units an element ends up with, declared here or inherited from the model, are the [derived units](concepts.md#derived-units) the report computes on top of this.
 """
 related = ["SIdRef"]
+
+[datatypes.LocalSId]
+label = "LocalSId"
+spec = { doc = "l3v2", section = "3.1.11" }
+summary = "an identifier scoped to a reaction"
+description = """
+A `LocalSId` has the spelling rules of an [SId](#sid). A [local parameter](localparameter.md#id) must have a unique identifier among the local parameters of its reaction. Another reaction can declare the same identifier independently. Inside a kinetic law a local parameter takes precedence over a global parameter with the same identifier.
+"""
+related = ["SId"]
 
 [datatypes.SBOTerm]
 label = "SBOTerm"
 spec = { doc = "l3v2", section = "3.1.12" }
 summary = "the identifier of a term of the Systems Biology Ontology"
 description = """
-The pattern is fixed: `SBO:` followed by exactly seven digits, for example `SBO:0000014`. The value names a term of the Systems Biology Ontology, a controlled vocabulary of the entities, the roles, the processes and the modelling frameworks a model is built from, and it states in that vocabulary what the class of an element alone does not: that a modifier is a catalyst, that a kinetic law is Michaelis-Menten kinetics, that a parameter is a Michaelis constant. Section 5 of the specification describes how the terms are meant to be used.
+An `SBOTerm` is a stable accession in the Systems Biology Ontology. Its spelling is `SBO:` followed by seven decimal digits, including leading zeroes. For example, `SBO:0000014` identifies the participant role “enzyme”.
 
-The report shows the term in the attributes of the inspector and links it to its page at identifiers.org, where the label and the definition of the term are read.
+An [sboTerm](sbase.md#sboterm) attribute attaches one term to an SBML element. The ontology distinguishes participant roles, mathematical expressions, modeling frameworks and other categories. The element’s class determines which category is appropriate. A term gives tools and readers a common meaning for an element even when two models use different local names.
 """
 
 [datatypes.XHTML]
@@ -242,7 +258,7 @@ summary = "the attributes every element of an SBML model carries"
 description = """
 Almost every object of an SBML model derives from the abstract type `SBase`, which carries the identifier, the name, the term of the Systems Biology Ontology and the two places for annotation: the notes for human readers and the annotation for machine readable metadata. An element type adds its own attributes on top of these, and may make an inherited attribute required, for example the identifier of a species. The lists which hold the elements derive from `SBase` as well, and a [list](listof.md) which states one of these attributes is an element of the report.
 
-The report shows these attributes for every element: the id and the name in the first two columns of every table, the meta id and the SBO term in the attributes of the inspector, the notes, the annotations and the history in its last section, and the XML behind the button of its header.
+The report groups elements by their [SBML type](concepts.md#sbml-type). It shows the shared attributes for every element: the id and the name in the first two columns of every table, the meta id and the SBO term in the attributes of the inspector, the notes, the annotations and the history in its last section, and the XML behind the button of its header.
 """
 
 [types.SBase.attributes.id]
@@ -439,7 +455,7 @@ summary = "the container of everything a model is made of"
 description = """
 The model holds the lists of every element: the function definitions, the unit definitions, the compartments, the species, the parameters, the initial assignments, the rules, the constraints, the reactions and the events. It also sets the units which the elements inherit when they do not declare their own, in particular the unit of time, which exists nowhere else.
 
-The report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector.
+The report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector. The [model kind](concepts.md#model-kind) distinguishes the main model of the document from a model definition in a composition.
 """
 related = ["SBMLDocument", "Compartment", "Species", "Parameter", "Reaction"]
 
@@ -770,7 +786,7 @@ The report shows the list as the section "Events" of the report.
 label = "FunctionDefinition"
 package = "core"
 spec = { doc = "l3v2", section = "4.3" }
-rules = [10702, 20307]
+rules = [10702]
 summary = "a named function which the mathematics of the model can call"
 description = """
 A function definition gives a name to a formula with arguments, so that a rate law which appears in many reactions is written once. The capabilities are deliberately limited: a function may only use its own arguments and other functions, it cannot read a species or a parameter, and it cannot call itself.
@@ -778,6 +794,17 @@ A function definition gives a name to a formula with arguments, so that a rate l
 The report shows the body of the function as rendered mathematics, in the table and in the inspector.
 """
 related = ["Model"]
+
+[types.FunctionDefinition.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.3.1" }
+required = true
+rules = [20307]
+summary = "the identifier used to call this function in a formula"
+description = """
+A formula calls the function by this identifier and supplies its arguments in order. Function definitions first appeared in SBML Level 2 and have required an `id` since their introduction.
+"""
 
 [types.FunctionDefinition.attributes.math]
 label = "math"
@@ -797,7 +824,7 @@ The report renders the formula and shows it in the column "math" and in the insp
 label = "UnitDefinition"
 package = "core"
 spec = { doc = "l3v2", section = "4.4" }
-rules = [10302, 20401, 20419]
+rules = [10302, 20401]
 summary = "a named unit built from the base units of SBML"
 description = """
 A unit definition composes a unit from base units, each raised to an exponent, scaled by a power of ten and multiplied by a factor; "millimole per litre per second" is such a product. Its identifier can then be used wherever a model declares units. Unit definitions are optional and a model has to be numerically consistent without them, but they let a reader and a tool check what the numbers mean.
@@ -805,6 +832,17 @@ A unit definition composes a unit from base units, each raised to an exponent, s
 The report renders every unit definition as a formula, in the table and in the inspector, and lists the units it is built from in the inspector.
 """
 related = ["Model", "Compartment", "Species", "Parameter"]
+
+[types.UnitDefinition.attributes.id]
+label = "id"
+type = "UnitSId"
+spec = { doc = "l3v2", section = "4.4.1" }
+required = true
+rules = [20419]
+summary = "the identifier used to declare a quantity in these units"
+description = """
+A units attribute such as [substanceUnits](species.md#substanceunits) uses this identifier to select the unit definition. The model reserves a separate namespace for units. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+"""
 
 [types.UnitDefinition.attributes.listOfUnits]
 label = "listOfUnits"
@@ -835,7 +873,7 @@ The rendered unit is the column "units" of the table of unit definitions and the
 label = "Compartment"
 package = "core"
 spec = { doc = "l3v2", section = "4.5" }
-rules = [10712, 20517]
+rules = [10712]
 summary = "a bounded space in which species are located"
 description = """
 A compartment is the place where something is: a cell, an organelle, a membrane, the extracellular space. Every species of a model has to be located in one, which is why a model with species always has at least one compartment. A compartment does not have to correspond to a physical structure, it is whatever the model treats as one well mixed space.
@@ -843,6 +881,17 @@ A compartment is the place where something is: a cell, an organelle, a membrane,
 The report shows the size of a compartment, the units of that size and the units it derives, and links the species which are located in it.
 """
 related = ["Model", "Species", "UnitDefinition"]
+
+[types.Compartment.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.5.1" }
+required = true
+rules = [20517]
+summary = "the identifier a species uses to name its compartment"
+description = """
+A species names the compartment that contains it by this identifier. In a mathematical expression the same identifier denotes the size of the compartment. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+"""
 
 [types.Compartment.attributes.spatialDimensions]
 label = "spatialDimensions"
@@ -921,7 +970,7 @@ The report derives the units of a compartment from its own units, or from the un
 label = "Species"
 package = "core"
 spec = { doc = "l3v2", section = "4.6" }
-rules = [10713, 20623]
+rules = [10713]
 summary = "a pool of a chemical entity in a compartment"
 description = """
 A species is a pool of entities which the model treats as indistinguishable: a metabolite, a protein, an ion, a gene. It is located in exactly one [compartment](compartment.md), it may participate in reactions, and its quantity is what most simulations compute. The quantity is an amount or a concentration, depending on the attribute "only substance units".
@@ -929,6 +978,17 @@ A species is a pool of entities which the model treats as indistinguishable: a m
 The report shows the initial quantity of a species, its units, the flags which say how it may change, and links its compartment and every reaction it takes part in.
 """
 related = ["Compartment", "Reaction", "SpeciesReference", "Parameter"]
+
+[types.Species.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.6.1" }
+required = true
+rules = [20623]
+summary = "the identifier that reactions and formulas use for this species"
+description = """
+A reaction uses this identifier to name the species among its reactants, products or modifiers. In a formula the identifier denotes the species quantity, an amount or a concentration according to its [hasOnlySubstanceUnits](species.md#hasonlysubstanceunits) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+"""
 
 [types.Species.attributes.compartment]
 label = "compartment"
@@ -1059,7 +1119,7 @@ The report shows the referenced parameter with its value in the attributes of th
 label = "Parameter"
 package = "core"
 spec = { doc = "l3v2", section = "4.7" }
-rules = [10703, 20706]
+rules = [10703]
 summary = "a named value which the mathematics of the model can use"
 description = """
 A parameter associates an identifier with a numerical value, and the flag "constant" decides whether it is a constant of the model or another variable of it. Kinetic constants, thresholds and conversion factors are parameters, and so is a quantity which a rule computes over time.
@@ -1067,6 +1127,17 @@ A parameter associates an identifier with a numerical value, and the flag "const
 The report shows the value of a parameter, its units and the units it derives, and links every element which references it.
 """
 related = ["Model", "UnitDefinition", "LocalParameter"]
+
+[types.Parameter.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.7.1" }
+required = true
+rules = [20706]
+summary = "the identifier used to read or assign this model parameter"
+description = """
+A formula uses the identifier to read the parameter value. An initial assignment, a rule or an event assignment can name the parameter by the same identifier, subject to its [constant](parameter.md#constant) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+"""
 
 [types.Parameter.attributes.value]
 label = "value"
@@ -1363,7 +1434,7 @@ The report shows the message next to the condition.
 label = "Reaction"
 package = "core"
 spec = { doc = "l3v2", section = "4.11" }
-rules = [10707, 21102, 21103, 21106, 21110]
+rules = [10707, 21102, 21103, 21106]
 summary = "a process which changes the quantities of species"
 description = """
 A reaction is any process which changes how much of a species there is: a chemical conversion, a transport across a membrane, a binding, a degradation. It names the species it consumes as reactants and the species it produces as products, each with a stoichiometry, and it may name modifiers which influence its speed without being changed. How fast it runs is given by its [kinetic law](kineticlaw.md), which is optional: without one the speed of the reaction is undefined.
@@ -1371,6 +1442,17 @@ A reaction is any process which changes how much of a species there is: a chemic
 The report shows the equation of a reaction, its kinetic law and the units of that law, and lists its reactants, products and modifiers with links to the species.
 """
 related = ["Species", "SpeciesReference", "ModifierSpeciesReference", "KineticLaw", "Compartment"]
+
+[types.Reaction.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.11.1" }
+required = true
+rules = [21110]
+summary = "the identifier of this reaction in the model"
+description = """
+The identifier distinguishes reactions even when they have the same reactants and products. In Level 3 a mathematical expression can use it to read the reaction rate. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+"""
 
 [types.Reaction.attributes.reversible]
 label = "reversible"
@@ -1811,7 +1893,7 @@ The report shows the local parameters as a table in the inspector of the kinetic
 label = "LocalParameter"
 package = "core"
 spec = { doc = "l3v2", section = "4.11.6" }
-rules = [10216, 10303, 10718, 21124, 21172, 21173]
+rules = [10216, 10303, 10718, 21124, 21173]
 summary = "a named value which only one kinetic law uses"
 description = """
 A local parameter is defined inside a kinetic law, which keeps a constant that belongs to one reaction out of the global parameters. Its identifier is scoped to the whole reaction: within that reaction it shadows an element of the model with the same identifier, and in SBML core the math of the kinetic law is the only place which can read it. It can never be the target of an initial assignment, of a rule or of an event assignment.
@@ -1819,6 +1901,17 @@ A local parameter is defined inside a kinetic law, which keeps a constant that b
 The report shows a local parameter as an element of its own, with its value, its units and the reaction it belongs to.
 """
 related = ["KineticLaw", "Parameter", "Reaction"]
+
+[types.LocalParameter.attributes.id]
+label = "id"
+type = "LocalSId"
+spec = { doc = "l3v2", section = "4.11.6" }
+required = true
+rules = [21172]
+summary = "the identifier of the parameter within its reaction"
+description = """
+The kinetic law reads this parameter by its identifier. Two reactions can each define a local parameter called `k` and give it a different value. Levels 1 and 2 write a local parameter as a `parameter` inside the kinetic law, with the identifier in `name` at Level 1 and in `id` at Level 2. Level 3 writes `localParameter` with an `id`.
+"""
 
 [types.LocalParameter.attributes.value]
 label = "value"

@@ -13,6 +13,8 @@ defineProps<{ entry: HelpEntry }>();
 /** The labels of the rows, chrome of the dialog: the words the reference pages of the
  * documentation use for the same thing, in the lower case of every label of the report. */
 const LABELS = {
+  kind: "entry kind",
+  package: "source",
   type: "data type",
   required: "required",
   default: "default",
@@ -24,6 +26,26 @@ const LABELS = {
   <!-- a definition list as a two column grid: every value starts at one line, however long the
   label of a row is, the way the attributes of the inspector are laid out -->
   <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+    <dt class="text-gray-500">{{ LABELS.kind }}</dt>
+    <dd data-testid="help-entry-kind">
+      {{
+        entry.kind === "type"
+          ? "SBML element"
+          : entry.kind === "datatype"
+            ? "data type"
+            : entry.kind
+      }}
+    </dd>
+    <dt class="text-gray-500">{{ LABELS.package }}</dt>
+    <dd data-testid="help-package">
+      {{
+        entry.package === "core"
+          ? "SBML Core"
+          : entry.package === "report"
+            ? "report"
+            : entry.package
+      }}
+    </dd>
     <template v-if="entry.type">
       <dt class="text-gray-500">{{ LABELS.type }}</dt>
       <dd>
@@ -47,6 +69,7 @@ const LABELS = {
       <dd>
         <a
           :href="entry.spec.url"
+          :title="entry.spec.section ? `Section ${entry.spec.section}` : undefined"
           target="_blank"
           rel="noopener"
           class="text-link hover:underline"

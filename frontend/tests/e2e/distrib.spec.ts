@@ -1,12 +1,41 @@
 import { expect, type Page } from "./test";
 import { test } from "./test";
 
-import { openExample, query } from "./helpers";
+import { focusTables, focusView, openExample, paste, query } from "./helpers";
 
 // The uncertainty of a value: the interval a span stands for, the parameters a distribution is
 // defined by and the elements a measure names instead of writing a number.
 const SPANS = "distrib_spans (distrib_spans.xml)";
 const UNCERTAINTIES = "distrib_uncertainties (distrib_uncertainties.xml)";
+
+function measureModel(type: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
+  xmlns:distrib="http://www.sbml.org/sbml/level3/version1/distrib/version1"
+  level="3" version="1" distrib:required="true">
+  <model id="cv">
+    <listOfParameters>
+      <parameter id="p" constant="true" value="1" units="dimensionless">
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty distrib:id="u">
+            <distrib:uncertParameter distrib:type="${type}" distrib:value="0.1"/>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
+    </listOfParameters>
+  </model>
+</sbml>`;
+}
+
+async function validatePastedMeasure(page: Page): Promise<void> {
+  const validate = page.getByTestId("validation-not-requested");
+  await validate.click();
+  await expect(validate.or(page.getByTestId("validation-pending"))).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("validation-failed")).toHaveCount(0);
+  await expect(page.getByTestId("validation-skipped")).toHaveCount(0);
+}
 
 /** The row of an element table, clicked on the cell of its id: another cell holds links of its
  * own, which would navigate instead of selecting the row. */
@@ -41,6 +70,58 @@ async function measures(page: Page): Promise<string[]> {
 }
 
 test.describe("distrib", () => {
+  for (const type of ["coefficientOfVariation", "coeffientOfVariation"]) {
+    test(`shows and validates ${type}`, async ({ page }) => {
+      await paste(page, measureModel(type));
+      await focusTables(page);
+      await row(page, "Parameter:p").click();
+      await attribute(page, "distrib:listOfUncertainties")
+        .getByTestId("uncertainty-name")
+        .getByTestId("element-link")
+        .click();
+      expect(await measures(page)).toEqual([`${type} 0.1`]);
+
+      await attribute(page, "uncertParameters")
+        .getByTestId("uncert-measure")
+        .getByTestId("element-link")
+        .click();
+      await expect(page.getByTestId("inspector-type")).toHaveText("UncertParameter");
+      await expect(attribute(page, "type").locator("dd")).toHaveText(type);
+      await expect.poll(() => query(page, "pk")).toBe(`cv/UncertParameter:u.${type}`);
+
+      await validatePastedMeasure(page);
+      await expect(page.getByTestId("validation-errors")).toHaveCount(0);
+    });
+
+    test(`exports ${type} as an Antimony uncertainty`, async ({ page }) => {
+      await paste(page, measureModel(type));
+      await focusView(page, "equations");
+      await page.getByTestId("equations-tab-reports").click();
+      await page.getByTestId("equations-format").selectOption("antimony");
+
+      const source = page.getByTestId("equations-code-text");
+      await expect(source).toContainText("p.coefficientOfVariation = 0.1", { timeout: 30_000 });
+      await expect(source).not.toContainText("p.unknown");
+    });
+  }
+
+  test("links an invalid uncertainty type from its validation diagnostic", async ({ page }) => {
+    const type = "notAStatistic";
+    await paste(page, measureModel(type));
+    await validatePastedMeasure(page);
+
+    const errors = page.getByTestId("validation-errors");
+    await expect(errors).toHaveAccessibleName("1 error");
+    await errors.click();
+    const group = page.getByTestId("validation-group").filter({ hasText: "1520308" });
+    await expect(group.getByTestId("validation-rule")).toHaveText("1520308");
+    await group.locator("summary").click();
+    await group.getByTestId("element-link").click();
+    await expect(page.getByTestId("inspector-type")).toHaveText("UncertParameter");
+    await expect(attribute(page, "type").locator("dd")).toHaveText(type);
+    await expect.poll(() => query(page, "pk")).toBe(`cv/UncertParameter:u.${type}`);
+  });
+
   test("shows the range of the shipped example as the interval it is", async ({ page }) => {
     await openExample(page, UNCERTAINTIES);
     await row(page, "Parameter:p1").click();

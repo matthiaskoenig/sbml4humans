@@ -11,7 +11,6 @@ export interface GlossaryEntry {
  * (`comp`, `fbc`, `distrib`) carry the same shape but are not offered as an element type. */
 interface TypeGlossaryEntry extends GlossaryEntry {
   package: string;
-  page: string;
   attributes: Record<string, GlossaryEntry>;
 }
 
@@ -120,7 +119,7 @@ export function ruleKey(rule: number, sbmlType?: SbmlType | null): string | unde
 /** The label and the summary of any key the help dialog can open, from the eager glossary: the
  * header of the dialog while the long description and the technical detail of
  * `glossary-details.json` are still loading. A key of a type, an attribute, a link kind or a
- * concept resolves through the same lookup its own key helper uses; the eager glossary carries
+ * concept resolves from its canonical namespace; the eager glossary carries
  * no data types, so a `datatypes/...` key, and any key this cannot parse, is `undefined` and the
  * dialog falls back to the last segment of the key for its header. */
 export function entryOfKey(key: string): GlossaryEntry | undefined {

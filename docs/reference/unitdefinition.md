@@ -10,9 +10,16 @@ The report renders every unit definition as a formula, in the table and in the i
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`UnitSId`](datatypes.md#unitsid) | required | the identifier used to declare a quantity in these units | [core 4.4.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [listOfUnits](#listofunits) | [`list`](datatypes.md#list) | optional | the units the definition multiplies, each with its exponent, scale and multiplier | [core 4.4.2](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+A units attribute such as [substanceUnits](species.md#substanceunits) uses this identifier to select the unit definition. The model reserves a separate namespace for units. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+
+- `20419` (error): A UnitDefinition object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a UnitDefinition object.
 
 <span id="listofunits"></span>**listOfUnits**
 
@@ -44,7 +51,6 @@ The rendered unit is the column "units" of the table of unit definitions and the
 
 - `10302` (error): The value of the 'id' field of every &lt;unitDefinition&gt; must be unique across the set of all &lt;unitDefinition&gt;s in the entire model.
 - `20401` (error): The value of the 'id' attribute in a &lt;unitDefinition&gt; must be of type 'UnitSId' and not be identical to any unit predefined in SBML.
-- `20419` (error): A UnitDefinition object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm' and 'name'. No other attributes from the SBML Level 3 Core namespace are permitted on a UnitDefinition object.
 
 ## Related elements
 

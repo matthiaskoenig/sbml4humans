@@ -56,7 +56,8 @@ def prepare(source: Path) -> None:
     checkout(pin["repository"], pin["revision"], source)
     library = libsbml_pin()
     build = (source / "scripts/build-libsbml.sh").read_text(encoding="utf-8")
-    if f"VERSION=v{library['version']}" not in build.splitlines():
+    release = library["version"].partition("+")[0]
+    if f"VERSION=v{release}" not in build.splitlines():
         raise ValueError("The libSBML inventory is stale for the pinned core build.")
 
 

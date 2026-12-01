@@ -23,8 +23,16 @@ const runtime=await createValidator({instantiateWasm:(imports,receive)=>{
  WebAssembly.instantiate(binary,imports).then(({instance})=>receive(instance)); return {};
 }});
 const rules={};
-for(const code of codes){if(runtime._validation_rule(code))throw new Error(`Unknown validation rule ${code}`);rules[code]=JSON.parse(new TextDecoder().decode(runtime.HEAPU8.subarray(runtime._validation_output_ptr(),runtime._validation_output_ptr()+runtime._validation_output_len())));}
-const contents=JSON.stringify({generator:"scripts/export_validation_rules.mjs",libsbml:"5.21.2",rules},null,2)+"\n";
+const decoder = new TextDecoder();
+for (const code of codes) {
+  if (runtime._validation_rule(code)) throw new Error(`Unknown validation rule ${code}`);
+  const pointer = runtime._validation_output_ptr();
+  const bytes = runtime.HEAPU8.subarray(pointer, pointer + runtime._validation_output_len());
+  const { id, package: packageName, severity, message, section, ...extra } = JSON.parse(decoder.decode(bytes));
+  rules[code] = { id, package: packageName, severity, message, section, ...extra };
+}
+const browserSource = JSON.parse(await readFile(new URL("../browser-source.json", import.meta.url), "utf8"));
+const contents=JSON.stringify({generator:"scripts/export_validation_rules.mjs",libsbml:browserSource.libsbml.version,rules},null,2)+"\n";
 const destination=new URL("../tools/validation-rules.json",import.meta.url);
 if(process.argv.includes("--check")){
  const existing=JSON.parse(await readFile(destination,"utf8"));

@@ -79,6 +79,33 @@ describe("HelpDialog", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows the source package, entry kind and specification section", async () => {
+    load.mockResolvedValue({
+      entries: {
+        ...ENTRIES,
+        "types/Species/initialAmount": {
+          ...ENTRIES["types/Species/initialAmount"]!,
+          package: "fbc",
+        },
+      },
+    });
+    await mountDialog({ help: "types/Species/initialAmount" });
+    expect(text("help-package")).toBe("fbc");
+    expect(text("help-entry-kind")).toBe("attribute");
+    expect(
+      dialog().get('[data-testid="help-technical"] a[target="_blank"]').attributes("title"),
+    ).toBe("Section 4.6.4");
+  });
+
+  it("shows the eager summary rather than a spinner when a known entry is missing from loaded details", async () => {
+    load.mockResolvedValue({ entries: { "types/Compartment": ENTRIES["types/Compartment"]! } });
+    await mountDialog({ help: "types/Species" });
+    expect(has("help-skeleton")).toBe(false);
+    expect(has("help-fallback")).toBe(true);
+    expect(text("help-title")).toContain("Species");
+    expect(router.currentRoute.value.query.help).toBe("types/Species");
+  });
+
   it("opens on a key of the route and closes when the key leaves it", async () => {
     await mountDialog();
     expect(showModal).not.toHaveBeenCalled();

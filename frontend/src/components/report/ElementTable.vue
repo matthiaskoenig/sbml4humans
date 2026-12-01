@@ -464,7 +464,7 @@ const pinnedHeader = computed(
                 :help-key="helpKey(column)!"
                 :label="column.header"
                 size="sm"
-                class="absolute top-1/2 -translate-y-1/2 opacity-0 before:absolute before:-inset-y-1 before:right-0 before:-left-2 group-focus-within/th:opacity-100 group-hover/th:opacity-100 pointer-coarse:opacity-100"
+                class="absolute top-1/2 -translate-y-1/2 opacity-0 before:absolute before:-inset-y-1 before:-right-1 before:left-0 group-last/th:before:right-0 focus-visible:-outline-offset-2 group-focus-within/th:opacity-100 group-hover/th:opacity-100 pointer-coarse:opacity-100"
                 :class="compact ? 'right-0' : 'left-full ml-1 group-last/th:ml-0'"
               />
             </div>

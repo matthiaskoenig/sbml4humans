@@ -12,12 +12,19 @@ The report links the model a submodel instantiates, shows its two conversion fac
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier of this model instance in its containing model | [comp 3.5.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [modelRef](#modelref) | [`SIdRef`](datatypes.md#sidref) | required | the model which this submodel instantiates | [comp 3.5.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [timeConversionFactor](#timeconversionfactor) | [`SIdRef`](datatypes.md#sidref) | optional | the parameter which converts the time of the submodel into the time of this model | [comp 3.5.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [extentConversionFactor](#extentconversionfactor) | [`SIdRef`](datatypes.md#sidref) | optional | the parameter which converts the reaction extent of the submodel into the extent of this model | [comp 3.5.1](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [listOfDeletions](#listofdeletions) | [`list`](datatypes.md#list) | optional | the elements which are removed from the model before it is instantiated | [comp 3.5.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The required `comp:id` identifies this particular instance. Two submodels can share a [modelRef](submodel.md#modelref) while using different identifiers, so a replacement can say which instance it applies to.
+
+- `1020607` (error): A &lt;submodel&gt; object must have the attributes 'comp:id' and 'comp:modelRef' because they are required, and may also have the optional attributes 'comp:name', 'comp:timeConversionFactor, and/or 'comp:extentConversionFactor'. No other attributes from the Hierarchical Model Composition namespace are permitted on a &lt;submodel&gt; object.
 
 <span id="modelref"></span>**modelRef**
 
@@ -69,7 +76,6 @@ Default: the referenced model is instantiated whole.
 - `1010301` (error): (Extends validation rule #10301 in the SBML Level 3 Version 1 Core specification.) Within a &lt;model&gt; or &lt;modelDefinition&gt; object, the values of the attributes id and comp:id on every instance of the following classes of objects must be unique across the set of all id and comp:id attribute values of all such objects in a model: the model itself, plus all contained &lt;functionDefinition&gt;, &lt;compartment&gt;, &lt;species&gt;, &lt;reaction&gt;, &lt;speciesReference&gt;, &lt;modifierSpeciesReference&gt;, &lt;event&gt;, and &lt;parameter&gt; objects, plus the &lt;submodel&gt; and &lt;deletion&gt; objects defined by the Hierarchical Model Composition package, plus any objects defined by any other package with 'package:id' attributes defined as falling in the 'SId' namespace.
 - `1020601` (error): A &lt;submodel&gt; object may have the optional SBML Level 3 Core attributes 'metaid' and 'sboTerm'. No other attributes from the SBML Level 3 Core namespace are permitted on a &lt;submodel&gt; object.
 - `1020602` (error): A &lt;submodel&gt; object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespace are permitted on a &lt;submodel&gt; object.
-- `1020607` (error): A &lt;submodel&gt; object must have the attributes 'comp:id' and 'comp:modelRef' because they are required, and may also have the optional attributes 'comp:name', 'comp:timeConversionFactor, and/or 'comp:extentConversionFactor'. No other attributes from the Hierarchical Model Composition namespace are permitted on a &lt;submodel&gt; object.
 
 ## Related elements
 

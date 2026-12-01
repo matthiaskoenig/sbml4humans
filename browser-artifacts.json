@@ -12,13 +12,15 @@
     },
     "libsbml": {
       "repository": "https://github.com/sbmlteam/libsbml.git",
-      "revision": "edb2588e90c2274b82a254e798764dd8342bec5d",
-      "version": "5.21.2"
+      "revision": "1bc7d6aee5bfc45eb58799f6558b67dc74bd9c4d",
+      "version": "5.21.2+distrib-cv"
     },
     "antimony": {
       "repository": "https://github.com/sys-bio/antimony.git",
       "revision": "f13a50bce91ff2d16ec4b6c5179a8d43edff9f9b",
-      "version": "3.3.0"
+      "version": "3.3.0",
+      "patch": "scripts/browser/patches/antimony-distrib-cv.patch",
+      "patchSha256": "fd3458ebd98dcc5f263243af279620ae495e705625cadaa65aa54e72d9b3e1fd"
     },
     "sbmlnetwork": {
       "repository": "https://github.com/sys-bio/SBMLNetwork.git",
@@ -34,8 +36,8 @@
   },
   "artifacts": {
     "validator.mjs": "f86d1339b64fe4fe5d0461a401bf0a8ebd300396bfe59affa36719859ea5bab9",
-    "sbml4humans_validation.wasm": "26da6a79720f24fe42f544a067b1470cfe9787f91edfb62f4132beac2a6a3c0c",
+    "sbml4humans_validation.wasm": "638f21a16c9b821f0c90bbb0c05e645ed13e751bf14f41e0417cf61b18dd41c4",
     "antimony.mjs": "8bfea06af3e41e7b94428365bc5c36b6aeb941d8d5e2a75e6b716398806d0d72",
-    "antimony.wasm": "0b351bed980aced3cc1a6393b39be9533197832290fcde67c9027ed2a1ae080e"
+    "antimony.wasm": "7176ed0b4633bf6c0b822ff0bab782a1efa48016aa33174c9bb431822e1f243a"
   }
 }

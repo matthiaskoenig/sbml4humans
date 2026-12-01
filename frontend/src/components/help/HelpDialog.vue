@@ -75,7 +75,8 @@ const HEADINGS = {
   attributes: "Attributes",
   related: "Related elements",
 } as const;
-const FAILED_MESSAGE = "The full explanation could not be loaded.";
+const FAILED_MESSAGE =
+  "The full explanation could not be loaded. Reload to try the latest application.";
 const DOCS_LINK = "Open in the documentation";
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -129,7 +130,7 @@ const lastSegment = computed(() => {
 
 const heading = computed(() => entry.value?.label ?? eager.value?.label ?? lastSegment.value);
 const summary = computed(() => entry.value?.summary ?? eager.value?.summary ?? "");
-const loading = computed(() => !entry.value && !failed.value);
+const loading = computed(() => !details.value && !failed.value);
 
 /** The type of a key which names one of the types of the report, so that the breadcrumb carries
  * the mark of the type as every other place of the report does. `SBase` and the entries of the
@@ -212,7 +213,7 @@ watch(
     // the details of a session which has shown a dialog already say at once that a key is no
     // entry: nothing opens for it, and the watcher below takes it out of the route. Only the
     // first dialog of a session has to open before it can know
-    if (details.value && !entryOf(details.value, key)) return;
+    if (details.value && !entryOf(details.value, key) && !entryOfKey(key)) return;
     await nextTick();
     const element = dialog.value;
     if (!element) return;
@@ -229,7 +230,7 @@ watch(
  * hold; it replaces the route rather than pushing one, so that the way back does not lead
  * through an entry which shows nothing. */
 watch([details, help], ([loaded, key]) => {
-  if (loaded && key && !entryOf(loaded, key)) void view.closeHelp("replace");
+  if (loaded && key && !entryOf(loaded, key) && !entryOfKey(key)) void view.closeHelp("replace");
 });
 
 /** Escape closes a modal dialog itself and says so with `close`, so it is the route which has to

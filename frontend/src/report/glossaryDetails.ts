@@ -2,7 +2,8 @@
  * `glossary.json` (`glossary.ts`) because a dialog needs it only once a reader opens one, while
  * the label and the summary every tooltip shows have to be there from the first render. */
 
-import DETAILS_URL from "@/data/glossary-details.json?url";
+import { publicJson } from "@/api/publicJson";
+import DETAILS_URL from "@/data/glossary-details.json?url&no-inline";
 
 /** The kind of thing an entry explains, the same four the eager glossary groups entries into,
  * plus the data types of the specification, which only the details carry. */
@@ -49,15 +50,65 @@ export interface GlossaryDetails {
  * rather than a promise stuck forever in its rejected state. */
 let cachedDetails: Promise<GlossaryDetails> | undefined;
 
-/** Fetches the details from the url of the json. A server which does not have the file answers
- * either with a status of its own or with the page of the application, whose html is no json:
- * both reject, and the next dialog asks again. */
+const KINDS = new Set<HelpKind>(["type", "attribute", "link", "concept", "datatype"]);
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const optionalString = (value: unknown) => value === undefined || typeof value === "string";
+const optionalStrings = (value: unknown) =>
+  value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"));
+
+/** Validate the boundary once so a stale deployment or foreign JSON falls back safely. */
+function isEntry(value: unknown): value is HelpEntry {
+  if (!record(value) || !KINDS.has(value.kind as HelpKind)) return false;
+  if (
+    !["label", "summary", "description", "package", "docs"].every(
+      (key) => typeof value[key] === "string",
+    )
+  )
+    return false;
+  if (!optionalString(value.owner) || !optionalString(value.default)) return false;
+  if (value.required !== undefined && typeof value.required !== "boolean") return false;
+  if (![value.values, value.related, value.attributes].every(optionalStrings)) return false;
+  if (
+    value.type !== undefined &&
+    (!record(value.type) ||
+      typeof value.type.label !== "string" ||
+      typeof value.type.key !== "string")
+  )
+    return false;
+  if (
+    value.spec !== undefined &&
+    (!record(value.spec) ||
+      typeof value.spec.label !== "string" ||
+      typeof value.spec.url !== "string" ||
+      !optionalString(value.spec.section))
+  )
+    return false;
+  return (
+    value.rules === undefined ||
+    (Array.isArray(value.rules) &&
+      value.rules.every(
+        (rule) =>
+          record(rule) &&
+          Number.isInteger(rule.id) &&
+          (rule.severity === "error" || rule.severity === "warning") &&
+          typeof rule.message === "string" &&
+          optionalString(rule.section),
+      ))
+  );
+}
+
 async function fetchDetails(): Promise<GlossaryDetails> {
-  const response = await fetch(DETAILS_URL);
-  if (!response.ok) {
-    throw new Error(`the details of the glossary answered ${response.status}`);
+  const loaded = await publicJson(DETAILS_URL);
+  if (
+    !record(loaded) ||
+    !record(loaded.entries) ||
+    !Object.keys(loaded.entries).length ||
+    !Object.values(loaded.entries).every(isEntry)
+  ) {
+    throw new Error("The glossary details have an invalid format.");
   }
-  return (await response.json()) as GlossaryDetails;
+  return loaded as unknown as GlossaryDetails;
 }
 
 /** Loads `glossary-details.json`, which the build emits as a file of its own (`?url`) and which

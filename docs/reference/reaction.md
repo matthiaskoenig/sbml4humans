@@ -10,6 +10,7 @@ The report shows the equation of a reaction, its kinetic law and the units of th
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier of this reaction in the model | [core 4.11.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [reversible](#reversible) | [`boolean`](datatypes.md#boolean) | required | whether the reaction can also run backwards | [core 4.11.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [fast](#fast) | [`boolean`](datatypes.md#boolean) | optional | whether the reaction was declared to be much faster than the others | [core 4.11.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [compartment](#compartment) | [`SIdRef`](datatypes.md#sidref) | optional | the compartment in which the reaction takes place | [core 4.11.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
@@ -23,6 +24,12 @@ The report shows the equation of a reaction, its kinetic law and the units of th
 | [fbc:geneProductAssociation](#fbc-geneproductassociation) | [`GeneProductAssociation`](geneproductassociation.md) | optional | the genes under which the reaction can run | [fbc v3 3.9](https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The identifier distinguishes reactions even when they have the same reactants and products. In Level 3 a mathematical expression can use it to read the reaction rate. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+
+- `21110` (error): A &lt;reaction&gt; object must have the required attributes 'id' and 'reversible', and may have the optional attributes 'metaid', 'sboTerm', 'name' and 'compartment'. For SBML Level 3 Version 1 documents only, 'fast' is additionally required. No other attributes from the SBML Level 3 Core namespace are permitted on a Reaction object.
 
 <span id="reversible"></span>**reversible**
 
@@ -164,7 +171,6 @@ The equation is a column of the table of reactions and a row of the inspector.
 - `21102` (error): The order of subelements within &lt;reaction&gt; must be the following: &lt;listOfReactants&gt; (optional), &lt;listOfProducts&gt; (optional), &lt;listOfModifiers&gt; (optional), &lt;kineticLaw&gt;.
 - `21103` (error): The following containers are all optional in a &lt;reaction&gt;, but if any is present, it must not be empty: &lt;listOfReactants&gt;, &lt;listOfProducts&gt;, &lt;listOfModifiers&gt;, &lt;kineticLaw&gt;.
 - `21106` (error): A &lt;reaction&gt; object may contain at most one of each of the following elements: &lt;listOfReactants&gt;, &lt;listOfProducts&gt;, &lt;listOfModifiers&gt;, and &lt;kineticLaw&gt;.
-- `21110` (error): A &lt;reaction&gt; object must have the required attributes 'id' and 'reversible', and may have the optional attributes 'metaid', 'sboTerm', 'name' and 'compartment'. For SBML Level 3 Version 1 documents only, 'fast' is additionally required. No other attributes from the SBML Level 3 Core namespace are permitted on a Reaction object.
 
 ## Related elements
 

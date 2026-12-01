@@ -11,9 +11,6 @@ RULES = json.loads(Path(__file__).with_name("validation-rules.json").read_text()
 ]
 
 
-PACKAGES = ("comp", "distrib", "fbc", "qual")
-
-
 class UnknownRuleError(ValueError):
     """A number which is no validation rule of libSBML."""
 

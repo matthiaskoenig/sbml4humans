@@ -211,7 +211,7 @@ test.describe("repressilator", () => {
     await idHeader.hover();
     const tooltip = page.getByRole("tooltip");
     await expect(tooltip).toBeVisible();
-    await expect(tooltip).toHaveText(glossary.types.SBase!.attributes.id!.summary);
+    await expect(tooltip).toHaveText(glossary.types.Species!.attributes.id!.summary);
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden();
 

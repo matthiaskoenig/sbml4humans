@@ -117,7 +117,7 @@ describe("ElementTable", () => {
     const keys = table
       .findAll("thead th")
       .map((th) => helpKeyOf(th.get("[data-testid=help-button]").attributes("href")));
-    expect(keys.slice(0, 2)).toEqual(["types/SBase/id", "types/SBase/name"]);
+    expect(keys.slice(0, 2)).toEqual(["types/Species/id", "types/SBase/name"]);
     expect(keys).toContain("types/Species/initialAmount");
 
     const help = header(table, "id").get("[data-testid=help-button]");
@@ -127,7 +127,7 @@ describe("ElementTable", () => {
     help.element.addEventListener("click", (event) => event.preventDefault(), { once: true });
     await help.trigger("click", { button: 0 });
     await flushPromises();
-    expect(router.currentRoute.value.query.help).toBe("types/SBase/id");
+    expect(router.currentRoute.value.query.help).toBe("types/Species/id");
     expect(header(table, "id").attributes("aria-sort")).toBe("none");
     expect(ids(table)).toEqual(before);
   });

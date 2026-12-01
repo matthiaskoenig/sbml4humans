@@ -116,6 +116,15 @@ A species is a pool of entities which the model treats as indistinguishable, for
 related = ["Compartment"]
 rules = [20601]
 
+[types.Species.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.6.1" }
+required = true
+rules = [20623]
+summary = "the identifier of this species"
+description = "References use this identifier to name the species."
+
 [types.Species.attributes.initialAmount]
 label = "initialAmount"
 type = "double"
@@ -145,6 +154,15 @@ summary = "a bounded space in which species are located"
 description = """
 A compartment is the space a species lives in, for example the cytosol of a cell.
 """
+
+[types.Compartment.attributes.id]
+label = "id"
+type = "SId"
+spec = { doc = "l3v2", section = "4.5.1" }
+required = true
+rules = [20517]
+summary = "the identifier of this compartment"
+description = "References use this identifier to name the compartment."
 
 [links.compartment]
 label = "compartment"
