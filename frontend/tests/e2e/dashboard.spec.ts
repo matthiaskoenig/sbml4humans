@@ -866,8 +866,9 @@ test("scrolls continuously through large equation sections and refreshes after c
   await page.getByTestId("equations-group").selectOption("events");
   await expect(equations.getByTestId("equations-odeEvents")).toBeInViewport();
   await expect(equations.locator('[data-equation-location="functions:999"]')).toBeAttached();
-  await expect(equations.getByTestId("equations-odeInitial")).toBeInViewport();
   expect(await equations.getByTestId("equation-row").count()).toBeLessThan(120);
+  await page.getByTestId("equations-group").selectOption("initial");
+  await expect(equations.getByTestId("equations-odeInitial")).toBeInViewport();
 
   // A reader's wheel, scrollbar press or key cancels the brief section-jump tracking.
   await equations.dispatchEvent("wheel");
@@ -875,6 +876,7 @@ test("scrolls continuously through large equation sections and refreshes after c
     element.scrollTop = 0;
   });
   await odes.getByTestId("equation-group-toggle").click();
+  await equations.getByTestId("equations-odeInitial").getByTestId("equation-group-toggle").click();
   await expect(rates.locator('[data-equation-location="reactions:0"]')).toBeInViewport();
   await expect.poll(() => rates.getByTestId("equation-row").count()).toBeGreaterThan(10);
   expect(await rates.getByTestId("equation-row").count()).toBeLessThan(100);

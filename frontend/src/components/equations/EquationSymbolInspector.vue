@@ -6,8 +6,10 @@ import TypeMark from "@/components/misc/TypeMark.vue";
 import UnitsView from "@/components/misc/UnitsView.vue";
 import { equationDependencies, equationSymbol, symbolFacts } from "@/report/equation-symbols";
 import type { EquationOf, ReportIndex } from "@/report/index";
+import { initialExpressionLatex, initialValueFor } from "@/report/initial-values";
 import { useInspectionNavigation } from "@/report/inspection-navigation";
 import { elementLabel } from "@/report/label";
+import { renderLatex } from "@/report/latex";
 
 const props = defineProps<{ host: HTMLElement | null; index: ReportIndex | null }>();
 const emit = defineEmits<{ select: [pk: string] }>();
@@ -20,6 +22,21 @@ const trace = ref(false);
 const pk = computed(() => path.value.at(-1));
 const element = computed(() => (pk.value ? props.index?.get(pk.value) : undefined));
 const facts = computed(() => (element.value ? symbolFacts(element.value) : []));
+const initial = computed(() => initialValueFor(props.index?.odeSystem ?? null, pk.value));
+const initialLabel = computed(() => {
+  if (initial.value?.kind === "literal") return "Declared initial value";
+  if (initial.value?.kind === "expression") {
+    return initial.value.equation.origin === "initial_assignment"
+      ? "Initial assignment"
+      : "Initial value conversion";
+  }
+  return "Initial value";
+});
+const initialHtml = computed(() => {
+  if (initial.value?.kind !== "expression") return null;
+  const latex = initialExpressionLatex(initial.value.equation, 2000);
+  return latex ? renderLatex(latex) : null;
+});
 const definitions = computed(() =>
   pk.value && props.index ? props.index.equationsOf(pk.value) : [],
 );
@@ -62,8 +79,15 @@ function dismissSoon(): void {
   }, 150);
 }
 
+function inspectionAnchor(target: EventTarget | null): HTMLElement | null {
+  return (
+    equationSymbol(target) ??
+    (target instanceof Element ? target.closest<HTMLElement>("[data-initial-symbol]") : null)
+  );
+}
+
 function show(symbol: HTMLElement): void {
-  const key = symbol.dataset.pk;
+  const key = symbol.dataset.initialSymbol ?? symbol.dataset.pk;
   if (!key || !props.index?.has(key)) return;
   clearDismiss();
   if (anchor.value === symbol) return;
@@ -95,22 +119,33 @@ function place(): void {
 
 function over(event: PointerEvent): void {
   if (event.pointerType === "touch" || card.value?.contains(document.activeElement)) return;
-  const symbol = equationSymbol(event.target);
+  const symbol = inspectionAnchor(event.target);
   if (symbol) show(symbol);
 }
 
 function out(event: PointerEvent): void {
-  if (anchor.value === equationSymbol(event.target)) dismissSoon();
+  if (anchor.value === inspectionAnchor(event.target)) dismissSoon();
 }
 
 function focus(event: FocusEvent): void {
   if (ignoreFocus) return;
-  const symbol = equationSymbol(event.target);
+  const symbol = inspectionAnchor(event.target);
   if (symbol) show(symbol);
 }
 
+function enterCard(): void {
+  void nextTick(() => card.value?.querySelector<HTMLElement>("button, a")?.focus());
+}
+
+function click(event: MouseEvent): void {
+  const hint = inspectionAnchor(event.target);
+  if (!hint?.dataset.initialSymbol) return;
+  show(hint);
+  enterCard();
+}
+
 function keyboard(event: KeyboardEvent): void {
-  const symbol = equationSymbol(event.target);
+  const symbol = inspectionAnchor(event.target);
   if (
     event.key === "Escape" &&
     anchor.value &&
@@ -121,13 +156,13 @@ function keyboard(event: KeyboardEvent): void {
     close(true);
     return;
   }
-  const key = symbol?.dataset.pk;
+  const key = symbol?.dataset.initialSymbol ?? symbol?.dataset.pk;
   if (!symbol || !key || !props.index?.has(key)) return;
   if (event.key === "ArrowDown") {
     event.preventDefault();
     show(symbol);
-    void nextTick(() => card.value?.querySelector<HTMLElement>("button, a")?.focus());
-  } else if (event.key === "Enter" || event.key === " ") {
+    enterCard();
+  } else if (!symbol.dataset.initialSymbol && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
     close();
     emit("select", key);
@@ -176,12 +211,14 @@ watch(
     host.addEventListener("pointerout", out);
     host.addEventListener("focusin", focus);
     host.addEventListener("focusout", dismissSoon);
+    host.addEventListener("click", click);
     host.addEventListener("keydown", keyboard);
     onCleanup(() => {
       host.removeEventListener("pointerover", over);
       host.removeEventListener("pointerout", out);
       host.removeEventListener("focusin", focus);
       host.removeEventListener("focusout", dismissSoon);
+      host.removeEventListener("click", click);
       host.removeEventListener("keydown", keyboard);
       close();
     });
@@ -264,6 +301,19 @@ onBeforeUnmount(() => close());
         >
           <XIcon class="size-3.5" aria-hidden="true" />
         </button>
+      </div>
+      <div
+        v-if="initial"
+        class="mb-1 rounded bg-gray-50 px-1.5 py-1"
+        data-testid="equation-symbol-initial"
+      >
+        <p class="text-gray-600"><span class="mr-1 font-mono">t₀</span>{{ initialLabel }}</p>
+        <p v-if="initial.kind === 'literal'" class="font-mono break-words">{{ initial.value }}</p>
+        <p v-else-if="initial.kind === 'missing'" class="text-gray-600">not specified</p>
+        <!-- eslint-disable vue/no-v-html -->
+        <p v-else-if="initialHtml" class="overflow-x-auto py-0.5" v-html="initialHtml" />
+        <!-- eslint-enable vue/no-v-html -->
+        <p v-else class="text-gray-600">Expression exceeds the preview limit.</p>
       </div>
       <dl v-if="facts.length" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2 gap-y-0.5">
         <template v-for="{ label, value, latex } in facts" :key="label">

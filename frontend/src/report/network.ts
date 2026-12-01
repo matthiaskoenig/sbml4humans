@@ -42,7 +42,7 @@ export interface NetworkProjection {
 const ACTIVATORS = new Set([13, 21, 459, 460, 461, 462, 533, 534, 535]);
 const INHIBITORS = new Set([20, 206, 207, 536, 537, 597]);
 const BASE_TYPES = new Set(["Species", "Reaction", "QualitativeSpecies", "Transition"]);
-const KINETIC_TYPES = new Set([
+export const KINETIC_TYPES: ReadonlySet<string> = new Set([
   ...BASE_TYPES,
   "KineticLaw",
   "Parameter",

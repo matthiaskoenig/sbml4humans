@@ -1751,8 +1751,8 @@
       "summary": "the functions the math of the model calls"
     },
     "odeInitial": {
-      "label": "initial assignments",
-      "summary": "the values at the start which are given by a formula"
+      "label": "initial values and assignments",
+      "summary": "declared initial state values and formulas evaluated at time zero"
     },
     "odeSystem": {
       "label": "ODE system",

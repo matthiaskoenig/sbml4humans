@@ -80,6 +80,55 @@ describe("EquationsView", () => {
     wrapper.unmount();
   });
 
+  it("shows initial rows after the ODEs and toggles their hints without an expansion plan", async () => {
+    await router.push({ path: "/examples/BIOMD0000000012" });
+    const px = "BIOMD0000000012/Species:PX";
+    const py = "BIOMD0000000012/Species:PY";
+    const y = "BIOMD0000000012/Species:Y";
+    const cell = "BIOMD0000000012/Compartment:cell";
+    const literal: OdeEquation = {
+      variable: px,
+      lhs: "PX",
+      lines: ["25"],
+      origin: "initial_value",
+    };
+    const initial: OdeEquation[] = [
+      literal,
+      { ...literal, lines: [String.raw`\htmlData{pk=${y}}{Y} + 2`], origin: "initial_assignment" },
+      { variable: y, lhs: "Y", lines: ["0"], origin: "initial_value" },
+      { variable: cell, lhs: "cell", lines: ["2"], origin: "initial_assignment" },
+      { variable: null, lhs: "n", lines: ["4"], origin: "initial_value" },
+    ];
+    const odeSystem = { ...report.odeSystem!, initial };
+    const wrapper = mountView(new ReportIndex({ ...report, odeSystem }), true);
+    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(false);
+    const sections = wrapper.findAll("section[data-testid^=equations-]");
+    expect(sections.slice(0, 2).map((section) => section.attributes("data-testid"))).toEqual([
+      "equations-odeSystem",
+      "equations-odeInitial",
+    ]);
+    const initialSection = sections[1]!;
+    expect(initialSection.findAll('[data-testid="equation-row"]')).toHaveLength(initial.length);
+    expect(initialSection.get('[data-testid="equation-lhs"]').text()).toContain("PX(0)");
+    const odeSection = sections[0]!;
+    expect(odeSection.find('[aria-label="Select PX"]').exists()).toBe(true);
+    const hint = (pk: string) =>
+      odeSection.get(`[data-equation-of="${pk}"] [data-testid="equation-initial-hint"]`).text();
+    expect(hint(px)).toMatch(/t₀\s*:=\s*Y\s*\+\s*2/);
+    expect(hint(y)).toMatch(/t₀\s*=\s*0/);
+    expect(hint(py)).toMatch(/t₀\s*not specified/);
+    const toggle = wrapper.get('button[aria-label="Show initial value hints"]');
+    expect(toggle.attributes("aria-pressed")).toBe("true");
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-pressed")).toBe("false");
+    expect(odeSection.find('[data-testid="equation-initial-hint"]').exists()).toBe(false);
+    expect(initialSection.findAll('[data-testid="equation-row"]')).toHaveLength(initial.length);
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-pressed")).toBe("true");
+    expect(hint(px)).toContain(":=");
+    wrapper.unmount();
+  });
+
   it("shows the code of a format in place of the math", async () => {
     await router.push({
       path: "/examples/BIOMD0000000012",

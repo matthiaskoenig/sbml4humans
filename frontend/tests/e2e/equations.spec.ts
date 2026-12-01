@@ -73,11 +73,13 @@ test("the inspector of a species shows its equation and opens it in the view", a
   );
   await expectReport(page);
   const block = page.getByTestId("equation-block");
-  await expect(block.getByTestId("equation-row")).toHaveCount(1);
+  await expect(block.getByTestId("equation-row")).toHaveCount(2);
   await block.getByTestId("equation-block-show").click();
   await expect.poll(() => query(page, "view")).toBe("equations");
   await expect(
-    page.getByTestId("equations-view").locator('[data-equation-of="BIOMD0000000012/Species:X"]'),
+    page
+      .getByTestId("equations-odeSystem")
+      .locator('[data-equation-of="BIOMD0000000012/Species:X"]'),
   ).toHaveClass(/bg-selected/);
   await expect(block.getByTestId("equation-block-show")).toHaveCount(0);
 });
@@ -88,10 +90,15 @@ test("the code of the equations in tabs, kept in the url", async ({ page }) => {
   const view = page.getByTestId("equations-view");
   // the math reads from the definitions to the system
   const sections = view.locator("section[data-testid^=equations-]");
-  await expect(sections).toHaveCount(3);
+  await expect(sections).toHaveCount(4);
   expect(
     await sections.evaluateAll((all) => all.map((s) => s.getAttribute("data-testid"))),
-  ).toEqual(["equations-odeAssignments", "equations-reactionRates", "equations-odeSystem"]);
+  ).toEqual([
+    "equations-odeAssignments",
+    "equations-reactionRates",
+    "equations-odeSystem",
+    "equations-odeInitial",
+  ]);
 
   await page.getByTestId("equations-tab-code").click();
   await page.getByTestId("equations-format").selectOption("julia");

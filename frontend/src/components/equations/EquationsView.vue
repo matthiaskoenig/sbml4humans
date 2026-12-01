@@ -29,6 +29,7 @@ import {
 } from "@/report/equation-expansion";
 import { conceptEntry, conceptKey } from "@/report/glossary";
 import type { OdeSection, ReportIndex } from "@/report/index";
+import { initialValueFor } from "@/report/initial-values";
 import { equationSymbol } from "@/report/equation-symbols";
 import { useReportFilter } from "@/report/search-state";
 import { useReportView } from "@/report/view";
@@ -37,9 +38,8 @@ import { useReportView } from "@/report/view";
  * tabs of its header show the math or the code of a format of sbmlsim-core (`code` of the query). The
  * math reads from the definitions to the system: the constructs the system leaves out first, then
  * the function definitions, the assignment rules, the reaction rates, the ODE system, the initial
- * assignments and the events, a section without an equation left out. A click on a symbol selects
- * its element, the symbols of the selected element are marked in every equation and the row of
- * its own equation is marked. */
+ * values and assignments, and then the events. Empty sections stay hidden. Clicking a symbol
+ * selects its element, marks the symbol in every equation and marks the row of its own equation. */
 const props = withDefaults(
   defineProps<{
     index: ReportIndex;
@@ -77,11 +77,11 @@ const SECTIONS = [
 ] as const;
 const WORKSPACE_SECTIONS = [
   SECTIONS[3],
+  SECTIONS[4],
   SECTIONS[5],
   SECTIONS[2],
   SECTIONS[1],
   SECTIONS[0],
-  SECTIONS[4],
 ];
 const SELECTION_SETTLE_MS = 200;
 
@@ -172,6 +172,7 @@ const displayedSections = computed<FilteredSection[]>(() => {
 const ranges = ref<Partial<Record<OdeSection, { start: number; end: number }>>>({});
 const lists = new Map<OdeSection, InstanceType<typeof EquationList>>();
 const collapsed = ref<Partial<Record<OdeSection, boolean>>>({});
+const showInitialHints = ref(true);
 const { choices: expansion, plan: expansionPlan } = useEquationExpansion(() => props.index);
 const expandedPages = ref<Partial<Record<ExpandableSection, ExpansionPage>>>({});
 const groupChoice = ref("");
@@ -590,6 +591,20 @@ watch(
           :sections="optionSections"
           :icon-only="embedded"
         />
+        <button
+          v-if="!code && system?.odes?.length"
+          type="button"
+          class="inline-flex min-h-5 shrink-0 items-center gap-1 rounded border border-gray-300 px-1.5 text-xs hover:bg-gray-100"
+          :class="showInitialHints ? 'bg-gray-100 text-gray-900' : 'bg-white text-gray-500'"
+          aria-label="Show initial value hints"
+          title="Show initial value hints"
+          :aria-pressed="showInitialHints"
+          data-testid="equation-initial-hints-toggle"
+          @click="showInitialHints = !showInitialHints"
+        >
+          <span class="font-mono" aria-hidden="true">t₀</span>
+          <span v-if="!embedded" aria-hidden="true">Initial value hints</span>
+        </button>
         <EquationTabs
           v-if="index.equationModel"
           class="ml-auto"
@@ -710,6 +725,14 @@ watch(
                     selectionKey === locationKey(section.field, position)
                   "
                   :show-origin="section.mixed"
+                  :initial-value="
+                    showInitialHints &&
+                    section.field === 'odes' &&
+                    row.variable &&
+                    index.has(row.variable)
+                      ? initialValueFor(system, row.variable)
+                      : undefined
+                  "
                   :compact="embedded"
                   :symbol-index="index"
                   :data-equation-location="locationKey(section.field, position)"

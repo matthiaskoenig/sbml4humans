@@ -59,7 +59,10 @@ test("shows the source id and name in Details without duplicating the equations 
   await expect(page.getByTestId("inspector-section-equations")).toHaveCount(0);
   await expect(page.getByTestId("inspector-section-select")).toHaveCount(0);
   await expect(
-    page.getByTestId("workspace-panel-equations").locator(`[data-equation-of="${PX}"]`),
+    page
+      .getByTestId("workspace-panel-equations")
+      .getByTestId("equations-odeSystem")
+      .locator(`[data-equation-of="${PX}"]`),
   ).toBeVisible();
   await expect(page.getByTestId("inspector-toggle-annotations")).toHaveCount(0);
   await expect(page.getByTestId("annotations-column")).toBeVisible();

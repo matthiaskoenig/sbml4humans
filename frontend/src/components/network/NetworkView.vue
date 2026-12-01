@@ -5,18 +5,20 @@ import { NetworkIcon, Settings2Icon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import type { Model } from "@/api/types";
+import type { Model, SbmlType } from "@/api/types";
 import SelectInput from "@/components/input/SelectInput.vue";
 import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import NetworkGroups from "@/components/network/NetworkGroups.vue";
 import NetworkMappings from "@/components/network/NetworkMappings.vue";
 import { useReadability } from "@/readability";
-import { conceptEntry } from "@/report/glossary";
+import { conceptEntry, typeEntry } from "@/report/glossary";
 import type { ReportIndex } from "@/report/index";
 import {
+  KINETIC_TYPES,
   networkScene,
   projectionForSelection,
   type NetworkKind,
+  type NetworkNode,
   type NetworkTheme,
   type NetworkProjection,
 } from "@/report/network";
@@ -32,7 +34,7 @@ import { graphData } from "@/report/network-data";
 import { mappedNetworkStyle } from "@/report/network-mappings";
 import { useNetworkWorkspace } from "@/report/network-workspace";
 import type { NeighborhoodMode, NetworkGroup, NetworkNeighborhood } from "@/report/network-scope";
-import { nodeColors, participationStyle } from "@/report/network-style";
+import { GLYPH_OUTLINES, nodeColors, participationStyle } from "@/report/network-style";
 import {
   networkInput,
   encodeNetworkInput,
@@ -122,10 +124,6 @@ const swatch = (color: readonly number[]) =>
     .slice(0, 3)
     .map((value) => Math.round(value * 255))
     .join(" ")})`;
-const glyphSwatch = (type: string) => {
-  const { color, strokeColor } = nodeColors(type, false, theme.value);
-  return { backgroundColor: swatch(color), borderColor: swatch(strokeColor) };
-};
 const edgeSwatch = (kind: string) => swatch(participationStyle(kind, theme.value).color);
 const status = ref("loading"),
   error = ref(""),
@@ -140,6 +138,29 @@ const projection = shallowRef<NetworkProjection>({
   unresolved: [],
 });
 const nodes = computed(() => projection.value.nodes);
+const legendGlyphs = computed(() => {
+  const glyphs = new Map<string, NetworkNode>();
+  for (const node of nodes.value)
+    if ((kind.value !== "all" || KINETIC_TYPES.has(node.sbmlType)) && !glyphs.has(node.sbmlType))
+      glyphs.set(node.sbmlType, node);
+  return [...glyphs].map(([type, node]) => {
+    const { color, strokeColor } = nodeColors(
+      type,
+      node.element?.sbmlType === "Reaction" && node.element.reversible === true,
+      theme.value,
+      node.element?.sbo,
+    );
+    return {
+      type,
+      label: typeEntry(type as SbmlType)?.label ?? type,
+      outline: GLYPH_OUTLINES[node.shape ?? 0],
+      fill: swatch(color),
+      stroke: swatch(strokeColor),
+      strokeWidth: node.strokeWidth,
+    };
+  });
+});
+const legendEdges = computed(() => new Set(projection.value.edges.map((edge) => edge.kind)));
 const byId = computed(() => {
   const index = new Map(nodes.value.map((node) => [node.id, node]));
   for (const node of nodes.value)
@@ -150,6 +171,9 @@ const byEdge = computed(() => new Map(projection.value.edges.map((edge, i) => [e
 const keyboardNode = computed(() =>
   keyboardId.value ? byId.value.get(keyboardId.value) : undefined,
 );
+function nodeCaption(node: NetworkNode, label = node.name || node.label): string {
+  return label && label !== node.sbmlType ? `${node.sbmlType} · ${label}` : node.sbmlType;
+}
 const filteredGraph = computed(() => {
   const filter = reportFilter.value;
   if (filter === null) return null;
@@ -767,7 +791,11 @@ onMounted(async () => {
     selectionStyle: graphSelectionStyle(),
     onSelect: selectEntity,
     onHover: (label, id) => {
-      hover.value = label;
+      const node = id ? byId.value.get(id) : undefined;
+      hover.value =
+        node && [node.label, node.name, resolvedNodeLabel(node, metadata.value)].includes(label)
+          ? nodeCaption(node, label)
+          : label;
       hoveredEntity.value = id ?? null;
     },
     onVisible: (ids) => {
@@ -1281,7 +1309,7 @@ onBeforeUnmount(() => {
         class="pointer-events-none absolute bottom-3 left-3 max-w-[80%] truncate rounded border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-800 shadow-sm"
         data-testid="network-keyboard-object"
       >
-        {{ keyboardNode.name || keyboardNode.label }} · Enter to inspect
+        {{ nodeCaption(keyboardNode) }} · Enter to inspect
       </p>
       <p
         v-else-if="hover"
@@ -1295,24 +1323,27 @@ onBeforeUnmount(() => {
       class="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-gray-200 px-4 py-1.5 text-xs text-gray-500"
       data-testid="network-legend"
     >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 rounded-full border" :style="glyphSwatch('Species')" />Species</span
-      >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 border" :style="glyphSwatch('Reaction')" />Reaction</span
-      >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 rotate-45 border" :style="glyphSwatch('Parameter')" />Parameter</span
-      >
-      <span class="inline-flex items-center gap-1.5">
+      <span v-for="glyph in legendGlyphs" :key="glyph.type" class="inline-flex items-center gap-1">
+        <svg aria-hidden="true" class="size-4 shrink-0" viewBox="0 0 20 20">
+          <path
+            :d="glyph.outline"
+            :fill="glyph.fill"
+            :stroke="glyph.stroke"
+            :stroke-width="glyph.strokeWidth"
+            stroke-linejoin="round"
+          />
+        </svg>
+        {{ glyph.label }}
+      </span>
+      <span v-if="legendEdges.has('activator')" class="inline-flex items-center gap-1.5">
         <i class="size-2.5 rotate-45" :style="{ backgroundColor: edgeSwatch('activator') }" />
         Activation
       </span>
-      <span class="inline-flex items-center gap-1.5">
+      <span v-if="legendEdges.has('inhibitor')" class="inline-flex items-center gap-1.5">
         <i class="h-2.5 w-0.5" :style="{ backgroundColor: edgeSwatch('inhibitor') }" />
         Inhibition
       </span>
-      <span class="inline-flex items-center gap-1.5">
+      <span v-if="legendEdges.has('modifier')" class="inline-flex items-center gap-1.5">
         <i
           class="size-2.5 rounded-full border-2"
           :style="{ borderColor: edgeSwatch('modifier') }"
