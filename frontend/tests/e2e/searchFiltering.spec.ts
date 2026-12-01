@@ -26,8 +26,9 @@ test("filters all panels, preserves exploration and restores everything when cle
 }) => {
   await page.goto(PATH);
   const canvas = page.getByTestId("network-canvas").locator("canvas");
-  await expect(canvas).toBeVisible();
-  await expect(page.getByTestId("network-status")).toHaveCount(0);
+  // Cold renderer downloads and software WebGL initialization need the graph startup budget.
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
   await canvas.evaluate((element) => element.setAttribute("data-original", "yes"));
   await filter(page, "LacI protein");
   await expect.poll(() => query(page, "filter")).toBe("1");
