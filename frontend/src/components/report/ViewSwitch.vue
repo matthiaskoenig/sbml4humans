@@ -49,7 +49,7 @@ async function onKeydown(event: KeyboardEvent, index: number): Promise<void> {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-wrap items-center gap-1">
+  <div class="flex min-w-0 max-w-full flex-wrap items-center gap-1">
     <div
       role="tablist"
       aria-label="Workspace layout"
