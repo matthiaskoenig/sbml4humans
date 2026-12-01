@@ -331,6 +331,8 @@ Which statistical measure an uncert parameter of an uncertainty is.
 
 Which attributes and which children a measure may carry follows from its value, and the table of Section 3.11.1 of the specification states it per value: a single number carries units and a value or a var, an interval carries units and its two ends, a distribution carries a definition, math and parameters of its own, and an external parameter may carry all of them. The report shows the value in the first column of the measures of an [uncertainty](uncertainty.md) and as the name of a measure which carries no identifier of its own. The sixteen values are:
 
+The historical `coeffientOfVariation` spelling also denotes the coefficient of variation. The report preserves that spelling when it appears in the source.
+
 - `coefficientOfVariation`
 - `kurtosis`
 - `mean`
