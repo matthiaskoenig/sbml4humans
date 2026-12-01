@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FunnelIcon, LoaderCircleIcon, SearchIcon, XIcon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from "vue-router";
 
 import TypeMark from "@/components/misc/TypeMark.vue";
 import type { SearchHit } from "@/report/global-search";
@@ -102,7 +102,7 @@ async function choose(hit: SearchHit): Promise<void> {
         hit.kind === "equation" && route.query.view !== "equations" ? undefined : route.query.view,
     },
   });
-  if (failure) return;
+  if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return;
   emit("select", hit);
   opened.value = false;
   input.value?.focus();

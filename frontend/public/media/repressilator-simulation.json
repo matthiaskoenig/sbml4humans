@@ -1,0 +1,45 @@
+{
+  "model": "BIOMD0000000012",
+  "modelSha256": "f5ea746733b05375f06c7e0a9a9232e763cb5ccd91deab0641c4d6a53c2936bf",
+  "reportedRevision": "f59bbdf9fb8039ea0f632468ccadd33bba6ca892",
+  "duration": 16.504,
+  "width": 1440,
+  "height": 900,
+  "initialPreview": [0, 10],
+  "experiment": {
+    "start": 0,
+    "end": 200,
+    "PX": 10
+  },
+  "gif": {
+    "duration": 4.8,
+    "framesPerSecond": 10,
+    "repeats": false
+  },
+  "steps": [
+    {
+      "start": 0,
+      "text": "Open the Repressilator. Its ODE preview runs automatically in the browser."
+    },
+    {
+      "start": 1.8,
+      "text": "Set End to 200 minutes and press Enter to inspect the oscillations."
+    },
+    {
+      "start": 3.865,
+      "text": "Select LacI protein, PX. Selection highlights its network node, table row and equations."
+    },
+    {
+      "start": 5.517,
+      "text": "Change the initial amount from 0 to 10. The experiment reruns; the source value stays 0."
+    },
+    {
+      "start": 7.695,
+      "text": "Show the three protein curves and map state values and reaction rates onto the network."
+    },
+    {
+      "start": 9.838,
+      "text": "Play the time course. The cursor, live equations and network mappings follow model time."
+    }
+  ]
+}

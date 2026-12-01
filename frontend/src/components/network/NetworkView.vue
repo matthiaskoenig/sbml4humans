@@ -352,7 +352,7 @@ let pendingStyles = false;
 let palettes: { light: Palette; dark: Palette } | null = null;
 let basePrepared: PreparedNetwork | null = null;
 let baseline: NetworkSizing | null = null;
-let locateAfterBuild: string | null = null;
+let locateAfterBuild: { pk: string; preserveZoomIn?: NetworkKind } | null = null;
 let positionKey: string | null = null;
 let originalPositions: Float32Array | null = null;
 const adjusted = new Map<string, [number, number]>();
@@ -462,17 +462,23 @@ function resetScope(): void {
 function revealSelection(): void {
   const pk = selected.value;
   if (!pk) return;
-  locateAfterBuild = pk;
-  navigation?.open();
-  if (scopeActive.value) {
-    resetScope();
-    return;
-  }
+  const current = kind.value;
   const target = projectionForSelection(props.index, props.model, pk);
-  if (target === kind.value) {
-    if (kind.value !== "all") void view.setNetwork("all");
-    else locateAfterBuild = null;
-  } else void view.setNetwork(target);
+  const scoped = scopeActive.value;
+  const keepProjection =
+    scoped &&
+    (current === target || current === "all" || (current === "kinetic" && target === "base"));
+  locateAfterBuild = { pk, ...(keepProjection ? { preserveZoomIn: current } : {}) };
+  navigation?.open();
+  if (scoped) {
+    neighborhood.value = null;
+    collapsed.value = new Set();
+  }
+  // Clear the scope before the projection watcher prepares the replacement graph.
+  if (keepProjection) rebuild();
+  else if (target !== current) void view.setNetwork(target);
+  else if (current !== "all") void view.setNetwork("all");
+  else locateAfterBuild = null;
 }
 
 async function navigateGraph(anchor?: string): Promise<void> {
@@ -500,6 +506,12 @@ function keyGraph(event: KeyboardEvent): void {
     if (event.shiftKey) {
       if (selectedAnchor.value) viewer.move(selectedAnchor.value, x * 8, y * 8);
     } else viewer.pan(x * 40, y * 40);
+  } else if (event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    viewer.fit();
+  } else if (event.key === "+" || event.key === "=" || event.key === "-") {
+    event.preventDefault();
+    viewer.zoom(event.key === "-" ? 0.8 : 1.25);
   } else if (event.key === "n" || event.key === "p") {
     const list = filteredGraph.value?.matches ?? nodes.value;
     if (!list.length) return;
@@ -783,7 +795,7 @@ function rebuild(): void {
         const nextKey = JSON.stringify([prepared.projection.scope, layout.value, spacing.value]);
         if (positionKey !== nextKey) adjusted.clear();
         positionKey = nextKey;
-        drawGraph(true);
+        drawGraph(locateAfterBuild?.preserveZoomIn !== kind.value);
       };
       worker.onerror = () => {
         if (worker !== activeWorker) return;
@@ -860,7 +872,7 @@ onMounted(async () => {
         clearPublishedGraph();
       }
       if (next === "ready" && locateAfterBuild) {
-        if (selected.value !== locateAfterBuild) {
+        if (selected.value !== locateAfterBuild.pk) {
           locateAfterBuild = null;
         } else if (selectedAnchor.value) {
           locateAfterBuild = null;
@@ -1315,9 +1327,6 @@ onBeforeUnmount(() => {
         @keydown="keyGraph"
         @blur="keyboardId = null"
         @pointerdown.capture="container?.focus({ preventScroll: true })"
-        @keydown.f.prevent="viewer?.fit()"
-        @keydown.+.prevent="viewer?.zoom(1.25)"
-        @keydown.-.prevent="viewer?.zoom(0.8)"
       >
         <p
           v-if="status === 'empty'"

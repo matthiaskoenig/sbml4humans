@@ -22,8 +22,9 @@ function submit(): void {
       autocomplete="off"
       :spellcheck="false"
       required
+      aria-label="Model URL"
       placeholder="https://example.org/model.xml"
-      class="flex-1 rounded border border-gray-300 px-3 py-1.5 text-sm focus:border-link focus:outline-none"
+      class="min-w-0 flex-1 rounded border border-gray-300 px-3 py-1.5 text-sm focus:border-link focus:outline-none"
       data-testid="url-input"
     />
     <button

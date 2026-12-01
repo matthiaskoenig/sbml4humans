@@ -2,7 +2,7 @@
 
 The static Vue application for exploring SBML and CellML models. Rust/WASM workers process sources in the browser. Separate disposable workers provide libSBML validation and complete-model Antimony conversion. The application requires no Python API or server configuration.
 
-The desktop workspace places Details on the left, Network above Tables in the center, and Equations on the right. Selection, search and optional filtering synchronize the panels. The Examples page groups public PBPK, tissue, BioModels and CellML models and opens checksum-verified release snapshots.
+The desktop workspace places Details on the left, Network above Tables in the center, and Equations on the right. Simulation appears below Details for supported ODE models, with automatic time courses, experimental table inputs and live values in Math and Code. Selection, search and optional filtering synchronize the panels. The Examples page groups public PBPK, tissue, BioModels and CellML models and opens checksum-verified release snapshots.
 
 ## Development
 
@@ -42,6 +42,7 @@ Assets and documentation links follow the document URL, so the same build works 
 - `src/stores/`: report and example state.
 - `vendor/` and `src/parsing/native/`: generated, pinned browser libraries. Never edit generated artifacts manually.
 - `public/data/`: model catalog snapshots, source mirrors, checksums and attribution.
+- `public/media/`: the simulation walkthrough, poster and captions, regenerated with the [demo recorder](../docs/development.md#simulation-demo). The landing video loads on play and is omitted from offline reports.
 - `tests/unit/` and `tests/e2e/`: component tests and actual browser integration tests.
 
 Vue, Pinia, Vue Router and Vite provide the application framework. Tailwind, Lucide and Floating UI provide styling and controls. KaTeX renders mathematics; DOMPurify sanitizes model notes. Keep the lockfile committed and preserve third-party notices.

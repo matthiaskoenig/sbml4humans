@@ -79,7 +79,8 @@ const searchTarget = computed(
 );
 
 function searchSelected(hit: SearchHit): void {
-  searchSelection.value = hit;
+  // Selecting the same hit again still requests a reveal.
+  searchSelection.value = { ...hit };
   inspectionEquation.value = null;
   sourceRequest.value = null;
   equationFocus.value = narrow.value && hit.kind === "equation";
@@ -224,6 +225,9 @@ watch(
 const validation = computed(() => (entry.value ? store.validationFor(entry.value) : null));
 provide(ValidationIndexKey, validation);
 const search = computed(() => view.state.value.q);
+const showStackGraph = computed(
+  () => showsNetwork.value || (showsDashboard.value && !search.value.trim()),
+);
 const filtering = computed(() => view.state.value.filter === true);
 const availableValidations = computed(() =>
   store.entries
@@ -529,9 +533,10 @@ watch([selectedPk, index], ([pk, current]) => {
         :source-request="sourceToken"
         class="min-h-0 flex-1"
       />
+      <!-- Keep the renderer alive when search temporarily brings the tables forward. -->
       <NetworkView
-        v-if="!simulation.focused.value && (showsNetwork || (showsDashboard && !search.trim()))"
-        v-show="!selectedPk || equationFocus"
+        v-if="showsNetwork || showsDashboard"
+        v-show="!simulation.focused.value && showStackGraph && (!selectedPk || equationFocus)"
         class="min-h-0 flex-1"
         :index="index"
         :model="model"
@@ -539,7 +544,7 @@ watch([selectedPk, index], ([pk, current]) => {
         :embedded="showsDashboard"
       />
       <ModelMathPanel
-        v-else-if="!simulation.focused.value && showsEquations && entry"
+        v-if="!simulation.focused.value && showsEquations && entry"
         v-show="!selectedPk || equationFocus"
         class="min-h-0 flex-1"
         :index="index"
@@ -550,7 +555,7 @@ watch([selectedPk, index], ([pk, current]) => {
         @symbol-select="equationFocus = false"
       />
       <ReportTables
-        v-else-if="!simulation.focused.value"
+        v-else-if="!simulation.focused.value && !showStackGraph"
         v-show="!selectedPk"
         class="min-h-0 flex-1"
         :sections="visibleSections"
