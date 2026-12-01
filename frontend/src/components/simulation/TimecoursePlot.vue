@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, watchPostEffect } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef, watch, watchPostEffect } from "vue";
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 
 import {
   type Domain,
@@ -90,19 +91,24 @@ const cursor = computed(() => {
 });
 
 let observer: ResizeObserver | undefined;
-onMounted(() => {
+const navigation = usePanelNavigation();
+function observeSize(): void {
+  observer?.disconnect();
   if (!canvas.value) return;
   const element = canvas.value;
   function measure() {
     const { clientWidth: width, clientHeight: height } = element;
     if (width !== size.value.width || height !== size.value.height) size.value = { width, height };
   }
-  measure();
-  if (typeof ResizeObserver !== "undefined") {
-    observer = new ResizeObserver(measure);
+  size.value = { width: element.clientWidth, height: element.clientHeight };
+  const Observer = element.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+  if (Observer) {
+    observer = new Observer(measure);
     observer.observe(element);
   }
-});
+}
+onMounted(observeSize);
+watch(() => navigation?.document?.value, observeSize, { flush: "post" });
 onUnmounted(() => observer?.disconnect());
 
 watchPostEffect(() => {
@@ -112,7 +118,7 @@ watchPostEffect(() => {
   if (!element || width <= 0 || height <= 0) return;
   const context = element.getContext("2d");
   if (!context) return;
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(element.ownerDocument.defaultView?.devicePixelRatio || 1, 2);
   element.width = Math.round(width * ratio);
   element.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);

@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
-import { beforeAll, describe, expect, it } from "vitest";
+import * as solver from "sbmlsim-core";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { withCompilerMemoryLimit } from "@/simulation/compilerMemory";
 import { inspectModel, simulateModel } from "@/simulation/engine";
+import { checkSettings, MAX_SIMULATION_ROWS, MAX_SIMULATION_SERIES } from "@/simulation/protocol";
 import type { SimulationObject } from "@/simulation/types";
+
+vi.mock("sbmlsim-core", { spy: true });
 
 const core = "http://www.sbml.org/sbml/level3/version2/core";
 const comp = "http://www.sbml.org/sbml/level3/version1/comp/version1";
@@ -105,11 +109,19 @@ describe("browser simulation engine", () => {
         compiler,
         engine,
         mathlib,
-        settings: { start: 0, end: 2, points: 3 },
+        settings: { start: 0, end: 2 },
       });
     const baseline = await run([]);
-    expect(Array.from(baseline.time)).toEqual([0, 1, 2]);
-    expect(baseline.series[0]!.values[2]).toBeCloseTo(10 * Math.exp(-1), 6);
+    expect(baseline.time.length).toBeGreaterThan(3);
+    expect(baseline.time[0]).toBe(0);
+    expect(baseline.time.at(-1)).toBe(2);
+    const firstStep = baseline.time[1]! - baseline.time[0]!;
+    expect(
+      baseline.time.some(
+        (time, index) => index > 1 && time - baseline.time[index - 1]! > 2 * firstStep,
+      ),
+    ).toBe(true);
+    expect(baseline.series[0]!.values.at(-1)).toBeCloseTo(10 * Math.exp(-1), 6);
     expect(baseline.series[2]!.values[0]).toBe(5);
     expect(baseline.series[3]!.values[0]).toBe(0.4);
     const overridden = await run([
@@ -118,10 +130,74 @@ describe("browser simulation engine", () => {
       ["[B]", 3],
       ["k", 2],
     ]);
-    expect(overridden.series[0]!.values[2]).toBeCloseTo(4 * Math.exp(-2), 6);
+    expect(overridden.series[0]!.values.at(-1)).toBeCloseTo(4 * Math.exp(-2), 6);
     expect(overridden.series[2]!.values[0]).toBe(4);
     expect(overridden.series[3]!.values[0]).toBeCloseTo(0.6, 12);
     expect((await run([])).series[0]!.values).toEqual(baseline.series[0]!.values);
+    await expect(run([["[A]", -1]])).rejects.toThrow("nonnegative");
+    await expect(run([["local:R1:k", -1]])).rejects.toThrow("nonnegative");
+  });
+
+  it.each([
+    { start: -1, end: 1 },
+    { start: 1, end: 1 },
+    { start: 2, end: 1 },
+    { start: Number.NaN, end: 1 },
+    { start: 0, end: Infinity },
+  ])("rejects invalid time bounds $start to $end", (settings) => {
+    expect(() => checkSettings(settings)).toThrow("finite times");
+  });
+
+  it("preserves event rows and rejects invalid or oversized solver output", async () => {
+    const { model: inspected, artifact } = await inspectModel({
+      kind: "inspect",
+      source: bundle(model),
+      objects,
+      compiler,
+    });
+    const request = {
+      kind: "run" as const,
+      model: inspected,
+      artifact,
+      overrides: [],
+      engine,
+      mathlib,
+      settings: { start: 0, end: 2 },
+    };
+    const columns = ["time", ...inspected.series.map(({ id }) => id)];
+    const simulate = vi.fn();
+    const runtime = vi.mocked(solver.createRuntime).mockResolvedValue({
+      instantiate: async () => ({ simulate }),
+    });
+    const rows = (times: number[]) => ({
+      columns,
+      nRows: times.length,
+      values: Float64Array.from(times.flatMap((time, index) => [time, index, 0, 0, 0])),
+    });
+    try {
+      simulate.mockReturnValue(rows([0, 1, 1, 2]));
+      const event = await simulateModel(request);
+      expect([...event.time]).toEqual([0, 1, 1, 2]);
+      expect([...event.series[0]!.values]).toEqual([0, 1, 2, 3]);
+      for (const times of [
+        [0, 1, 0.5],
+        [0, NaN, 2],
+        [-1, 1, 2],
+        [0, 1, 3],
+      ]) {
+        simulate.mockReturnValue(rows(times));
+        await expect(simulateModel(request)).rejects.toThrow("invalid time axis");
+      }
+      simulate.mockReturnValue({ ...rows([]), nRows: MAX_SIMULATION_ROWS + 1 });
+      await expect(simulateModel(request)).rejects.toThrow("output limit");
+      simulate.mockReturnValue({ ...rows([]), nRows: MAX_SIMULATION_ROWS });
+      const series = Array.from({ length: MAX_SIMULATION_SERIES }, () => inspected.series[0]!);
+      await expect(simulateModel({ ...request, model: { ...inspected, series } })).rejects.toThrow(
+        "output limit",
+      );
+    } finally {
+      runtime.mockRestore();
+    }
   });
 
   it("compiles only the selected definition and refuses ambiguous model selection", async () => {

@@ -45,7 +45,6 @@ export interface SimulationModel {
 export interface SimulationSettings {
   start: number;
   end: number;
-  points: number;
 }
 
 export interface SimulationResult {

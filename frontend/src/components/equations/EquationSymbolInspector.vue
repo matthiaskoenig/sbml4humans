@@ -67,13 +67,17 @@ function close(restoreFocus = false): void {
   }
 }
 
+function activeDocument(): Document {
+  return anchor.value?.ownerDocument ?? props.host?.ownerDocument ?? document;
+}
+
 function dismissSoon(): void {
   clearDismiss();
   dismissTimer = setTimeout(() => {
     if (
       !pointerInside &&
-      !anchor.value?.contains(document.activeElement) &&
-      !card.value?.contains(document.activeElement)
+      !anchor.value?.contains(activeDocument().activeElement) &&
+      !card.value?.contains(activeDocument().activeElement)
     )
       close();
   }, 150);
@@ -82,7 +86,9 @@ function dismissSoon(): void {
 function inspectionAnchor(target: EventTarget | null): HTMLElement | null {
   return (
     equationSymbol(target) ??
-    (target instanceof Element ? target.closest<HTMLElement>("[data-initial-symbol]") : null)
+    ((target as Element | null)?.nodeType === 1
+      ? (target as Element).closest<HTMLElement>("[data-initial-symbol]")
+      : null)
   );
 }
 
@@ -110,15 +116,21 @@ function place(): void {
   const gap = 5;
   const width = popup.offsetWidth;
   const height = popup.offsetHeight;
-  const x = Math.max(gap, Math.min(box.left, window.innerWidth - width - gap));
+  const x = Math.max(
+    gap,
+    Math.min(box.left, (activeDocument().defaultView ?? window).innerWidth - width - gap),
+  );
   const below = box.bottom + gap;
-  const y = below + height < window.innerHeight ? below : Math.max(gap, box.top - height - gap);
+  const y =
+    below + height < (activeDocument().defaultView ?? window).innerHeight
+      ? below
+      : Math.max(gap, box.top - height - gap);
   popup.style.left = `${x}px`;
   popup.style.top = `${y}px`;
 }
 
 function over(event: PointerEvent): void {
-  if (event.pointerType === "touch" || card.value?.contains(document.activeElement)) return;
+  if (event.pointerType === "touch" || card.value?.contains(activeDocument().activeElement)) return;
   const symbol = inspectionAnchor(event.target);
   if (symbol) show(symbol);
 }
@@ -149,7 +161,7 @@ function keyboard(event: KeyboardEvent): void {
   if (
     event.key === "Escape" &&
     anchor.value &&
-    (symbol || card.value?.contains(document.activeElement))
+    (symbol || card.value?.contains(activeDocument().activeElement))
   ) {
     event.preventDefault();
     event.stopPropagation();
@@ -231,9 +243,12 @@ watch(
   (target, _, onCleanup) => {
     if (!target || !card.value) return;
     const popup = card.value;
+    const doc = target.ownerDocument;
+    const view = doc.defaultView ?? window;
     if (popup.showPopover && !popup.matches(":popover-open")) popup.showPopover();
     place();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    const observer =
+      typeof view.ResizeObserver === "undefined" ? null : new view.ResizeObserver(place);
     observer?.observe(popup);
     const mutation =
       typeof MutationObserver === "undefined"
@@ -242,15 +257,15 @@ watch(
             if (!target.isConnected) close();
           });
     if (props.host) mutation?.observe(props.host, { childList: true, subtree: true });
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    document.addEventListener("keydown", escapeOutside);
+    view.addEventListener("resize", place);
+    view.addEventListener("scroll", place, true);
+    doc.addEventListener("keydown", escapeOutside);
     onCleanup(() => {
       observer?.disconnect();
       mutation?.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      document.removeEventListener("keydown", escapeOutside);
+      view.removeEventListener("resize", place);
+      view.removeEventListener("scroll", place, true);
+      doc.removeEventListener("keydown", escapeOutside);
       if (popup.hidePopover && popup.matches(":popover-open")) popup.hidePopover();
     });
   },

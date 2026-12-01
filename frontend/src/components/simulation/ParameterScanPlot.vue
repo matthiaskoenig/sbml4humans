@@ -91,7 +91,7 @@ const traces = computed(() => {
     "Above default": dark ? "#f7b76b" : "#a34c02",
     Default: dark ? "#a8b0bc" : "#626973",
   };
-  return props.runs.flatMap(({ value, result, wallMs }, index) => {
+  return props.runs.flatMap(({ value, result }, index) => {
     const series = result.series.find(({ id, kind }) => id === outputKey.value && kind === "state");
     if (!series) return [];
     const relation =
@@ -113,7 +113,6 @@ const traces = computed(() => {
       {
         relation,
         style,
-        wallMs,
         swatch: swatchStyle(style),
         series: { ...series, key: String(value), label, times: result.time },
       },
@@ -162,8 +161,9 @@ function toggle(key: string, shown: boolean): void {
         <span class="scan-parameter font-mono">{{ control.label }}</span>
       </div>
       <button
-        v-if="!pending"
         class="shrink-0 text-link hover:underline"
+        :class="{ invisible: pending }"
+        :disabled="pending"
         type="button"
         data-testid="simulation-scan-clear"
         @click="emit('clear')"
@@ -207,10 +207,30 @@ function toggle(key: string, shown: boolean): void {
       {{ pending ? "Scan curves appear as runs complete." : "No scan curves are available." }}
     </div>
     <ul v-if="traces.length" class="scan-legend" aria-label="Scan values">
-      <li v-for="{ series, relation, wallMs, swatch } in traces" :key="series.key">
+      <li class="flex gap-2">
+        <button
+          type="button"
+          class="text-link enabled:hover:underline disabled:opacity-50"
+          :disabled="visibleKeys.size === traces.length"
+          data-testid="simulation-scan-select-all"
+          @click="hiddenKeys.clear()"
+        >
+          Select all
+        </button>
+        <button
+          type="button"
+          class="text-link enabled:hover:underline disabled:opacity-50"
+          :disabled="visibleKeys.size === 0"
+          data-testid="simulation-scan-deselect-all"
+          @click="hiddenKeys = new Set(traces.map(({ series }) => series.key))"
+        >
+          Deselect all
+        </button>
+      </li>
+      <li v-for="{ series, relation, swatch } in traces" :key="series.key">
         <label
           class="scan-row flex min-w-0 items-center gap-1.5"
-          :title="`${series.label} · ${output?.label} · Wall time ${numberLabel(wallMs)} ms`"
+          :title="`${series.label} · ${output?.label}`"
         >
           <input
             type="checkbox"

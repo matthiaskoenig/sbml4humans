@@ -17,12 +17,6 @@ export interface SimulationResult {
   simulatedEnd?: number;
 }
 
-export interface SimulationOptions {
-  start: number;
-  end: number;
-  points: number;
-}
-
 export type SimulationStatus = "idle" | "preparing" | "running" | "complete" | "error" | "canceled";
 export type Scale = "linear" | "log";
 export type Domain = readonly [number, number];
@@ -233,13 +227,14 @@ export function visitTraceSamples(
 
 export function nearestSample(times: ArrayLike<number>, time: number): number {
   let lower = 0;
-  let upper = times.length - 1;
+  let upper = times.length;
   while (lower < upper) {
     const middle = Math.floor((lower + upper) / 2);
-    if (times[middle]! < time) lower = middle + 1;
+    if (times[middle]! <= time) lower = middle + 1;
     else upper = middle;
   }
   if (lower === 0) return 0;
+  if (lower === times.length) return lower - 1;
   const previous = lower - 1;
   return time - times[previous]! <= times[lower]! - time ? previous : lower;
 }

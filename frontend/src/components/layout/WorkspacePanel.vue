@@ -1,60 +1,57 @@
 <script setup lang="ts">
-import { ChevronDownIcon, ChevronRightIcon, Maximize2Icon, Minimize2Icon } from "@lucide/vue";
-import { nextTick, provide, ref, watch } from "vue";
+import {
+  ArrowDownLeftIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+} from "@lucide/vue";
+import { computed, provide, ref } from "vue";
 
 import { PanelNavigationKey } from "@/components/layout/panelNavigation";
+import { usePanelWindow } from "@/components/layout/panelWindow";
 
-const props = withDefaults(
-  defineProps<{
-    name: string;
-    title: string;
-    collapsed?: boolean;
-    maximized?: boolean;
-    inactive?: boolean;
-    target?: HTMLElement | null;
-  }>(),
-  { collapsed: false, maximized: false, inactive: false, target: null },
-);
-const emit = defineEmits<{ collapse: []; maximize: [] }>();
+const props = withDefaults(defineProps<{ name: string; title: string; collapsed?: boolean }>(), {
+  collapsed: false,
+});
+const emit = defineEmits<{ collapse: [] }>();
 const navigation = ref<HTMLElement | null>(null);
+const detached = usePanelWindow(() => props.title);
 provide(PanelNavigationKey, {
   target: navigation,
+  document: computed(() => detached.target.value?.ownerDocument ?? document),
   open: () => {
     if (props.collapsed) emit("collapse");
   },
 });
-let returnFocus: HTMLElement | null = null;
-
-function act(action: "collapse" | "maximize", event: MouseEvent): void {
-  returnFocus = event.currentTarget as HTMLElement;
-  if (action === "collapse") emit("collapse");
-  else emit("maximize");
+function popout(event: MouseEvent): void {
+  if (detached.target.value) void detached.restore();
+  else {
+    if (props.collapsed) emit("collapse");
+    detached.open(event.currentTarget as HTMLElement);
+  }
 }
-
-function rememberFocus(): void {
-  if (props.maximized && document.activeElement instanceof HTMLElement)
-    returnFocus = document.activeElement;
-}
-
-// Moving a maximized panel must not lose the keyboard focus inside its controls.
-watch([() => props.maximized, () => props.collapsed], async () => {
-  const focused = returnFocus;
-  returnFocus = null;
-  if (!focused) return;
-  await nextTick();
-  if (focused.isConnected) focused.focus({ preventScroll: true });
-});
 </script>
 
 <template>
-  <Teleport :to="target ?? 'body'" :disabled="!maximized">
+  <div
+    v-if="detached.target.value"
+    class="workspace-panel flex min-h-0 min-w-0 flex-1 items-center justify-center bg-white p-3 text-xs text-gray-600"
+    :data-testid="`workspace-detached-${name}`"
+  >
+    <button
+      class="inline-flex items-center gap-1 text-link hover:underline"
+      type="button"
+      @click="detached.restore()"
+    >
+      <ArrowDownLeftIcon class="size-3.5" aria-hidden="true" />
+      Return {{ title }} to dashboard
+    </button>
+  </div>
+  <Teleport :to="detached.target.value ?? 'body'" :disabled="!detached.target.value">
     <section
       class="workspace-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-      :class="{ 'workspace-panel-maximized': maximized }"
-      :inert="inactive || undefined"
       :aria-label="`${title} panel`"
       :data-testid="`workspace-panel-${name}`"
-      @keydown.esc="rememberFocus"
     >
       <header class="workspace-panel-header flex h-7 min-w-0 shrink-0 items-center gap-1 px-2">
         <button
@@ -65,7 +62,7 @@ watch([() => props.maximized, () => props.collapsed], async () => {
           :aria-expanded="!collapsed"
           :aria-controls="`workspace-panel-${name}-body`"
           :data-testid="`workspace-collapse-${name}`"
-          @click="act('collapse', $event)"
+          @click="emit('collapse')"
         >
           <ChevronRightIcon v-if="collapsed" class="size-3.5" />
           <ChevronDownIcon v-else class="size-3.5" />
@@ -80,19 +77,28 @@ watch([() => props.maximized, () => props.collapsed], async () => {
         </div>
         <button
           v-tooltip.bottom="
-            `${maximized ? 'Restore' : 'Maximize'} ${title}${maximized ? ' · Esc' : ''}`
+            detached.target.value
+              ? `Return ${title} to dashboard · Esc`
+              : `Open ${title} in another window`
           "
           type="button"
           class="workspace-icon-button"
-          :aria-label="`${maximized ? 'Restore' : 'Maximize'} ${title}`"
-          :aria-pressed="maximized"
-          :data-testid="`workspace-maximize-${name}`"
-          @click="act('maximize', $event)"
+          :aria-label="
+            detached.target.value
+              ? `Return ${title} to dashboard`
+              : `Open ${title} in another window`
+          "
+          :aria-pressed="!!detached.target.value"
+          :data-testid="`workspace-popout-${name}`"
+          @click="popout"
         >
-          <Minimize2Icon v-if="maximized" class="size-3.5" />
-          <Maximize2Icon v-else class="size-3.5" />
+          <ArrowDownLeftIcon v-if="detached.target.value" class="size-3.5" />
+          <ExternalLinkIcon v-else class="size-3.5" />
         </button>
       </header>
+      <p v-if="detached.error.value" class="px-2 py-1 text-xs text-gray-700" role="alert">
+        {{ detached.error.value }}
+      </p>
       <div
         v-show="!collapsed"
         :id="`workspace-panel-${name}-body`"

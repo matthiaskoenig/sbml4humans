@@ -11,6 +11,7 @@ import {
 
 import type { ReportIndex } from "@/report/index";
 import { isConstraintModel } from "@/report/model-math";
+import { panelAnimationWindow, panelWindowRevision } from "@/components/layout/panelWindow";
 import { checkSettings } from "@/simulation/protocol";
 import type {
   SimulationControl,
@@ -23,7 +24,7 @@ import type {
 
 export const MAX_SCAN_SAMPLES = 9;
 const LIVE_RUN_DELAY_MS = 120;
-const DEFAULT_SETTINGS: SimulationSettings = { start: 0, end: 1000, points: 1001 };
+const DEFAULT_SETTINGS: SimulationSettings = { start: 0, end: 1000 };
 
 /** Simulation is a private experiment over the retained source, never an edit to the report. */
 export function createSimulation(
@@ -222,11 +223,7 @@ export function createSimulation(
     discardScan();
     defaultCancelled = false;
     const controller = (request = new AbortController());
-    if (
-      next.start !== settings.value.start ||
-      next.end !== settings.value.end ||
-      next.points !== settings.value.points
-    ) {
+    if (next.start !== settings.value.start || next.end !== settings.value.end) {
       settings.value = { ...next };
       if (result.value) dirty.value = true;
     }
@@ -289,10 +286,10 @@ export function createSimulation(
     const samples = values.length <= MAX_SCAN_SAMPLES ? [...values] : [];
     if (
       samples.length < 2 ||
-      !samples.every(Number.isFinite) ||
+      !samples.every((value) => Number.isFinite(value) && value >= 0) ||
       new Set(samples).size !== samples.length
     ) {
-      scanError.value = `Enter 2 to ${MAX_SCAN_SAMPLES} distinct finite values for the scan.`;
+      scanError.value = `Enter 2 to ${MAX_SCAN_SAMPLES} distinct nonnegative finite values for the scan.`;
       return;
     }
     stopWork();
@@ -339,7 +336,7 @@ export function createSimulation(
   }
   function setOverride(id: string, value: number): void {
     const control = model.value?.controls.find((c) => c.id === id && c.editable);
-    if (!control || !Number.isFinite(value) || overrides.value[id] === value) return;
+    if (!control || !Number.isFinite(value) || value < 0 || overrides.value[id] === value) return;
     if (value === control.value) {
       clearOverride(id);
       return;
@@ -361,42 +358,70 @@ export function createSimulation(
     else next.delete(key);
     visibleKeys.value = next;
   }
+  function setAllSeriesVisible(show: boolean): void {
+    visibleKeys.value = new Set(
+      show ? model.value?.series.filter((s) => s.kind === "state").map((s) => s.id) : [],
+    );
+  }
   function seek(position: number): void {
     const length = result.value?.time.length ?? 0;
     if (length && Number.isFinite(position))
       frameIndex.value = Math.max(0, Math.min(length - 1, Math.round(position)));
   }
   let animation = 0;
-  watch([playing, speed, loop, result], ([active], _, cleanup) => {
-    cancelAnimationFrame(animation);
-    const count = result.value?.time.length ?? 0;
-    if (!active || count < 2) return;
-    if (frameIndex.value === count - 1) frameIndex.value = 0;
-    const origin = performance.now();
-    const start = frameIndex.value / (count - 1);
-    let updated = 0;
-    const advance = (now: number) => {
-      const fraction = start + ((now - origin) / 10_000) * speed.value;
-      if (now - updated >= 1000 / 30 || fraction >= 1) {
-        seek(Math.min(1, loop.value ? fraction % 1 : fraction) * (count - 1));
-        updated = now;
-      }
-      if (fraction >= 1 && !loop.value) {
-        playing.value = false;
-        return;
-      }
-      animation = requestAnimationFrame(advance);
-    };
-    animation = requestAnimationFrame(advance);
-    cleanup(() => cancelAnimationFrame(animation));
-  });
+  const visibilityRevision = ref(0);
+  let animationView: Window = window;
+  function scheduleAnimation(callback: FrameRequestCallback): number {
+    animationView = panelAnimationWindow();
+    return animationView.requestAnimationFrame(callback);
+  }
+  watch(
+    [playing, speed, loop, result, panelWindowRevision, visibilityRevision],
+    ([active], _, cleanup) => {
+      animationView.cancelAnimationFrame(animation);
+      const count = result.value?.time.length ?? 0;
+      if (!active || count < 2) return;
+      if (frameIndex.value === count - 1) frameIndex.value = 0;
+      const origin = performance.now();
+      const times = result.value!.time;
+      const first = times[0]!;
+      const duration = times[count - 1]! - first;
+      if (duration <= 0) return;
+      const start = (times[frameIndex.value]! - first) / duration;
+      let updated = 0;
+      const advance = () => {
+        const now = performance.now();
+        const fraction = start + ((now - origin) / 10_000) * speed.value;
+        if (now - updated >= 1000 / 30 || fraction >= 1) {
+          const time = first + Math.min(1, loop.value ? fraction % 1 : fraction) * duration;
+          let low = 0;
+          let high = count;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (times[mid]! <= time) low = mid + 1;
+            else high = mid;
+          }
+          seek(Math.max(0, low - 1));
+          updated = now;
+        }
+        if (fraction >= 1 && !loop.value) {
+          playing.value = false;
+          return;
+        }
+        animation = scheduleAnimation(advance);
+      };
+      animation = scheduleAnimation(advance);
+      cleanup(() => animationView.cancelAnimationFrame(animation));
+    },
+  );
   const pauseHidden = () => {
-    if (document.hidden) playing.value = false;
+    visibilityRevision.value += 1;
+    if (panelAnimationWindow().document.hidden) playing.value = false;
   };
   document.addEventListener("visibilitychange", pauseHidden);
   onScopeDispose(() => {
     stopActiveRun();
-    cancelAnimationFrame(animation);
+    animationView.cancelAnimationFrame(animation);
     document.removeEventListener("visibilitychange", pauseHidden);
   });
   return {
@@ -436,6 +461,7 @@ export function createSimulation(
     clearOverride,
     resetOverrides,
     toggleSeries,
+    setAllSeriesVisible,
     seek,
   };
 }

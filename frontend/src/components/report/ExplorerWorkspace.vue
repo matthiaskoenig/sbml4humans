@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, reactive, watch } from "vue";
 
 import type { Model } from "@/api/types";
 import ModelMathPanel from "@/components/equations/ModelMathPanel.vue";
@@ -33,7 +33,6 @@ const props = defineProps<{
 const view = useReportView();
 const { theme } = useTheme();
 const NetworkView = defineAsyncComponent(() => import("@/components/network/NetworkView.vue"));
-const workspace = ref<HTMLElement | null>(null);
 const simulation = useSimulation();
 type Panel = "network" | "tables" | "equations" | "details" | "simulation";
 const collapsed = reactive<Record<Panel, boolean>>({
@@ -43,7 +42,6 @@ const collapsed = reactive<Record<Panel, boolean>>({
   details: false,
   simulation: false,
 });
-const maximized = ref<Panel | null>(null);
 const selected = computed(() => {
   const pk = view.state.value.pk;
   return pk ? (props.index.get(pk) ?? null) : null;
@@ -60,7 +58,6 @@ watch(
   (target) => {
     if (!target) return;
     collapsed.equations = false;
-    if (maximized.value !== "equations") maximized.value = null;
   },
 );
 watch(
@@ -80,7 +77,6 @@ watch(
 function inspect(): void {
   if (!selected.value) return;
   collapsed.details = false;
-  if (maximized.value !== "details") maximized.value = null;
 }
 watch(
   selected,
@@ -93,7 +89,6 @@ watch(
 
 function toggle(name: Panel): void {
   collapsed[name] = !collapsed[name];
-  if (maximized.value === name) maximized.value = null;
   const partner: Partial<Record<Panel, Panel>> = {
     network: "tables",
     tables: "network",
@@ -104,34 +99,20 @@ function toggle(name: Panel): void {
   const neighbor = partner[name];
   if (collapsed[name] && neighbor && collapsed[neighbor]) collapsed[neighbor] = false;
 }
-function maximize(name: Panel): void {
-  collapsed[name] = false;
-  maximized.value = maximized.value === name ? null : name;
-}
 </script>
 
 <template>
   <section
-    ref="workspace"
     class="explorer-workspace relative flex min-h-0 min-w-0 flex-1 flex-col"
     data-testid="explorer-workspace"
-    @keydown.esc="maximized = null"
   >
-    <WorkspaceLayout
-      :collapsed="collapsed"
-      :simulation="simulation?.opened.value"
-      :inert="maximized !== null || undefined"
-    >
+    <WorkspaceLayout :collapsed="collapsed" :simulation="simulation?.opened.value">
       <template #network>
         <WorkspacePanel
           name="network"
           title="Network"
-          :target="workspace"
           :collapsed="collapsed.network"
-          :maximized="maximized === 'network'"
-          :inactive="maximized !== null && maximized !== 'network'"
           @collapse="toggle('network')"
-          @maximize="maximize('network')"
         >
           <NetworkView
             v-model:theme="theme"
@@ -146,12 +127,8 @@ function maximize(name: Panel): void {
         <WorkspacePanel
           name="details"
           title="Details"
-          :target="workspace"
           :collapsed="collapsed.details"
-          :maximized="maximized === 'details'"
-          :inactive="maximized !== null && maximized !== 'details'"
           @collapse="toggle('details')"
-          @maximize="maximize('details')"
         >
           <InspectorPanel
             v-if="selected"
@@ -176,12 +153,8 @@ function maximize(name: Panel): void {
         <WorkspacePanel
           name="tables"
           title="Tables"
-          :target="workspace"
           :collapsed="collapsed.tables"
-          :maximized="maximized === 'tables'"
-          :inactive="maximized !== null && maximized !== 'tables'"
           @collapse="toggle('tables')"
-          @maximize="maximize('tables')"
         >
           <WorkspaceTables :index="index" :sections="sections" :empty-message="emptyMessage" />
         </WorkspacePanel>
@@ -190,12 +163,8 @@ function maximize(name: Panel): void {
         <WorkspacePanel
           name="equations"
           title="Equations"
-          :target="workspace"
           :collapsed="collapsed.equations"
-          :maximized="maximized === 'equations'"
-          :inactive="maximized !== null && maximized !== 'equations'"
           @collapse="toggle('equations')"
-          @maximize="maximize('equations')"
         >
           <template #tools>
             <button
@@ -228,12 +197,8 @@ function maximize(name: Panel): void {
           v-if="simulation?.opened.value"
           name="simulation"
           title="Simulation"
-          :target="workspace"
           :collapsed="collapsed.simulation"
-          :maximized="maximized === 'simulation'"
-          :inactive="maximized !== null && maximized !== 'simulation'"
           @collapse="toggle('simulation')"
-          @maximize="maximize('simulation')"
         >
           <template #tools
             ><span class="min-w-0 flex-1 truncate text-[11px] text-gray-500">ODE time course</span
@@ -241,10 +206,7 @@ function maximize(name: Panel): void {
               type="button"
               class="workspace-icon-button"
               aria-label="Close simulation"
-              @click="
-                simulation.opened.value = false;
-                maximized = null;
-              "
+              @click="simulation.opened.value = false"
             >
               <XIcon class="size-3.5" /></button
           ></template>

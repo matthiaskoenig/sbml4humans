@@ -29,7 +29,7 @@ export type {
   SimulationSeries,
   SimulationSettings,
 } from "./types";
-export { MAX_SIMULATION_POINTS, MAX_SIMULATION_SERIES } from "./protocol";
+export { MAX_SIMULATION_SERIES } from "./protocol";
 
 type Library = "compiler" | "engine" | "mathlib";
 const assets = {

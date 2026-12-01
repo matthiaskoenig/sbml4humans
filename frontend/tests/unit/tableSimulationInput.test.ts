@@ -39,22 +39,29 @@ function mountInput(input: SimulationControl) {
 }
 
 describe("TableSimulationInput", () => {
-  it("keeps a slider and one exact input in sync with a signed default", async () => {
+  it("keeps a negative model default visible and only accepts nonnegative overrides", async () => {
     const { simulation, wrapper } = mountInput(control);
     const exact = wrapper.get<HTMLInputElement>('[data-testid="simulation-input"]');
     expect(wrapper.findAll('input[type="number"]')).toHaveLength(1);
     expect(exact.element.value).toBe("-2");
+    expect(exact.element.min).toBe("0");
     const slider = wrapper.get<HTMLInputElement>('[data-testid="simulation-slider"]');
-    await slider.setValue("-1");
-    expect(simulation.setOverride).toHaveBeenLastCalledWith("k", -1);
-    expect(exact.element.value).toBe("-1");
-    expect(wrapper.attributes("data-direction")).toBe("above");
-    expect(wrapper.attributes("title")).toContain("Above model default.");
+    expect(slider.element.min).toBe("0");
+    expect(slider.element.value).toBe("0");
+    expect(wrapper.attributes("title")).toContain("Model default -2");
 
     await exact.setValue("-3.25");
-    expect(slider.element.value).toBe("-3.25");
-    expect(wrapper.attributes("data-direction")).toBe("below");
-    expect(wrapper.attributes("title")).toContain("Below model default.");
+    expect(simulation.setOverride).not.toHaveBeenCalled();
+    expect(exact.element.value).toBe("-2");
+
+    await slider.setValue("1");
+    expect(simulation.setOverride).toHaveBeenLastCalledWith("k", 1);
+    expect(exact.element.value).toBe("1");
+    expect(wrapper.attributes("data-direction")).toBe("above");
+
+    await exact.setValue("0");
+    expect(simulation.setOverride).toHaveBeenLastCalledWith("k", 0);
+    expect(slider.element.value).toBe("0");
 
     await wrapper.get('[data-testid="simulation-input-reset"]').trigger("click");
     expect(exact.element.value).toBe("-2");
@@ -63,10 +70,13 @@ describe("TableSimulationInput", () => {
     wrapper.unmount();
   });
 
-  it("treats a zero default as a value and an unspecified default as neutral", async () => {
+  it("allows an increase from zero and treats an unspecified default as neutral", async () => {
     const zero = mountInput({ ...control, value: 0 });
-    await zero.wrapper.get('[data-testid="simulation-slider"]').setValue("-1");
-    expect(zero.wrapper.attributes("data-direction")).toBe("below");
+    const slider = zero.wrapper.get<HTMLInputElement>('[data-testid="simulation-slider"]');
+    expect(slider.element.min).toBe("0");
+    expect(Number(slider.element.max)).toBeGreaterThan(0);
+    await slider.setValue("1");
+    expect(zero.wrapper.attributes("data-direction")).toBe("above");
     zero.wrapper.unmount();
 
     const unset = mountInput({ ...control, value: null });
@@ -80,8 +90,8 @@ describe("TableSimulationInput", () => {
     unset.wrapper.unmount();
   });
 
-  it("scans distinct evenly spaced values for a finite initial condition", async () => {
-    const { simulation, wrapper } = mountInput({ ...control, kind: "initial" });
+  it.each([0, -2])("scans nonnegative values for an initial condition of %s", async (value) => {
+    const { simulation, wrapper } = mountInput({ ...control, kind: "initial", value });
     const trigger = wrapper.get('[data-testid="simulation-scan-open"]');
     const popover = wrapper.get('[data-testid="simulation-scan-popover"]');
     expect(trigger.attributes("popovertarget")).toBe(popover.attributes("id"));
@@ -90,7 +100,14 @@ describe("TableSimulationInput", () => {
     const min = popover.get<HTMLInputElement>('[data-testid="simulation-scan-min"]');
     const max = popover.get<HTMLInputElement>('[data-testid="simulation-scan-max"]');
     const count = popover.get('[data-testid="simulation-scan-count"]');
-    expect([min.element.value, max.element.value]).toEqual(["-3", "-1"]);
+    expect([min.element.min, max.element.min]).toEqual(["0", "0"]);
+    expect([min.element.value, max.element.value]).toEqual(["0", "1"]);
+
+    await min.setValue("-1");
+    await popover.get("form").trigger("submit");
+    expect(popover.get('[role="alert"]').text()).toContain("nonnegative");
+    expect(simulation.scanParameter).not.toHaveBeenCalled();
+    await min.setValue("0");
 
     await count.setValue("10");
     await popover.get("form").trigger("submit");
@@ -99,7 +116,7 @@ describe("TableSimulationInput", () => {
 
     await count.setValue("3");
     await popover.get("form").trigger("submit");
-    expect(simulation.scanParameter).toHaveBeenCalledExactlyOnceWith("k", [-3, -2, -1]);
+    expect(simulation.scanParameter).toHaveBeenCalledExactlyOnceWith("k", [0, 0.5, 1]);
     expect(simulation.setOverride).not.toHaveBeenCalled();
     wrapper.unmount();
   });

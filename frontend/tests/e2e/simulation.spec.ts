@@ -18,10 +18,18 @@ test("runs a real time course, shares plot checkboxes and reruns edited paramete
   const run = page.getByTestId("simulation-run");
   await expect(run).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId("simulation-end").fill("10");
-  await page.getByTestId("simulation-points").fill("101");
   await run.click();
   await expect(page.getByTestId("simulation-plot")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 2");
+  const info = page.getByTestId("simulation-info-popover");
+  await expect(info).toBeHidden();
+  await page.getByTestId("simulation-info").click();
+  await expect(info).toBeVisible();
+  await expect(info).toContainText("adaptive steps");
+  await expect(info.getByTestId("simulation-wall-time")).toBeVisible();
+  await expect(page.getByTestId("simulation-points")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(info).toBeHidden();
   await page.getByTestId("simulation-time-slider").press("End");
   const legend = page.getByTestId("simulation-series-toggle").locator("..");
   await expect
@@ -29,8 +37,11 @@ test("runs a real time course, shares plot checkboxes and reruns edited paramete
     .toBeCloseTo(10 * Math.exp(-1), 4);
   await page.getByTestId("simulation-table-plot").uncheck();
   await expect(page.getByTestId("simulation-series-toggle")).not.toBeChecked();
-  await page.getByTestId("simulation-series-toggle").check();
+  await page.getByTestId("simulation-select-all").click();
   await expect(page.getByTestId("simulation-table-plot")).toBeChecked();
+  await page.getByTestId("simulation-deselect-all").click();
+  await expect(page.getByTestId("simulation-table-plot")).not.toBeChecked();
+  await page.getByTestId("simulation-series-toggle").check();
   await page.getByTestId("simulation-scale-log").click();
   await page.getByTestId("simulation-scale-linear").click();
   await page.getByTestId("workspace-table-type").selectOption("Parameter");
@@ -53,14 +64,15 @@ test("runs a real time course, shares plot checkboxes and reruns edited paramete
     .toBeCloseTo(20 * Math.exp(-2), 4);
   await page.getByTestId("simulation-map-node-sizes").check();
   await page.getByTestId("simulation-map-edge-widths").check();
+  const slider = page.getByTestId("simulation-time-slider");
+  const finalFrame = Number(await slider.getAttribute("max"));
   await page.getByTestId("simulation-play").click();
-  await expect
-    .poll(async () => Number(await page.getByTestId("simulation-time-slider").inputValue()))
-    .toBeLessThan(100);
-  await expect
-    .poll(async () => Number(await page.getByTestId("simulation-time-slider").inputValue()))
-    .toBeGreaterThan(0);
+  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(finalFrame);
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
   await page.getByTestId("simulation-play").click();
+  await page.getByRole("button", { name: "Reset inputs", exact: true }).click();
+  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 5", { timeout: 60_000 });
+  await expect(initial).toHaveValue("10");
   await page.screenshot({ path: "test-results/simulation-decay.png" });
 });
 
@@ -77,6 +89,48 @@ test("supports a simulation and editable tables on a phone", async ({ page }) =>
   await page.screenshot({ path: "test-results/simulation-phone.png" });
   await page.getByTestId("view-tables").click();
   await expect(page.getByTestId("table-Species").getByTestId("simulation-input")).toBeVisible();
+});
+
+test("keeps the plot height stable during integration", async ({ page }) => {
+  test.setTimeout(120_000);
+  await paste(page, decay);
+  const completedRuns = page.getByTestId("simulation-run-count");
+  await expect(completedRuns).toHaveText("Run 1", { timeout: 60_000 });
+  await page.getByTestId("workspace-table-type").selectOption("Parameter");
+  const plot = page.getByTestId("simulation-plot");
+  await expect(plot).toBeVisible();
+  const previous = await plot.boundingBox();
+  await page.evaluate(() => {
+    const release = new Promise<void>((resolve) => {
+      window.addEventListener("release-simulation-run", () => resolve(), { once: true });
+    });
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      message: { kind?: string },
+      options?: Transferable[] | StructuredSerializeOptions,
+    ) {
+      if (message?.kind !== "run") {
+        Reflect.apply(post, this, options ? [message, options] : [message]);
+        return;
+      }
+      Worker.prototype.postMessage = post;
+      void release.then(() => Reflect.apply(post, this, options ? [message, options] : [message]));
+    };
+  });
+  const input = page.locator('tr[data-pk="decay/Parameter:k"]').getByTestId("simulation-input");
+  await input.fill("0.2");
+  await input.press("Tab");
+  await expect(page.getByTestId("simulation-status")).toContainText("Integrating");
+  const info = page.getByTestId("simulation-info-popover");
+  await expect(info).toBeHidden();
+  expect((await plot.boundingBox())?.height).toBe(previous?.height);
+  await page.getByTestId("simulation-info").click();
+  await expect(info).toBeVisible();
+  await expect(info).toContainText("Integrating");
+  expect((await plot.boundingBox())?.height).toBe(previous?.height);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-simulation-run")));
+  await expect(completedRuns).toHaveText("Run 2", { timeout: 60_000 });
+  expect((await plot.boundingBox())?.height).toBe(previous?.height);
 });
 
 test("can cancel model preparation without publishing a late result", async ({ page }) => {
@@ -121,7 +175,6 @@ test("scans a slider range and compares curves against its default", async ({ pa
   await paste(page, decay);
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 1", { timeout: 60_000 });
   await page.getByTestId("simulation-end").fill("10");
-  await page.getByTestId("simulation-points").fill("101");
   await page.getByTestId("simulation-run").click();
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 2");
   await page.getByTestId("workspace-table-type").selectOption("Parameter");

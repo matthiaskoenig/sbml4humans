@@ -49,7 +49,8 @@ export const vEquationSymbols: ObjectDirective<HTMLElement, ReportIndex | null |
 };
 
 export function equationSymbol(target: EventTarget | null): HTMLElement | null {
-  return target instanceof Element ? target.closest<HTMLElement>(EQUATION_SYMBOL) : null;
+  const element = target as Element | null;
+  return element?.nodeType === 1 ? element.closest<HTMLElement>(EQUATION_SYMBOL) : null;
 }
 
 export function symbolFacts(element: SBase): { label: string; value: string; latex?: boolean }[] {

@@ -421,37 +421,44 @@ test("selecting a graph object preserves the color of an unrelated glyph", async
   expect(after.equals(before)).toBe(true);
 });
 
-test("maximizes panels over the whole workspace and restores the same graph with Escape", async ({
+test("opens synchronized panel windows and restores the same graph with Escape", async ({
   page,
 }) => {
   const canvas = await openDashboard(page);
   await rememberCanvas(canvas);
-  const workspace = page.getByTestId("explorer-workspace");
   const graph = page.getByTestId("workspace-panel-network");
   const normalGraphWidth = (await graph.boundingBox())!.width;
-  const workspaceBounds = (await workspace.boundingBox())!;
-
   for (const name of ["network", "equations"]) {
-    const toggle = page.getByTestId(`workspace-maximize-${name}`);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    const expanded = workspace.locator(`:scope > [data-testid=workspace-panel-${name}]`);
-    await expect(expanded).toBeVisible();
-    const bounds = (await expanded.boundingBox())!;
-    for (const axis of ["x", "y", "width", "height"] as const) {
-      expect(bounds[axis]).toBeCloseTo(workspaceBounds[axis], 0);
+    const opened = page.waitForEvent("popup");
+    await page.getByTestId(`workspace-popout-${name}`).click();
+    const popup = await opened;
+    await expect(popup.getByTestId(`workspace-panel-${name}`)).toBeVisible();
+    await expect(page.getByTestId(`workspace-detached-${name}`)).toBeVisible();
+    await tableRow(page, speciesPk("PX")).press("Enter");
+    if (name === "network") {
+      const remoteCanvas = popup.getByTestId("network-canvas").locator("canvas");
+      await expect(remoteCanvas).toHaveAttribute("data-e2e-original-canvas", "true");
+      await expect(popup.getByTestId("network-toolbar")).toBeVisible();
+      await expect(popup.getByTestId("network-locate")).toBeEnabled();
+      await popup.getByTestId("network-options").click();
+      await popup.getByTestId("network-objects-toggle").click();
+      await popup.getByTestId("network-object").filter({ hasText: "TetR protein" }).click();
+      await expect.poll(() => query(page, "pk")).toBe(speciesPk("PY"));
+      await expect(page.getByTestId("inspector-id")).toHaveText("PY");
+      await popup.getByTestId("network-options").click();
+    } else {
+      await expect(popup.getByTestId("equations-view")).toBeVisible();
+      const symbol = popup
+        .getByTestId("equations-odeSystem")
+        .locator(`[data-pk="${speciesPk("PY")}"]`)
+        .first();
+      await symbol.click();
+      await expect.poll(() => query(page, "pk")).toBe(speciesPk("PY"));
     }
-    await expect(canvas).toHaveAttribute("data-e2e-original-canvas", "true");
-    if (name === "network")
-      await expect(expanded.locator("header").getByTestId("network-toolbar")).toBeVisible();
-    if (name === "equations") {
-      await expect(page.getByTestId("equations-view")).toBeVisible();
-      await page.screenshot({ path: "test-results/dashboard-maximized-equations.png" });
-    }
-
-    await page.keyboard.press("Escape");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(expanded).toHaveCount(0);
+    await popup.keyboard.press("Escape");
+    if (!popup.isClosed()) await popup.keyboard.press("Escape");
+    await expect.poll(() => popup.isClosed()).toBe(true);
+    await expect(page.getByTestId(`workspace-detached-${name}`)).toHaveCount(0);
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute("data-e2e-original-canvas", "true");
     expect((await graph.boundingBox())!.width).toBeCloseTo(normalGraphWidth, 0);
@@ -847,8 +854,11 @@ test("scrolls continuously through large equation sections and refreshes after c
   });
   await mockExample(page, EXAMPLE, response, validation);
   await openDashboard(page);
-  await page.getByTestId("workspace-maximize-equations").click();
-  const equations = page.getByTestId("equations-view");
+  const opened = page.waitForEvent("popup");
+  await page.getByTestId("workspace-popout-equations").click();
+  const popup = await opened;
+  await expect(popup.getByTestId("workspace-panel-equations")).toBeVisible();
+  const equations = popup.getByTestId("equations-view");
   const odes = equations.getByTestId("equations-odeSystem");
   const rates = equations.getByTestId("equations-reactionRates");
   await expect(equations.getByTestId("equation-pagination")).toHaveCount(0);
@@ -865,13 +875,13 @@ test("scrolls continuously through large equation sections and refreshes after c
   await expect.poll(() => odes.getByTestId("equation-row").count()).toBeGreaterThan(10);
   expect(await odes.getByTestId("equation-row").count()).toBeLessThan(100);
 
-  await page.getByTestId("equations-group").selectOption("functions");
+  await popup.getByTestId("equations-group").selectOption("functions");
   await expect(equations.locator('[data-equation-location="functions:0"]')).toBeInViewport();
-  await page.getByTestId("equations-group").selectOption("events");
+  await popup.getByTestId("equations-group").selectOption("events");
   await expect(equations.getByTestId("equations-odeEvents")).toBeInViewport();
   await expect(equations.locator('[data-equation-location="functions:999"]')).toBeAttached();
   expect(await equations.getByTestId("equation-row").count()).toBeLessThan(120);
-  await page.getByTestId("equations-group").selectOption("initial");
+  await popup.getByTestId("equations-group").selectOption("initial");
   await expect(equations.getByTestId("equations-odeInitial")).toBeInViewport();
 
   // A reader's wheel, scrollbar press or key cancels the brief section-jump tracking.
@@ -884,7 +894,8 @@ test("scrolls continuously through large equation sections and refreshes after c
   await expect(rates.locator('[data-equation-location="reactions:0"]')).toBeInViewport();
   await expect.poll(() => rates.getByTestId("equation-row").count()).toBeGreaterThan(10);
   expect(await rates.getByTestId("equation-row").count()).toBeLessThan(100);
-  await expectNoPageOverflow(page);
+  await expectNoPageOverflow(popup);
+  await popup.close();
 });
 
 test("filters a large model beyond the suggestion limit and reveals a late original equation", async ({

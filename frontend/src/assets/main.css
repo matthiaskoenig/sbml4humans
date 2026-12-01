@@ -235,12 +235,6 @@ input[type="checkbox"] {
   font-variant-numeric: tabular-nums;
 }
 
-.workspace-panel-maximized {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-}
-
 .workspace-icon-button {
   display: inline-flex;
   align-items: center;

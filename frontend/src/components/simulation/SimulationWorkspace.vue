@@ -23,31 +23,11 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       Browser limits omit {{ simulation.model.value.omittedControls }} inputs and
       {{ simulation.model.value.omittedSeries }} outputs.
     </p>
-    <div
-      v-if="simulation.model.value?.controls.length"
-      class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-2 py-1 text-[11px] text-gray-500"
-    >
-      <span>Edit inputs in Tables for live results.</span>
-      <span
-        v-if="simulation.completedRuns.value"
-        class="ml-auto shrink-0"
-        data-testid="simulation-run-count"
-      >
-        Run {{ simulation.completedRuns.value }}
-      </span>
-      <button
-        type="button"
-        class="shrink-0 text-link hover:underline"
-        data-testid="simulation-reset-inputs"
-        @click="simulation.resetOverrides"
-      >
-        Reset inputs
-      </button>
-    </div>
     <SimulationPanel
       :start="simulation.settings.value.start"
       :end="simulation.settings.value.end"
-      :points="simulation.settings.value.points"
+      :can-reset-inputs="!!simulation.model.value?.controls.length"
+      :completed-runs="simulation.completedRuns.value"
       :status="simulation.status.value"
       :error="simulation.error.value"
       :unavailable="simulation.unavailable.value"
@@ -72,6 +52,8 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       "
       @run="simulation.run"
       @cancel="simulation.cancel"
+      @reset-inputs="simulation.resetOverrides"
+      @set-all-series-visible="simulation.setAllSeriesVisible"
       @clear-scan="simulation.clearScan"
       @toggle-series="simulation.toggleSeries"
       @seek="simulation.seek"

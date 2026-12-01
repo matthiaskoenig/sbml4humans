@@ -1,31 +1,32 @@
 <script setup lang="ts">
 import {
   ChartNoAxesCombinedIcon,
+  InfoIcon,
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
   RepeatIcon,
+  RotateCcwIcon,
 } from "@lucide/vue";
-import { computed, ref, useId, watch } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
 import ParameterScanPlot from "@/components/simulation/ParameterScanPlot.vue";
 import TimecoursePlot from "@/components/simulation/TimecoursePlot.vue";
 import {
+  nearestSample,
   numberLabel,
   type Scale,
-  type SimulationOptions,
   type SimulationResult,
   type SimulationStatus,
   traceStyle,
 } from "@/components/simulation/timecourse";
-import type { SimulationControl, SimulationScanRun } from "@/simulation/types";
+import type { SimulationControl, SimulationScanRun, SimulationSettings } from "@/simulation/types";
 import { useTheme } from "@/theme";
 
 const props = withDefaults(
   defineProps<{
     start: number;
     end: number;
-    points: number;
     status: SimulationStatus;
     result: SimulationResult | null;
     visibleKeys: ReadonlySet<string>;
@@ -35,7 +36,8 @@ const props = withDefaults(
     speed: number;
     error?: string | null;
     timeUnit?: string | null;
-    maxPoints?: number;
+    canResetInputs?: boolean;
+    completedRuns?: number;
     unavailable?: string;
     selectedKey?: string | null;
     dirty?: boolean;
@@ -49,7 +51,7 @@ const props = withDefaults(
   {
     error: null,
     timeUnit: null,
-    maxPoints: 1001,
+    completedRuns: 0,
     unavailable: "",
     selectedKey: null,
     mapNodeSizes: undefined,
@@ -61,9 +63,11 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{
-  run: [options: SimulationOptions];
+  run: [options: SimulationSettings];
   cancel: [];
+  "reset-inputs": [];
   "clear-scan": [];
+  "set-all-series-visible": [visible: boolean];
   "toggle-series": [key: string, visible: boolean];
   seek: [index: number];
   "update:playing": [playing: boolean];
@@ -76,15 +80,18 @@ const emit = defineEmits<{
 const { theme } = useTheme();
 const description = useId();
 const issueId = useId();
+const infoId = `simulation-info-${useId()}`;
+const infoPanel = useTemplateRef<HTMLElement>("infoPanel");
+function dismissInfo(event: KeyboardEvent): void {
+  if (infoPanel.value?.matches(":popover-open")) event.stopPropagation();
+}
 const startInput = ref<number | string>(props.start);
 const endInput = ref<number | string>(props.end);
-const pointsInput = ref<number | string>(props.points);
 watch(
-  () => [props.start, props.end, props.points] as const,
-  ([start, end, points]) => {
+  () => [props.start, props.end] as const,
+  ([start, end]) => {
     startInput.value = start;
     endInput.value = end;
-    pointsInput.value = points;
   },
 );
 
@@ -92,29 +99,25 @@ const scanPending = computed(() => props.scanProgress != null);
 const pending = computed(
   () => scanPending.value || props.status === "preparing" || props.status === "running",
 );
+const integrationStatus = computed(() => {
+  const progress = props.scanProgress;
+  if (progress)
+    return `Scanning ${props.scanControl?.label ?? "values"} · ${progress.done} of ${progress.total} runs complete`;
+  if (props.status === "preparing") return "Preparing model…";
+  if (props.status === "running") return "Integrating model…";
+  return "";
+});
 const available = computed(() => !pending.value && !props.unavailable);
 const resultSettingsChanged = computed(
-  () =>
-    !!props.result &&
-    (startInput.value !== props.start ||
-      endInput.value !== props.end ||
-      pointsInput.value !== props.points),
+  () => !!props.result && (startInput.value !== props.start || endInput.value !== props.end),
 );
 const formError = computed(() => {
   const start = startInput.value;
   const end = endInput.value;
-  const points = pointsInput.value;
   if (typeof start !== "number" || !Number.isFinite(start) || start < 0)
     return "Enter a nonnegative start time.";
   if (typeof end !== "number" || !Number.isFinite(end) || end <= start)
     return "Enter an end time after the start.";
-  if (
-    typeof points !== "number" ||
-    !Number.isInteger(points) ||
-    points < 2 ||
-    points > props.maxPoints
-  )
-    return `Enter a whole number from 2 to ${props.maxPoints} for samples.`;
   return "";
 });
 function run(): void {
@@ -122,7 +125,6 @@ function run(): void {
   emit("run", {
     start: Number(startInput.value),
     end: Number(endInput.value),
-    points: Number(pointsInput.value),
   });
 }
 
@@ -136,6 +138,17 @@ function elapsedLabel(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms)) return "n/a";
   return ms >= 1000 ? `${elapsedFormat.format(ms / 1000)} s` : `${elapsedFormat.format(ms)} ms`;
 }
+
+const scanMetrics = computed(() => {
+  const runs = props.scanResults;
+  return runs.length
+    ? {
+        wallMs: runs.reduce((total, run) => total + run.wallMs, 0),
+        compileMs: runs.reduce((total, run) => total + run.result.compileMs, 0),
+        simulationMs: runs.reduce((total, run) => total + run.result.simulationMs, 0),
+      }
+    : null;
+});
 
 const speeds = [0.25, 0.5, 1, 2, 4];
 const sampleTime = computed(() => props.result?.times[props.currentIndex]);
@@ -190,8 +203,7 @@ const visibleCount = computed(
       @submit.prevent="run"
     >
       <div :id="description" class="sr-only">
-        Start and end are model times{{ timeUnit ? ` in ${timeUnit}` : "" }}. Samples include both
-        ends.
+        Start and end are model times{{ timeUnit ? ` in ${timeUnit}` : "" }}.
       </div>
       <label class="run-field">
         <span>{{ timeUnit ? `Start (${timeUnit})` : "Start" }}</span>
@@ -219,21 +231,8 @@ const visibleCount = computed(
           data-testid="simulation-end"
         />
       </label>
-      <label class="run-field">
-        <span>Samples</span>
-        <input
-          v-model.number="pointsInput"
-          class="simulation-control"
-          type="number"
-          min="2"
-          :max="maxPoints"
-          required
-          :disabled="!available"
-          data-testid="simulation-points"
-        />
-      </label>
       <button
-        class="simulation-control simulation-button"
+        class="simulation-control simulation-button run-action"
         :class="{ 'run-button': !pending }"
         type="button"
         :disabled="!pending && (!available || !!formError)"
@@ -243,62 +242,155 @@ const visibleCount = computed(
         <PlayIcon v-if="!pending" class="size-3.5 shrink-0" aria-hidden="true" />
         {{ pending ? "Cancel" : "Run simulation" }}
       </button>
-      <p
-        v-if="formError && available"
-        :id="issueId"
-        class="simulation-warning w-full"
-        role="status"
+      <button
+        v-if="canResetInputs"
+        class="simulation-control icon-button"
+        type="button"
+        aria-label="Reset inputs"
+        title="Reset inputs to model defaults"
+        data-testid="simulation-reset-inputs"
+        @click="emit('reset-inputs')"
       >
-        {{ formError }}
-      </p>
+        <RotateCcwIcon class="size-3.5" aria-hidden="true" />
+      </button>
+      <div :style="{ '--simulation-info-anchor': `--${infoId}` }" @keydown.esc="dismissInfo">
+        <button
+          class="simulation-control icon-button info-trigger"
+          type="button"
+          :popovertarget="infoId"
+          :aria-controls="infoId"
+          aria-label="Integration information"
+          title="Integration information"
+          data-testid="simulation-info"
+        >
+          <LoaderCircleIcon
+            v-if="pending"
+            class="size-3.5 motion-safe:animate-spin"
+            aria-hidden="true"
+          />
+          <InfoIcon v-else class="size-3.5" aria-hidden="true" />
+        </button>
+        <section
+          :id="infoId"
+          ref="infoPanel"
+          popover="auto"
+          class="integration-info"
+          aria-label="Integration information"
+          data-testid="simulation-info-popover"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="font-semibold">Integration information</h3>
+            <span v-if="scanControl" class="text-gray-500">Parameter scan</span>
+            <span
+              v-else-if="completedRuns"
+              class="text-gray-500"
+              data-testid="simulation-run-count"
+            >
+              Run {{ completedRuns }}
+            </span>
+          </div>
+          <p
+            v-if="integrationStatus"
+            :data-testid="scanProgress ? 'simulation-scan-progress' : undefined"
+          >
+            {{ integrationStatus }}
+          </p>
+          <p>Output times follow the solver’s adaptive steps.</p>
+          <p v-if="Number(startInput) > 0">
+            Integration starts at {{ startInput }} with initialized values.
+          </p>
+          <dl v-if="scanControl && scanMetrics" class="run-metrics">
+            <div>
+              <dt>Completed runs</dt>
+              <dd class="font-mono tabular-nums">{{ scanResults.length }}</dd>
+            </div>
+            <div>
+              <dt>Wall time</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(scanMetrics.wallMs) }}</dd>
+            </div>
+            <div>
+              <dt>Compile</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(scanMetrics.compileMs) }}</dd>
+            </div>
+            <div>
+              <dt>Integrate</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(scanMetrics.simulationMs) }}</dd>
+            </div>
+          </dl>
+          <dl v-else-if="!scanControl && result" class="run-metrics">
+            <div data-testid="simulation-model-time">
+              <dt>Simulated time</dt>
+              <dd class="font-mono tabular-nums">
+                {{ numberLabel(result.simulatedStart ?? result.times[0]) }} to
+                {{ timeLabel(result.simulatedEnd ?? result.times[result.times.length - 1]) }}
+              </dd>
+            </div>
+            <div>
+              <dt>Output samples</dt>
+              <dd class="font-mono tabular-nums">{{ result.times.length.toLocaleString() }}</dd>
+            </div>
+            <div data-testid="simulation-wall-time">
+              <dt>Wall time</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(result.elapsedMs) }}</dd>
+            </div>
+            <div v-if="result.compileMs !== undefined">
+              <dt>Compile</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(result.compileMs) }}</dd>
+            </div>
+            <div v-if="result.simulationMs !== undefined">
+              <dt>Integrate</dt>
+              <dd class="font-mono tabular-nums">{{ elapsedLabel(result.simulationMs) }}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
     </form>
-    <p v-if="Number(startInput) > 0" class="px-2 py-1 text-[11px] text-gray-500">
-      Integration starts at {{ startInput }} with initialized values; earlier times are skipped.
-    </p>
+
+    <div class="sr-only" role="status">
+      <span v-if="integrationStatus" data-testid="simulation-status">{{ integrationStatus }}</span>
+    </div>
 
     <div
-      v-if="pending || unavailable || error || scanError || dirty || resultSettingsChanged"
-      class="simulation-messages"
+      v-if="
+        unavailable ||
+        error ||
+        scanError ||
+        (formError && available) ||
+        (result && !pending && !scanControl && (dirty || resultSettingsChanged))
+      "
+      class="simulation-status-anchor"
     >
-      <p
-        v-if="pending"
-        class="flex items-center gap-1.5 text-gray-600"
-        role="status"
-        data-testid="simulation-status"
-      >
-        <LoaderCircleIcon class="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-        <span v-if="scanProgress" data-testid="simulation-scan-progress">
-          Scanning {{ scanControl?.label }} · {{ scanProgress.done }} of
-          {{ scanProgress.total }} runs complete
-        </span>
-        <span v-else>{{ status === "preparing" ? "Preparing model…" : "Integrating model…" }}</span>
-      </p>
-      <p v-if="unavailable" class="text-gray-600" role="status">
-        {{ unavailable }}
-      </p>
-      <p v-if="error" class="simulation-warning" role="alert" data-testid="simulation-error">
-        {{ error }}
-      </p>
-      <p
-        v-if="scanError"
-        class="simulation-warning"
-        role="alert"
-        data-testid="simulation-scan-error"
-      >
-        {{ scanError }}
-      </p>
-      <p
-        v-if="result && !pending && !scanControl && (dirty || resultSettingsChanged)"
-        class="simulation-warning"
-        role="status"
-        data-testid="simulation-dirty"
-      >
-        {{
-          dirty
-            ? "Showing results from the previous inputs."
-            : "Apply the new settings with Run simulation."
-        }}
-      </p>
+      <div class="simulation-messages">
+        <p v-if="formError && available" :id="issueId" class="simulation-warning" role="status">
+          {{ formError }}
+        </p>
+        <p v-if="unavailable" class="text-gray-600" role="status">
+          {{ unavailable }}
+        </p>
+        <p v-if="error" class="simulation-warning" role="alert" data-testid="simulation-error">
+          {{ error }}
+        </p>
+        <p
+          v-if="scanError"
+          class="simulation-warning"
+          role="alert"
+          data-testid="simulation-scan-error"
+        >
+          {{ scanError }}
+        </p>
+        <p
+          v-if="result && !pending && !scanControl && (dirty || resultSettingsChanged)"
+          class="simulation-warning"
+          role="status"
+          data-testid="simulation-dirty"
+        >
+          {{
+            dirty
+              ? "Showing results from the previous inputs."
+              : "Apply the new settings with Run simulation."
+          }}
+        </p>
+      </div>
     </div>
 
     <ParameterScanPlot
@@ -315,38 +407,6 @@ const visibleCount = computed(
       @clear="emit('clear-scan')"
     />
     <div v-else-if="result" class="simulation-result min-w-0">
-      <dl
-        class="run-metrics flex flex-wrap items-baseline gap-x-3 gap-y-0.5"
-        aria-label="Run information"
-      >
-        <div class="flex flex-wrap items-baseline gap-x-1.5" data-testid="simulation-model-time">
-          <dt>Simulated time</dt>
-          <dd class="font-mono tabular-nums">
-            {{ numberLabel(result.simulatedStart ?? result.times[0]) }} to
-            {{ timeLabel(result.simulatedEnd ?? result.times[result.times.length - 1]) }}
-          </dd>
-        </div>
-        <div class="flex items-baseline gap-x-1.5">
-          <dt>Samples</dt>
-          <dd class="font-mono tabular-nums">{{ result.times.length.toLocaleString() }}</dd>
-        </div>
-        <div
-          class="flex items-baseline gap-x-1.5"
-          data-testid="simulation-wall-time"
-          :title="`Compute time · Compile ${elapsedLabel(result.compileMs)} · Integrate ${elapsedLabel(result.simulationMs)}`"
-        >
-          <dt>Wall time</dt>
-          <dd class="font-mono tabular-nums">{{ elapsedLabel(result.elapsedMs) }}</dd>
-        </div>
-        <div v-if="result.compileMs !== undefined" class="flex items-baseline gap-x-1.5">
-          <dt>Compile</dt>
-          <dd class="font-mono tabular-nums">{{ elapsedLabel(result.compileMs) }}</dd>
-        </div>
-        <div v-if="result.simulationMs !== undefined" class="flex items-baseline gap-x-1.5">
-          <dt>Integrate</dt>
-          <dd class="font-mono tabular-nums">{{ elapsedLabel(result.simulationMs) }}</dd>
-        </div>
-      </dl>
       <div class="simulation-grid">
         <TimecoursePlot
           v-model:scale="scale"
@@ -400,14 +460,17 @@ const visibleCount = computed(
           <input
             class="time-slider min-w-12 flex-1"
             type="range"
-            min="0"
-            :max="Math.max(0, result.times.length - 1)"
-            :value="currentIndex"
+            :min="result.times[0] ?? 0"
+            :max="result.times[result.times.length - 1] ?? 0"
+            step="any"
+            :value="sampleTime ?? result.times[0] ?? 0"
             :disabled="!canPlay"
             aria-label="Simulation time"
             :aria-valuetext="timeLabel(sampleTime)"
             data-testid="simulation-time-slider"
-            @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
+            @input="
+              seek(nearestSample(result.times, ($event.target as HTMLInputElement).valueAsNumber))
+            "
           />
           <span
             class="time-value shrink-0 font-mono tabular-nums"
@@ -455,6 +518,28 @@ const visibleCount = computed(
               {{ visibleCount }} of {{ result.series.length }} shown
             </span>
           </header>
+          <div class="legend-actions flex flex-wrap gap-x-2 gap-y-0.5">
+            <button
+              type="button"
+              class="text-link enabled:hover:underline disabled:opacity-50"
+              aria-label="Select all plot variables"
+              :disabled="visibleCount === result.series.length"
+              data-testid="simulation-select-all"
+              @click="emit('set-all-series-visible', true)"
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              class="text-link enabled:hover:underline disabled:opacity-50"
+              aria-label="Deselect all plot variables"
+              :disabled="visibleCount === 0"
+              data-testid="simulation-deselect-all"
+              @click="emit('set-all-series-visible', false)"
+            >
+              Deselect all
+            </button>
+          </div>
           <div v-if="result.series.length > 12" class="legend-filter">
             <input
               v-model="filter"
@@ -516,11 +601,11 @@ const visibleCount = computed(
       </div>
     </div>
     <div
-      v-else-if="!pending && !unavailable"
+      v-else-if="!unavailable"
       class="simulation-empty flex flex-1 flex-col items-center justify-center gap-2 text-center"
     >
       <ChartNoAxesCombinedIcon class="size-7 text-gray-400" aria-hidden="true" />
-      <p class="text-gray-600">Run a simulation to display state variables.</p>
+      <p v-if="!pending" class="text-gray-600">Run a simulation to display state variables.</p>
     </div>
   </div>
 </template>
@@ -595,14 +680,26 @@ button.run-button:not(:disabled):hover {
   background: color-mix(in srgb, var(--color-selected) 80%, var(--selection-accent));
 }
 
-.simulation-messages {
+.simulation-status-anchor {
+  position: relative;
+  z-index: 1;
   flex: none;
-  padding: 0.35rem 0.625rem 0;
-  overflow-wrap: anywhere;
+  height: 0;
+  pointer-events: none;
 }
 
-.simulation-messages:empty {
-  display: none;
+.simulation-messages {
+  position: absolute;
+  inset-block-start: 2.75rem;
+  inset-inline: 0.625rem;
+  width: fit-content;
+  max-width: calc(100% - 1.25rem);
+  margin-inline: auto;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--workspace-frame);
+  border-radius: 3px;
+  background: var(--workspace-panel);
+  overflow-wrap: anywhere;
 }
 
 .simulation-warning {
@@ -622,12 +719,69 @@ button.run-button:not(:disabled):hover {
   padding: 0.45rem 0.625rem 0.625rem;
 }
 
+.run-action {
+  justify-content: center;
+  inline-size: 7rem;
+  white-space: nowrap;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+}
+
+.info-trigger {
+  anchor-name: var(--simulation-info-anchor);
+}
+
+.integration-info {
+  inset: 0.75rem 0.75rem auto auto;
+  margin: 0;
+  width: min(17rem, calc(100vw - 1.5rem));
+  padding: 0.625rem;
+  border: 1px solid var(--workspace-frame);
+  border-radius: 3px;
+  background: var(--workspace-panel);
+  color: var(--color-gray-900);
+  box-shadow: var(--shadow-lg);
+}
+
+.integration-info p {
+  margin-block-start: 0.25rem;
+  color: var(--color-gray-600);
+}
+
 .run-metrics {
-  color: var(--color-gray-500);
+  display: grid;
+  gap: 0.125rem;
+  margin-block-start: 0.5rem;
+  padding-block-start: 0.375rem;
+  border-top: 1px solid var(--workspace-divider);
+}
+
+.run-metrics > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.run-metrics dt {
+  color: var(--color-gray-600);
 }
 
 .run-metrics dd {
-  color: var(--color-gray-800);
+  text-align: end;
+}
+
+@supports (position-anchor: --simulation-info) {
+  .integration-info {
+    position-anchor: var(--simulation-info-anchor);
+    inset: anchor(bottom) anchor(right) auto auto;
+    margin-top: 0.25rem;
+    position-try-fallbacks: flip-inline, flip-block;
+  }
 }
 
 .simulation-grid {
@@ -688,6 +842,11 @@ button.run-button:not(:disabled):hover {
   min-height: 1.625rem;
   padding: 0.125rem 0.45rem;
   background: var(--workspace-subheader);
+  border-bottom: 1px solid var(--workspace-divider);
+}
+
+.legend-actions {
+  padding: 0.25rem 0.45rem;
   border-bottom: 1px solid var(--workspace-divider);
 }
 

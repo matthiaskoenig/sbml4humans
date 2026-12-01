@@ -4,7 +4,9 @@ import {
   MAX_SIMULATION_CONTROLS,
   MAX_SIMULATION_ELEMENTS,
   MAX_SIMULATION_MODEL_BYTES,
+  MAX_SIMULATION_ROWS,
   MAX_SIMULATION_SERIES,
+  MAX_SIMULATION_VALUES,
   checkSettings,
   type CompiledEntity,
   type Description,
@@ -245,8 +247,10 @@ export async function simulateModel({
   const localValues: LocalValue[] = [];
   const preinit: [string, number][] = [];
   for (const [key, value] of overrides) {
-    if (!editable.delete(key) || !Number.isFinite(value))
-      throw new Error("A simulation override has a nonfinite value or an unsupported target.");
+    if (!editable.delete(key) || !Number.isFinite(value) || value < 0)
+      throw new Error(
+        "Simulation overrides require editable targets and finite nonnegative values.",
+      );
     const parameter = local.get(key);
     if (parameter) localValues.push({ ...parameter, value });
     else preinit.push([key, value]);
@@ -268,14 +272,14 @@ export async function simulateModel({
     console: { log() {}, error() {} },
   });
   const instance = await runtime.instantiate(wasm, description);
-  const { start, end, points } = settings;
+  const { start, end } = settings;
   const selections = ["time", ...model.series.map(({ id }) => id)];
   const started = performance.now();
   const result = instance.simulate({
     contract: "simulation/1",
     start,
     end,
-    output: { uniform: { steps: points - 1 } },
+    output: "integrator_steps",
     preinit,
     changes: [],
     steady_state: null,
@@ -293,26 +297,31 @@ export async function simulateModel({
   });
   const simulationMs = performance.now() - started;
   const width = selections.length;
+  const { nRows, columns, values } = result;
+  if (nRows > MAX_SIMULATION_ROWS || nRows * width > MAX_SIMULATION_VALUES)
+    throw new Error("The time course exceeded the browser simulation output limit.");
   if (
-    result.nRows !== points ||
-    result.columns.length !== width ||
-    result.values.length !== points * width ||
-    result.columns.some((column, i) => column !== selections[i])
+    !Number.isSafeInteger(nRows) ||
+    nRows < 1 ||
+    columns.length !== width ||
+    values.length !== nRows * width ||
+    columns.some((column, i) => column !== selections[i])
   ) {
     throw new Error(
       "The simulator returned a time course with unexpected columns or sample times.",
     );
   }
-  const time = new Float64Array(points);
-  const series = model.series.map((item) => ({ ...item, values: new Float64Array(points) }));
-  for (let row = 0; row < points; row += 1) {
+  const time = new Float64Array(nRows);
+  const series = model.series.map((item) => ({ ...item, values: new Float64Array(nRows) }));
+  for (let row = 0; row < nRows; row += 1) {
     const offset = row * width;
-    const t = result.values[offset]!;
-    if (!Number.isFinite(t) || (row > 0 && t <= time[row - 1]!))
+    const t = values[offset]!;
+    // At an event, adjacent rows may show the state before and after the jump.
+    if (!Number.isFinite(t) || t < start || t > end || (row > 0 && t < time[row - 1]!))
       throw new Error("The simulator returned an invalid time axis.");
     time[row] = t;
     for (let column = 0; column < series.length; column += 1)
-      series[column]!.values[row] = result.values[offset + column + 1]!;
+      series[column]!.values[row] = values[offset + column + 1]!;
   }
   return { time, series, compileMs, simulationMs };
 }

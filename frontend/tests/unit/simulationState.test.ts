@@ -27,6 +27,8 @@ const output: SimulationResult = {
 const scopes: ReturnType<typeof effectScope>[] = [];
 afterEach(() => {
   for (const scope of scopes.splice(0)) scope.stop();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function deferredResult() {
@@ -56,7 +58,7 @@ describe("simulation experiment state", () => {
     expect(state.opened.value).toBe(true);
     expect(state.focused.value).toBe(false);
     await vi.waitFor(() => expect(state.completedRuns.value).toBe(1));
-    expect(fake.runSimulation.mock.calls[0]?.[1]).toEqual({ start: 0, end: 1000, points: 1001 });
+    expect(fake.runSimulation.mock.calls[0]?.[1]).toEqual({ start: 0, end: 1000 });
     await state.open();
     expect(state.result.value).toBe(output);
     expect(fake.runSimulation).toHaveBeenCalledOnce();
@@ -84,7 +86,7 @@ describe("simulation experiment state", () => {
     await state.open();
     const previous = deferredResult();
     fake.runSimulation.mockReturnValueOnce(previous.promise);
-    const running = state.run({ start: 0, end: 10, points: 2 });
+    const running = state.run({ start: 0, end: 10 });
     await vi.waitFor(() => expect(fake.runSimulation).toHaveBeenCalledTimes(2));
     index.value = new ReportIndex(loadReport("repressilator"));
     previous.resolve(output);
@@ -167,11 +169,54 @@ describe("simulation experiment state", () => {
     expect(prepared.controls[0]?.value).toBe(2);
   });
 
+  it("selects every state variable or clears all plot selections", async () => {
+    const { state } = setup();
+    await state.open();
+    state.setAllSeriesVisible(false);
+    expect(state.visibleKeys.value.size).toBe(0);
+    state.setAllSeriesVisible(true);
+    expect([...state.visibleKeys.value]).toEqual(["S"]);
+  });
+
+  it("plays adaptive steps at physical model time and uses the last event row", async () => {
+    const callbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const { state } = setup();
+    fake.runSimulation.mockResolvedValue({
+      ...output,
+      time: new Float64Array([0, 9, 9, 10]),
+    });
+    await state.open();
+    state.playing.value = true;
+    await vi.waitFor(() => expect(callbacks).toHaveLength(1));
+    now.mockReturnValue(5000);
+    callbacks.shift()!(5000);
+    expect(state.frameIndex.value).toBe(0);
+    now.mockReturnValue(9000);
+    callbacks.shift()!(9000);
+    expect(state.frameIndex.value).toBe(2);
+  });
+
+  it("rejects negative experimental inputs without starting a worker", async () => {
+    const { state } = setup();
+    await state.open();
+    state.setOverride("initialS", -1);
+    state.setOverride("__proto__", -1);
+    expect(Object.keys(state.overrides.value)).toEqual([]);
+    expect(state.status.value).toBe("complete");
+    expect(fake.runSimulation).toHaveBeenCalledOnce();
+  });
+
   it("marks retained results as stale after a changed run fails", async () => {
     const { state } = setup();
-    await state.run({ start: 0, end: 10, points: 2 });
+    await state.run({ start: 0, end: 10 });
     fake.runSimulation.mockRejectedValue(new Error("integration failed"));
-    await state.run({ start: 0, end: 20, points: 2 });
+    await state.run({ start: 0, end: 20 });
     expect(state.result.value?.time[1]).toBe(10);
     expect(state.dirty.value).toBe(true);
     expect(state.status.value).toBe("error");
@@ -231,9 +276,14 @@ describe("simulation experiment state", () => {
   it("rejects nonfinite, duplicate or excessive scan values and cancels scans on live edits", async () => {
     const { state } = setup();
     await state.open();
-    for (const values of [[2, Infinity], [2, 2], Array.from({ length: 10 }, (_, i) => i)]) {
+    for (const values of [
+      [2, Infinity],
+      [-1, 2],
+      [2, 2],
+      Array.from({ length: 10 }, (_, i) => i),
+    ]) {
       await state.scanParameter("__proto__", values);
-      expect(state.scanError.value).toContain("distinct finite values");
+      expect(state.scanError.value).toContain("distinct nonnegative finite values");
     }
     expect(fake.runSimulation).toHaveBeenCalledOnce();
     const sample = deferredResult();

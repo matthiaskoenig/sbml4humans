@@ -6,7 +6,8 @@ import type {
   SimulationSettings,
 } from "./types";
 
-export const MAX_SIMULATION_POINTS = 1001;
+export const MAX_SIMULATION_ROWS = 20_001;
+export const MAX_SIMULATION_VALUES = 4_000_000;
 export const MAX_SIMULATION_SERIES = 200;
 export const MAX_SIMULATION_CONTROLS = 500;
 export const MAX_SIMULATION_SOURCE_BYTES = 12 * 1024 * 1024;
@@ -79,17 +80,7 @@ export type WorkerResponse =
   | { kind: "result"; value: SimulationResult }
   | { kind: "error"; message: string };
 
-export function checkSettings({ start, end, points }: SimulationSettings): void {
-  if (
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
-    !Number.isFinite(end - start) ||
-    end <= start
-  )
-    throw new Error("Enter finite times with the end later than the start.");
-  if (!Number.isInteger(points) || points < 2 || points > MAX_SIMULATION_POINTS)
-    throw new Error(`Enter between 2 and ${MAX_SIMULATION_POINTS} output points.`);
-  const step = (end - start) / (points - 1);
-  if (start + step <= start || end - step >= end)
-    throw new Error("The time range is too small for this many output points.");
+export function checkSettings({ start, end }: SimulationSettings): void {
+  if (!Number.isFinite(start) || start < 0 || !Number.isFinite(end) || end <= start)
+    throw new Error("Enter finite times with a nonnegative start and an end later than the start.");
 }

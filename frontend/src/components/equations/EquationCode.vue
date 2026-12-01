@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
@@ -117,16 +118,23 @@ const codeStyle = computed(() => ({
   paddingBottom: `${(lines.value.length - range.value.end) * rowHeight.value}px`,
 }));
 
-watch(viewport, (element, _, onCleanup) => {
-  scrollTop.value = element?.scrollTop ?? 0;
-  viewportHeight.value = element?.clientHeight ?? 0;
-  if (!element || typeof ResizeObserver === "undefined") return;
-  const observer = new ResizeObserver(() => {
-    viewportHeight.value = element.clientHeight;
-  });
-  observer.observe(element);
-  onCleanup(() => observer.disconnect());
-});
+const navigation = usePanelNavigation();
+watch(
+  [viewport, () => navigation?.document?.value],
+  ([element], _, onCleanup) => {
+    scrollTop.value = element?.scrollTop ?? 0;
+    viewportHeight.value = element?.clientHeight ?? 0;
+    const Observer =
+      element?.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+    if (!element || !Observer) return;
+    const observer = new Observer(() => {
+      viewportHeight.value = element.clientHeight;
+    });
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
+);
 
 function onScroll(event: Event): void {
   scrollTop.value = (event.currentTarget as HTMLElement).scrollTop;

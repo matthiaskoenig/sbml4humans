@@ -461,7 +461,8 @@ function revealContent(
 ): () => void {
   const reveal = () => row.scrollIntoView?.({ block, inline: "nearest" });
   reveal();
-  if (typeof ResizeObserver === "undefined") return () => {};
+  const Observer = container.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+  if (!Observer) return () => {};
 
   const stop = () => {
     observer.disconnect();
@@ -470,7 +471,7 @@ function revealContent(
     container.removeEventListener("pointerdown", stop);
     container.removeEventListener("keydown", stop);
   };
-  const observer = new ResizeObserver(() => {
+  const observer = new Observer(() => {
     if (!container.contains(row)) return stop();
     reveal();
     clearTimeout(timer);
@@ -490,6 +491,10 @@ function revealContent(
 
 let stopScroll = () => {};
 onBeforeUnmount(() => stopScroll());
+watch(
+  () => navigation?.document?.value,
+  () => stopScroll(),
+);
 
 async function jumpToGroup(field: string): Promise<void> {
   const section = displayedSections.value.find((group) => group.field === field);

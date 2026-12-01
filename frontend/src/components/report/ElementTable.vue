@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ArrowDownWideNarrowIcon, ArrowUpDownIcon, ArrowUpNarrowWideIcon } from "@lucide/vue";
-import { computed, nextTick, onBeforeUnmount, ref, watch, type Component } from "vue";
+import { computed, nextTick, ref, watch, type Component } from "vue";
 
 import type { ElementType, SbmlElement } from "@/api/types";
 import HelpButton from "@/components/help/HelpButton.vue";
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import ElementCell from "@/components/report/ElementCell.vue";
 import { useNarrow } from "@/narrow";
 import { fieldValue, visibleColumns, type ColumnDef } from "@/report/columns";
@@ -51,6 +52,7 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const view = useReportView();
+const navigation = usePanelNavigation();
 const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
@@ -202,6 +204,7 @@ const headerHeight = ref(0);
 const measuredHeight = ref(0);
 const viewportHeight = computed(() => measuredHeight.value || defaultViewportHeight.value);
 let frame = 0;
+let frameView: Window = window;
 
 /** Whether the table is scrolled sideways, which is when its pinned column covers the others
  * and draws the line that says so. */
@@ -210,34 +213,44 @@ const sideways = ref(false);
 /** One update of the window per animation frame. */
 function onScroll(): void {
   if (frame) return;
-  frame = requestAnimationFrame(() => {
+  frameView = scroller.value?.ownerDocument.defaultView ?? window;
+  frame = frameView.requestAnimationFrame(() => {
     frame = 0;
-    scrollTop.value = scroller.value?.scrollTop ?? 0;
-    sideways.value = (scroller.value?.scrollLeft ?? 0) > 0;
+    updateScroll();
   });
 }
 
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+function updateScroll(): void {
+  scrollTop.value = scroller.value?.scrollTop ?? 0;
+  sideways.value = (scroller.value?.scrollLeft ?? 0) > 0;
+}
 
 watch(
-  [scroller, () => props.fillHeight],
+  [scroller, () => props.fillHeight, () => navigation?.document?.value],
   ([element, fillHeight], _previous, onCleanup) => {
     measuredHeight.value = 0;
     headerHeight.value = 0;
     if (!element) return;
+    updateScroll();
+    onCleanup(() => {
+      if (frame) frameView.cancelAnimationFrame?.(frame);
+      frame = 0;
+    });
     const header = element.querySelector("thead");
     const measure = () => {
       headerHeight.value = header?.offsetHeight ?? 0;
       if (fillHeight) measuredHeight.value = Math.max(0, element.clientHeight - headerHeight.value);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    const ownerWindow = element.ownerDocument.defaultView ?? window;
+    const Observer = ownerWindow.ResizeObserver ?? globalThis.ResizeObserver;
+    if (!Observer) return;
     // Updating the virtual window can resize the observed table. Measure on the next frame
     // instead of changing its geometry during ResizeObserver delivery.
     let resizeFrame = 0;
-    const observer = new ResizeObserver(() => {
+    const observer = new Observer(() => {
       if (resizeFrame) return;
-      resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = ownerWindow.requestAnimationFrame(() => {
         resizeFrame = 0;
         measure();
       });
@@ -246,7 +259,7 @@ watch(
     if (header) observer.observe(header);
     onCleanup(() => {
       observer.disconnect();
-      cancelAnimationFrame(resizeFrame);
+      if (resizeFrame) ownerWindow.cancelAnimationFrame?.(resizeFrame);
     });
   },
   { flush: "post" },

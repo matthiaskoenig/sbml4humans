@@ -180,7 +180,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           <dt><kbd>Enter</kbd></dt>
           <dd>Inspect the focused graph object.</dd>
           <dt><kbd>Esc</kbd></dt>
-          <dd>Close a menu, cancel a node move or restore a maximized panel.</dd>
+          <dd>Close a menu, cancel a node move or return a detached panel to the dashboard.</dd>
           <dt><kbd>?</kbd></dt>
           <dd>Open this help outside text fields.</dd>
         </dl>

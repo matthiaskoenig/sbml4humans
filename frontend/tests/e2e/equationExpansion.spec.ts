@@ -29,12 +29,11 @@ function sbml(definitions: Definition[]): string {
   </sbml>`;
 }
 
-async function paste(page: Page, text: string, maximize = true): Promise<void> {
+async function paste(page: Page, text: string): Promise<void> {
   await page.goto("/");
   await page.getByTestId("home-tab-paste").click();
   await page.getByTestId("paste-input").fill(text);
   await page.getByTestId("paste-submit").click();
-  if (maximize) await page.getByRole("button", { name: "Maximize Equations" }).click();
 }
 
 async function expansionControls(heading: Locator): Promise<Locator> {
@@ -144,7 +143,6 @@ test("keeps expansion choices through selection with one shared equations panel"
       ["a", "<apply><plus/><ci>b</ci><cn>2</cn></apply>"],
       ["b", "<apply><times/><ci>k</ci><ci>S</ci></apply>"],
     ]),
-    false,
   );
   const ode = page.getByTestId("equations-odeSystem").locator('[data-equation-of="m/Species:S"]');
   await symbol(ode.getByTestId("equation-lhs"), "Species:S").click();
@@ -185,7 +183,7 @@ test("reports an expansion limit and keeps the reaction formula usable", async (
     definitions.push([`a${step}`, `<apply><plus/>${previous}${previous}</apply>`]);
   }
   definitions.push(["a", "<ci>a15</ci>"]);
-  await paste(page, sbml(definitions), false);
+  await paste(page, sbml(definitions));
   const reactions = page.getByTestId("equations-reactionRates");
   const defaults = symbol(reactions.getByTestId("equation-rhs"), "Parameter:a");
   await symbol(reactions.getByTestId("equation-lhs"), "Reaction:R").click();

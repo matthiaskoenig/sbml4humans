@@ -22,13 +22,9 @@ const direction = computed(() => {
   if (value.value < baseline.value) return "below";
   return "default";
 });
-const range = computed(() => {
-  const defaultValue = baseline.value ?? 0;
-  const limit = Math.min(2 * Math.abs(defaultValue), Number.MAX_VALUE) || 10;
-  return {
-    min: Math.min(defaultValue > 0 ? 0 : -limit, value.value ?? 0),
-    max: Math.max(limit, value.value ?? 0),
-  };
+const rangeMax = computed(() => {
+  const limit = Math.min(2 * Math.abs(baseline.value ?? 0), Number.MAX_VALUE) || 10;
+  return Math.max(limit, value.value ?? 0);
 });
 
 const id = `simulation-control-${useId()}`;
@@ -41,7 +37,9 @@ const description = computed(() => {
     const reason = control.value?.reason ?? "No finite model default.";
     return source === undefined ? reason : `Source value ${source}${unit}${field}. ${reason}`;
   }
-  const modelDefault = `Model default ${baseline.value}${unit}${field}.`;
+  const limit =
+    baseline.value < 0 && control.value?.editable ? " Experimental values start at 0." : "";
+  const modelDefault = `Model default ${baseline.value}${unit}${field}.${limit}`;
   if (direction.value === "above") return `Above model default. ${modelDefault}`;
   if (direction.value === "below") return `Below model default. ${modelDefault}`;
   return modelDefault;
@@ -51,7 +49,7 @@ const exact = useTemplateRef<HTMLInputElement>("exact");
 function update(event: Event): void {
   if (!control.value) return;
   const input = event.currentTarget as HTMLInputElement;
-  if (Number.isFinite(input.valueAsNumber))
+  if (Number.isFinite(input.valueAsNumber) && input.valueAsNumber >= 0)
     simulation?.setOverride(control.value.id, input.valueAsNumber);
   else if (input.type === "number") input.value = value.value?.toString() ?? "";
 }
@@ -82,10 +80,9 @@ function toggleScan(event: ToggleEvent): void {
   if (!scanOpen.value || baseline.value === null) return;
   const center = baseline.value;
   const radius = Math.max(Number.MIN_VALUE, Math.abs(center) / 2);
-  scanMin.value =
-    center === 0 ? -1 : Math.max(-Number.MAX_VALUE, Number((center - radius).toPrecision(15)));
+  scanMin.value = center <= 0 ? 0 : Number((center - radius).toPrecision(15));
   scanMax.value =
-    center === 0 ? 1 : Math.min(Number.MAX_VALUE, Number((center + radius).toPrecision(15)));
+    center <= 0 ? 1 : Math.min(Number.MAX_VALUE, Number((center + radius).toPrecision(15)));
   scanCount.value = 5;
   scanError.value = "";
   void nextTick(() => minField.value?.focus({ preventScroll: true }));
@@ -99,9 +96,10 @@ function submitScan(): void {
     typeof max !== "number" ||
     !Number.isFinite(min) ||
     !Number.isFinite(max) ||
+    min < 0 ||
     max <= min
   ) {
-    scanError.value = "Enter finite bounds with the maximum above the minimum.";
+    scanError.value = "Enter nonnegative finite bounds with the maximum above the minimum.";
     return;
   }
   if (
@@ -153,10 +151,10 @@ function submitScan(): void {
         :aria-label="`Adjust ${control.label}`"
         :aria-describedby="descriptionId"
         :aria-valuetext="value === null ? 'No experimental value set' : undefined"
-        :min="range.min"
-        :max="range.max"
+        min="0"
+        :max="rangeMax"
         step="any"
-        :value="value ?? 0"
+        :value="Math.max(0, value ?? 0)"
         data-testid="simulation-slider"
         @input="update"
       />
@@ -164,6 +162,7 @@ function submitScan(): void {
         <input
           ref="exact"
           type="number"
+          min="0"
           step="any"
           class="simulation-exact h-[1.375rem] w-[4.75rem] rounded border border-gray-300 bg-white px-1 font-mono text-[11px] text-gray-900"
           :class="{ 'pr-3.5': direction === 'above' || direction === 'below' }"
@@ -239,6 +238,7 @@ function submitScan(): void {
             ref="minField"
             v-model="scanMin"
             type="number"
+            min="0"
             step="any"
             class="min-w-0 rounded border border-gray-300 bg-white px-1 py-0.5 font-mono text-gray-900"
             data-testid="simulation-scan-min"
@@ -249,6 +249,7 @@ function submitScan(): void {
           <input
             v-model="scanMax"
             type="number"
+            min="0"
             step="any"
             class="min-w-0 rounded border border-gray-300 bg-white px-1 py-0.5 font-mono text-gray-900"
             data-testid="simulation-scan-max"

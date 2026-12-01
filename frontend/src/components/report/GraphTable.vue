@@ -3,6 +3,7 @@ import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, ListFilterIcon } from "@lucid
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { useRouter } from "vue-router";
 
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import MissingValue from "@/components/misc/MissingValue.vue";
 import { useReadability } from "@/readability";
 import { graphData, type GraphColumn, type GraphRow, type GraphValue } from "@/report/network-data";
@@ -30,6 +31,7 @@ const workspace = useNetworkWorkspace();
 const filter = useReportFilter();
 const router = useRouter();
 const view = useReportView();
+const navigation = usePanelNavigation();
 const { textScale } = useReadability();
 const columnMenu = useId();
 const defaults: Record<GraphTableKind, readonly string[]> = {
@@ -217,8 +219,8 @@ function updateScroll(): void {
 }
 
 watch(
-  scroller,
-  (element, _, onCleanup) => {
+  [scroller, () => navigation?.document?.value],
+  ([element], _, onCleanup) => {
     if (!element) return;
     const header = element.querySelector("thead");
     function measure(): void {
@@ -229,13 +231,15 @@ watch(
       updateScroll();
     }
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    const ownerWindow = element.ownerDocument.defaultView ?? window;
+    const Observer = ownerWindow.ResizeObserver ?? globalThis.ResizeObserver;
+    if (!Observer) return;
     // Updating the virtual window can resize the observed table. Measure on the next frame
     // instead of changing its geometry during ResizeObserver delivery.
     let resizeFrame = 0;
-    const observer = new ResizeObserver(() => {
+    const observer = new Observer(() => {
       if (resizeFrame) return;
-      resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = ownerWindow.requestAnimationFrame(() => {
         resizeFrame = 0;
         measure();
       });
@@ -244,7 +248,7 @@ watch(
     if (header) observer.observe(header);
     onCleanup(() => {
       observer.disconnect();
-      cancelAnimationFrame(resizeFrame);
+      if (resizeFrame) ownerWindow.cancelAnimationFrame?.(resizeFrame);
     });
   },
   { flush: "post" },

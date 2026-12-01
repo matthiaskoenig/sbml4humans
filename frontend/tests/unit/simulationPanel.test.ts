@@ -33,7 +33,6 @@ function panelProps() {
   return {
     start: 0,
     end: 20,
-    points: 4,
     status: "idle" as const,
     result: null,
     visibleKeys: new Set(["substrate"]),
@@ -50,6 +49,7 @@ describe("time course", () => {
     expect(nearestSample(times, 5)).toBe(1);
     expect(nearestSample(times, 5.2)).toBe(2);
     expect(nearestSample(times, 18)).toBe(3);
+    expect(nearestSample([0, 5, 5, 10], 5)).toBe(2);
     const domain = [-Number.MAX_VALUE, Number.MAX_VALUE] as const;
     expect(fraction(0, domain)).toBe(0.5);
     expect(interpolate(domain, 0.5)).toBe(0);
@@ -92,9 +92,8 @@ describe("SimulationPanel", () => {
     expect(wrapper.emitted("run")).toBeUndefined();
     expect(wrapper.text()).toContain("Enter an end time after the start.");
     await wrapper.get('[data-testid="simulation-end"]').setValue("5.5");
-    await wrapper.get('[data-testid="simulation-points"]').setValue("21");
     await wrapper.get("form").trigger("submit");
-    expect(wrapper.emitted("run")).toEqual([[{ start: 0, end: 5.5, points: 21 }]]);
+    expect(wrapper.emitted("run")).toEqual([[{ start: 0, end: 5.5 }]]);
     await wrapper.setProps({ status: "running" });
     expect(wrapper.get('[data-testid="simulation-status"]').text()).toContain("Integrating");
     await wrapper.get('[data-testid="simulation-cancel"]').trigger("click");
@@ -106,8 +105,13 @@ describe("SimulationPanel", () => {
     const wrapper = mount(SimulationPanel, {
       props: { ...panelProps(), result, status: "complete", mapNodeSizes: false },
     });
-    expect(wrapper.get('[data-testid="simulation-model-time"]').text()).toContain("0 to 20 s");
-    expect(wrapper.get('[data-testid="simulation-wall-time"]').text()).toContain("1.25 s");
+    const info = wrapper.get('[data-testid="simulation-info-popover"]');
+    expect(info.attributes("popover")).toBe("auto");
+    expect(wrapper.get('[data-testid="simulation-info"]').attributes("popovertarget")).toBe(
+      info.attributes("id"),
+    );
+    expect(info.get('[data-testid="simulation-model-time"]').text()).toContain("0 to 20 s");
+    expect(info.get('[data-testid="simulation-wall-time"]').text()).toContain("1.25 s");
     expect(wrapper.find('[data-testid="simulation-map-edge-widths"]').exists()).toBe(false);
     await wrapper.get('[data-testid="simulation-map-node-sizes"]').setValue(true);
     expect(wrapper.emitted("update:mapNodeSizes")).toEqual([[true]]);
@@ -125,12 +129,31 @@ describe("SimulationPanel", () => {
     await wrapper.get('[data-testid="simulation-speed"]').setValue("2");
     expect(wrapper.emitted("update:speed")).toEqual([[2]]);
     await wrapper.setProps({ playing: true });
-    await wrapper.get('[data-testid="simulation-time-slider"]').setValue("2");
+    await wrapper.get('[data-testid="simulation-time-slider"]').setValue("10");
     expect(wrapper.emitted("seek")).toEqual([[2]]);
     expect(wrapper.emitted("update:playing")).toEqual([[true], [false]]);
     await wrapper.setProps({ currentIndex: 2 });
     expect(wrapper.get('[data-testid="simulation-current-time"]').text()).toContain("t = 10 s");
     expect(wrapper.text()).toContain("0.25 mM");
+    wrapper.unmount();
+  });
+
+  it("can reset inputs and select or deselect all plot variables", async () => {
+    const wrapper = mount(SimulationPanel, {
+      props: { ...panelProps(), result, canResetInputs: true },
+    });
+    const select = wrapper.get('[data-testid="simulation-select-all"]');
+    const deselect = wrapper.get('[data-testid="simulation-deselect-all"]');
+    expect(select.attributes("disabled")).toBe("");
+    await deselect.trigger("click");
+    await wrapper.setProps({ visibleKeys: new Set() });
+    expect(deselect.attributes("disabled")).toBe("");
+    await select.trigger("click");
+    expect(wrapper.emitted("set-all-series-visible")).toEqual([[false], [true]]);
+    const reset = wrapper.get('[data-testid="simulation-reset-inputs"]');
+    expect(reset.attributes("aria-label")).toBe("Reset inputs");
+    await reset.trigger("click");
+    expect(wrapper.emitted("reset-inputs")).toHaveLength(1);
     wrapper.unmount();
   });
 
@@ -171,7 +194,7 @@ describe("SimulationPanel", () => {
     await wrapper.get('[data-testid="simulation-cancel"]').trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
     expect(wrapper.find('[data-testid="simulation-play"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="simulation-scan-clear"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="simulation-scan-clear"]').attributes("disabled")).toBe("");
     await wrapper.setProps({
       scanProgress: null,
       scanResults: [scanRun(1), scanRun(2), scanRun(3, new Float64Array([0, 0.1, 10, 25]))],
@@ -191,6 +214,11 @@ describe("SimulationPanel", () => {
       "Show Substrate for k = 2 per_s (default)",
       "Show Substrate for k = 3 per_s (above default)",
     ]);
+    await toggles[0]!.setValue(false);
+    await wrapper.get('[data-testid="simulation-scan-deselect-all"]').trigger("click");
+    expect(toggles.every((toggle) => !(toggle.element as HTMLInputElement).checked)).toBe(true);
+    await wrapper.get('[data-testid="simulation-scan-select-all"]').trigger("click");
+    expect(toggles.every((toggle) => (toggle.element as HTMLInputElement).checked)).toBe(true);
     await toggles[0]!.setValue(false);
     await wrapper.get('[data-testid="simulation-scale-log"]').trigger("click");
     expect(plot.get('[data-testid="simulation-scale-note"]').text()).toContain(

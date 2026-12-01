@@ -27,6 +27,7 @@ const targets = new WeakMap<HTMLElement, TooltipTarget>();
 let tooltip: HTMLDivElement | null = null;
 /** The element the tooltip is shown for. */
 let owner: HTMLElement | null = null;
+let eventDocument: Document | null = null;
 
 function tooltipElement(): HTMLDivElement {
   if (!tooltip?.isConnected) {
@@ -46,7 +47,7 @@ function tooltipElement(): HTMLDivElement {
  * dialog, or the backdrop of the dialog covers it. Everything else keeps it in the body. */
 function hostedTooltip(el: HTMLElement): HTMLDivElement {
   const tip = tooltipElement();
-  const host = el.closest("dialog[open]") ?? document.body;
+  const host = el.closest("dialog[open]") ?? el.ownerDocument.body;
   if (tip.parentElement !== host) host.appendChild(tip);
   return tip;
 }
@@ -103,10 +104,16 @@ function onPointer(event: Event): void {
   }
 }
 
-if (typeof document !== "undefined") {
-  document.addEventListener("pointerdown", onPointer, { capture: true, passive: true });
-  document.addEventListener("pointermove", onPointer, { capture: true, passive: true });
+export function observeTooltipDocument(doc: Document): () => void {
+  doc.addEventListener("pointerdown", onPointer, { capture: true, passive: true });
+  doc.addEventListener("pointermove", onPointer, { capture: true, passive: true });
+  return () => {
+    doc.removeEventListener("pointerdown", onPointer, { capture: true });
+    doc.removeEventListener("pointermove", onPointer, { capture: true });
+    if (owner?.ownerDocument === doc) hide();
+  };
 }
+if (typeof document !== "undefined") observeTooltipDocument(document);
 
 /** Show the tooltip for a hover, which a pointer that hovers alone is shown one for, and only
  * when it moved onto the element. */
@@ -124,14 +131,19 @@ function show(el: HTMLElement): void {
   const target = targets.get(el);
   if (!target?.text) return;
   if (owner && owner !== el) owner.removeAttribute("aria-describedby");
+  if (eventDocument && eventDocument !== el.ownerDocument) {
+    eventDocument.removeEventListener("keydown", onKeydown);
+    eventDocument.removeEventListener("scroll", onScroll, { capture: true });
+  }
   owner = el;
+  eventDocument = el.ownerDocument;
   const tip = hostedTooltip(el);
   tip.textContent = target.text;
   tip.className = target.mono ? MONO_CLASS : CLASS;
   tip.hidden = false;
   el.setAttribute("aria-describedby", TOOLTIP_ID);
-  document.addEventListener("keydown", onKeydown);
-  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  eventDocument.addEventListener("keydown", onKeydown);
+  eventDocument.addEventListener("scroll", onScroll, { capture: true, passive: true });
   void position(el, target.placement);
 }
 
@@ -158,8 +170,9 @@ function hide(el?: HTMLElement): void {
   if (tooltip) tooltip.hidden = true;
   owner?.removeAttribute("aria-describedby");
   owner = null;
-  document.removeEventListener("keydown", onKeydown);
-  document.removeEventListener("scroll", onScroll, { capture: true });
+  eventDocument?.removeEventListener("keydown", onKeydown);
+  eventDocument?.removeEventListener("scroll", onScroll, { capture: true });
+  eventDocument = null;
 }
 
 /** `v-tooltip.bottom="text"`: a tooltip on hover and keyboard focus, positioned with
