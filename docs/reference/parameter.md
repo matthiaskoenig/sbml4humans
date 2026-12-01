@@ -10,11 +10,18 @@ The report shows the value of a parameter, its units and the units it derives, a
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier used to read or assign this model parameter | [core 4.7.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [value](#value) | [`double`](datatypes.md#double) | optional | the value of the parameter at the start of the simulation | [core 4.7.2](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [units](#units) | [`UnitSIdRef`](datatypes.md#unitsidref) | optional | the units of the value of the parameter | [core 4.7.3](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [constant](#constant) | [`boolean`](datatypes.md#boolean) | required | whether the value of the parameter stays fixed during a simulation | [core 4.7.4](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+A formula uses the identifier to read the parameter value. An initial assignment, a rule or an event assignment can name the parameter by the same identifier, subject to its [constant](parameter.md#constant) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+
+- `20706` (error): A Parameter object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Parameter object.
 
 <span id="value"></span>**value**
 
@@ -65,7 +72,6 @@ The report resolves the units of the parameter and renders them as a formula. A 
 ## Validation rules
 
 - `10703` (warning): The value of the 'sboTerm' attribute on a &lt;parameter&gt; is expected to be an SBO identifier (http://www.biomodels.net/SBO/) referring to a quantitative parameter defined in SBO (i.e., terms derived from SBO:0000002, "quantitative systems description parameter").
-- `20706` (error): A Parameter object must have the required attributes 'id' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a Parameter object.
 
 ## Related elements
 

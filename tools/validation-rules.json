@@ -1,6 +1,6 @@
 {
   "generator": "scripts/export_validation_rules.mjs",
-  "libsbml": "5.21.2",
+  "libsbml": "5.21.2+distrib-cv",
   "rules": {
     "10216": {
       "id": 10216,
@@ -1959,7 +1959,7 @@
       "id": 1520308,
       "package": "distrib",
       "severity": "error",
-      "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' or 'range'.",
+      "message": "The value of the attribute 'distrib:type' of an <uncertParameter> object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' ,'range' or 'coefficientOfVariation'.",
       "section": "L3V1 Distrib V1 Section"
     },
     "1520309": {

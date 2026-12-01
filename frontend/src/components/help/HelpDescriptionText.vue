@@ -6,11 +6,14 @@
  * every dialog of that session would be an empty heading. The markup of the markdown stays as it
  * is written, the words are what the reader came for; the lines are kept, so that the paragraphs
  * of a description stay paragraphs. */
-defineProps<{ markdown: string }>();
+defineProps<{ markdown: string; error?: Error }>();
 </script>
 
 <template>
-  <div class="text-sm leading-relaxed whitespace-pre-line" data-testid="help-description-text">
-    {{ markdown }}
+  <div data-testid="help-description-text">
+    <p v-if="error" class="mb-2 text-xs text-gray-500" data-testid="help-markdown-fallback">
+      The formatted explanation could not be loaded. Reload to try the latest application.
+    </p>
+    <div class="text-sm leading-relaxed whitespace-pre-line">{{ markdown }}</div>
   </div>
 </template>

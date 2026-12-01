@@ -7,7 +7,8 @@ import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-import { CHUNK_SIZE_LIMIT, chunkSizeLimit } from "./chunkSizeLimit.ts";
+import { glossaryBudget } from "./glossaryBudget.ts";
+import { CHUNK_SIZE_LIMIT, PORTABLE_CHUNK_SIZE_LIMIT, chunkSizeLimit } from "./chunkSizeLimit.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
 /** Evaluate an unreleased parser without changing its reviewed pin or generated artifacts. */
@@ -45,7 +46,8 @@ export default defineConfig(({ mode, command }) => ({
   plugins: [
     vue(),
     tailwindcss(),
-    ...(mode === "portable" ? [] : [chunkSizeLimit()]),
+    chunkSizeLimit(mode === "portable" ? PORTABLE_CHUNK_SIZE_LIMIT : CHUNK_SIZE_LIMIT),
+    glossaryBudget(mode === "portable"),
     {
       name: "sbml4humans:static-policy",
       transformIndexHtml() {
@@ -78,7 +80,7 @@ export default defineConfig(({ mode, command }) => ({
   },
   worker: { format: mode === "portable" ? "iife" : "es" },
   build: {
-    chunkSizeWarningLimit: CHUNK_SIZE_LIMIT,
+    chunkSizeWarningLimit: mode === "portable" ? PORTABLE_CHUNK_SIZE_LIMIT : CHUNK_SIZE_LIMIT,
     rolldownOptions: {
       output: {
         // KaTeX, which only the report page imports, is a chunk of its own: it changes with its

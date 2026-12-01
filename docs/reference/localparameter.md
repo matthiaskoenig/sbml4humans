@@ -10,10 +10,17 @@ The report shows a local parameter as an element of its own, with its value, its
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`LocalSId`](datatypes.md#localsid) | required | the identifier of the parameter within its reaction | [core 4.11.6](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [value](#value) | [`double`](datatypes.md#double) | optional | the value of the local parameter | [core 4.11.6](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [units](#units) | [`UnitSIdRef`](datatypes.md#unitsidref) | optional | the units of the value of the local parameter | [core 4.11.6](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The kinetic law reads this parameter by its identifier. Two reactions can each define a local parameter called `k` and give it a different value. Levels 1 and 2 write a local parameter as a `parameter` inside the kinetic law, with the identifier in `name` at Level 1 and in `id` at Level 2. Level 3 writes `localParameter` with an `id`.
+
+- `21172` (error): A LocalParameter object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a LocalParameter object.
 
 <span id="value"></span>**value**
 
@@ -55,7 +62,6 @@ The report resolves the units of the local parameter and renders them as a formu
 - `10303` (error): The value of the 'id' field of each parameter defined locally within a &lt;kineticLaw&gt; must be unique across the set of all such parameter definitions in that &lt;kineticLaw&gt;.
 - `10718` (warning): The value of the 'sboTerm' attribute on a &lt;localParameter&gt; is expected to be an SBO identifier (http://www.biomodels.net/SBO/) referring to a quantitative parameter (i.e., terms derived from SBO:0000002, "quantitive systems description parameter").
 - `21124` (error): The 'constant' attribute on a &lt;parameter&gt; local to a &lt;kineticLaw&gt; cannot have a value other than 'true'. The values of parameters local to &lt;kineticLaw&gt; definitions cannot be changed, and therefore they are always constant.
-- `21172` (error): A LocalParameter object must have the required attribute 'id' and may have the optional attributes 'metaid', 'sboTerm', 'name', 'value' and 'units'. No other attributes from the SBML Level 3 Core namespace are permitted on a LocalParameter object.
 - `21173` (error): The 'id' attribute of a &lt;localParameter&gt; object must not be the same as the 'species' attribute of any &lt;speciesReference&gt; in the same &lt;reaction&gt;.
 
 ## Related elements

@@ -4,24 +4,35 @@ import json
 import re
 import shutil
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Union, get_args, get_origin
 
 import pytest
 
-from tools import glossary as glossary_module
 from tools.glossary import (
-    DOCS_URL,
     Glossary,
     GlossaryError,
     check,
+    config,
     main,
-    render_datatypes_page,
     render_details,
     render_json,
-    render_type_page,
     write,
+)
+from tools.glossary.anchors import _anchors_of
+from tools.glossary.config import (
+    DOCS_URL,
+    GLOSSARY_DIR,
+    REFERENCE_DIR,
+    REPO_ROOT,
+    SITE_PATH,
+)
+from tools.glossary.pages import (
+    reference_pages,
+    render_datatypes_page,
+    render_type_page,
 )
 from tools.glossaryrules import resolve_rule
 from tools.model import Model
@@ -145,7 +156,9 @@ def test_renders_the_description_of_every_attribute() -> None:
 def test_every_type_page_points_at_the_shared_attributes() -> None:
     """A type without an attribute table still points at `SBase`."""
     glossary = Glossary.from_directory(FIXTURE)
-    page = render_type_page(glossary, glossary.types["Compartment"])
+    page = render_type_page(
+        glossary, replace(glossary.types["Compartment"], attributes={})
+    )
     assert "## Attributes" not in page
     assert "[common attributes](sbase.md)" in page
 
@@ -320,7 +333,7 @@ def test_main_writes_the_files_and_checks_them(
 ) -> None:
     """`--check` fails on a repository which was not regenerated and passes after."""
     root = _repository(tmp_path)
-    monkeypatch.setattr(glossary_module, "REPO_ROOT", root)
+    monkeypatch.setattr(config, "REPO_ROOT", root)
     assert main(["glossary", "--check"]) == 1
     assert main(["glossary"]) == 0
     assert main(["glossary", "--check"]) == 0
@@ -345,7 +358,7 @@ def test_check_fails_on_an_attribute_which_does_not_state_required(
             'description = "An attribute added only to exercise the technical checks."\n'
         ),
     )
-    monkeypatch.setattr(glossary_module, "REPO_ROOT", root)
+    monkeypatch.setattr(config, "REPO_ROOT", root)
     assert main(["glossary", "--check"]) == 1
     assert "types.Species.attributes.extra" in capsys.readouterr().err
 
@@ -414,16 +427,16 @@ def test_two_attributes_with_the_same_label_get_their_own_anchor(
     assert (
         "| [kinetic law](#kinetic-law-2) | - | the formula the report renders |" in page
     )
-    anchors = glossary_module._anchors_of(page)
+    anchors = _anchors_of(page)
     assert sorted(anchors) == sorted(set(anchors))
 
 
 def test_every_generated_page_has_unique_anchors() -> None:
     """No page of the generated reference carries the same id twice."""
-    root = glossary_module.REPO_ROOT
-    glossary = Glossary.from_directory(root / glossary_module.GLOSSARY_DIR)
-    for name, page in glossary_module._reference_pages(glossary).items():
-        anchors = glossary_module._anchors_of(page)
+    root = REPO_ROOT
+    glossary = Glossary.from_directory(root / GLOSSARY_DIR)
+    for name, page in reference_pages(glossary).items():
+        anchors = _anchors_of(page)
         duplicates = sorted({a for a in anchors if anchors.count(a) > 1})
         assert not duplicates, f"{name}: {', '.join(duplicates)}"
 
@@ -437,7 +450,7 @@ def test_the_docs_anchor_of_a_data_type_is_an_anchor_of_its_page() -> None:
     """
     glossary = Glossary.from_directory(FIXTURE)
     page = render_datatypes_page(glossary)
-    anchors = set(glossary_module._anchors_of(page))
+    anchors = set(_anchors_of(page))
     entries = render_details(glossary)["entries"]
     for key in glossary.datatypes:
         docs = entries[f"datatypes/{key}"]["docs"]
@@ -452,13 +465,11 @@ def test_every_docs_url_of_the_details_resolves() -> None:
     generated, or whose fragment the page does not carry, links into nothing
     of the documentation site.
     """
-    root = glossary_module.REPO_ROOT
-    glossary = Glossary.from_directory(root / glossary_module.GLOSSARY_DIR)
-    pages = glossary_module._reference_pages(glossary)
-    anchors = {
-        name: set(glossary_module._anchors_of(page)) for name, page in pages.items()
-    }
-    prefix = f"{glossary_module.REFERENCE_DIR.name}/"
+    root = REPO_ROOT
+    glossary = Glossary.from_directory(root / GLOSSARY_DIR)
+    pages = reference_pages(glossary)
+    anchors = {name: set(_anchors_of(page)) for name, page in pages.items()}
+    prefix = f"{REFERENCE_DIR.name}/"
     problems: list[str] = []
     for key, entry in render_details(glossary)["entries"].items():
         docs = entry["docs"]
@@ -575,26 +586,65 @@ def test_a_link_kind_is_labelled_by_its_key(tmp_path: Path) -> None:
 
 def test_the_labels_of_the_repository_are_names() -> None:
     """The glossary of the repository names what the specification names."""
-    root = glossary_module.REPO_ROOT
-    Glossary.from_directory(root / glossary_module.GLOSSARY_DIR).validate_labels()
+    root = REPO_ROOT
+    Glossary.from_directory(root / GLOSSARY_DIR).validate_labels()
 
 
 def test_coverage_accepts_the_glossary_of_the_repository() -> None:
     """The glossary of the repository covers the report in both directions."""
-    root = glossary_module.REPO_ROOT
-    Glossary.from_directory(root / glossary_module.GLOSSARY_DIR).validate_coverage(root)
+    root = REPO_ROOT
+    Glossary.from_directory(root / GLOSSARY_DIR).validate_coverage(root)
+
+
+@pytest.mark.parametrize(
+    ("type_name", "changes"),
+    [
+        ("Species", None),
+        ("Species", {"label": "name"}),
+        ("Species", {"required": False}),
+        ("GeneProduct", {"package": "core"}),
+        ("Port", {"type": "SId"}),
+        ("LocalParameter", {"rules": ()}),
+    ],
+)
+def test_required_ids_are_checked_against_the_specifications(
+    type_name: str, changes: dict[str, Any] | None
+) -> None:
+    """An inherited fallback or a misdeclared id cannot satisfy the type's requirement."""
+    glossary = Glossary.from_directory(REPO_ROOT / GLOSSARY_DIR)
+    owner = glossary.types[type_name]
+    attributes = dict(owner.attributes)
+    identifier = attributes.pop("id")
+    if changes is not None:
+        attributes["id"] = replace(identifier, **changes)
+    types = {**glossary.types, type_name: replace(owner, attributes=attributes)}
+    with pytest.raises(GlossaryError, match=rf"types\.{type_name}\.attributes\.id:"):
+        replace(glossary, types=types).validate_required()
+
+
+def test_model_id_remains_optional() -> None:
+    """Both the main model and a composition model definition use the shared id."""
+    glossary = Glossary.from_directory(REPO_ROOT / GLOSSARY_DIR)
+    assert "id" not in glossary.types["Model"].attributes
+    shared_id = glossary.types["SBase"].attributes["id"]
+    assert shared_id.required is False
+    model = replace(
+        glossary.types["Model"], attributes={"id": replace(shared_id, required=True)}
+    )
+    with pytest.raises(GlossaryError, match=r"types\.Model\.attributes\.id:.*optional"):
+        replace(glossary, types={**glossary.types, "Model": model}).validate_required()
 
 
 def test_the_repository_states_required_everywhere() -> None:
     """Every attribute of the repository which cites a specification states `required`."""
-    root = glossary_module.REPO_ROOT
-    Glossary.from_directory(root / glossary_module.GLOSSARY_DIR).validate_required()
+    root = REPO_ROOT
+    Glossary.from_directory(root / GLOSSARY_DIR).validate_required()
 
 
 def test_every_type_of_the_repository_resolves() -> None:
     """Every `type` of the repository is a data type or a type of the glossary."""
-    root = glossary_module.REPO_ROOT
-    Glossary.from_directory(root / glossary_module.GLOSSARY_DIR).validate_types()
+    root = REPO_ROOT
+    Glossary.from_directory(root / GLOSSARY_DIR).validate_types()
 
 
 def _classes(annotation: Any) -> list[Any]:
@@ -613,8 +663,8 @@ def test_a_package_page_names_every_section_the_package_adds() -> None:
     Every list of a model is a section of the report, so the page which says
     what the report shows of a package names each of them.
     """
-    root = glossary_module.REPO_ROOT
-    glossary = Glossary.from_directory(root / glossary_module.GLOSSARY_DIR)
+    root = REPO_ROOT
+    glossary = Glossary.from_directory(root / GLOSSARY_DIR)
     missing: list[str] = []
     for name, field in Model.model_fields.items():
         if not name.startswith("list_of_"):
@@ -1129,8 +1179,8 @@ def test_a_type_which_resolves_to_nothing_is_an_error_in_the_details(
 
 def test_every_type_of_the_details_has_a_key() -> None:
     """Every `type` the details of the repository glossary render carries a `key`."""
-    root = glossary_module.REPO_ROOT
-    glossary = Glossary.from_directory(root / glossary_module.GLOSSARY_DIR)
+    root = REPO_ROOT
+    glossary = Glossary.from_directory(root / GLOSSARY_DIR)
     entries = render_details(glossary)["entries"]
     for key, entry in entries.items():
         type_detail = entry.get("type")
@@ -1145,6 +1195,7 @@ def test_a_type_lists_its_attributes_and_related_types() -> None:
     assert entry["kind"] == "type"
     assert entry["docs"] == "reference/species/"
     assert entry["attributes"] == [
+        "types/Species/id",
         "types/Species/initialAmount",
         "types/Species/derivedUnits",
     ]
@@ -1178,12 +1229,19 @@ def test_the_details_leave_out_what_an_entry_does_not_state() -> None:
         "default",
         "rules",
         "related",
-        "attributes",
         "values",
     ):
         assert absent not in entry
     concept = render_details(glossary)["entries"]["concepts/pk"]
-    for absent in ("owner", "type", "required", "default", "rules", "related"):
+    for absent in (
+        "owner",
+        "type",
+        "required",
+        "default",
+        "rules",
+        "related",
+        "attributes",
+    ):
         assert absent not in concept
 
 
@@ -1243,8 +1301,8 @@ def test_an_external_link_stays(tmp_path: Path) -> None:
 
 def test_every_key_of_the_details_resolves() -> None:
     """Every key the details of the repository glossary reference is itself an entry."""
-    root = glossary_module.REPO_ROOT
-    glossary = Glossary.from_directory(root / glossary_module.GLOSSARY_DIR)
+    root = REPO_ROOT
+    glossary = Glossary.from_directory(root / GLOSSARY_DIR)
     entries = render_details(glossary)["entries"]
     problems: list[str] = []
     for key, entry in entries.items():
@@ -1285,23 +1343,20 @@ def test_check_reports_stale_details(tmp_path: Path) -> None:
         check(root, glossary)
 
 
-def test_the_json_of_the_tooltips_is_unchanged() -> None:
-    """`render_json` gains no field now that `render_details` renders the third output."""
+def test_the_tooltip_json_contains_only_eager_type_fields() -> None:
+    """The eager tooltip data omits paths and fields carried by the help details."""
     glossary = Glossary.from_directory(FIXTURE)
     data = render_json(glossary)
     assert set(data["types"]["Species"]) == {
         "label",
         "summary",
         "package",
-        "page",
         "attributes",
     }
 
 
 def test_the_docs_url_is_the_url_of_the_site() -> None:
     """`DOCS_URL` is the `site_url` of `zensical.toml`, which the generator cannot read."""
-    root = glossary_module.REPO_ROOT
-    configuration = tomllib.loads(
-        (root / glossary_module.SITE_PATH).read_text(encoding="utf-8")
-    )
+    root = REPO_ROOT
+    configuration = tomllib.loads((root / SITE_PATH).read_text(encoding="utf-8"))
     assert configuration["project"]["site_url"] == DOCS_URL

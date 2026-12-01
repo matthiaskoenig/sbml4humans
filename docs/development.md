@@ -67,6 +67,8 @@ cd frontend && npm run types
 
 Never edit generated schema, type, glossary or vendored runtime files by hand. Update the source and run its generator.
 
+The production build enforces 500 kB JavaScript chunks, keeps glossary details in a separately emitted JSON asset, and permits Markdown rendering only through the help dialog's async component. Standalone HTML has a 3 MB budget for its single application module. Browser tests verify that header help neither widens tables nor intercepts sort arrows. Glossary generation lives in `tools/glossary/`; run `python -m tools.glossary --check` to verify its outputs.
+
 ## Public model catalog
 
 Register a public `*-model` repository in `frontend/public/data/repositories.json`, with its category and display metadata. The static deployment workflow checks its latest stable GitHub release, mirrors the OMEX assets, derives package filters through the WASM reader and records source URLs, licenses and SHA256 checksums. It refreshes daily and on default-branch builds. Tags use the committed snapshot. No GitHub API credential or release downloader is shipped to the browser.

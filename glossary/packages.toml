@@ -82,13 +82,23 @@ The [metaIdRef](sbaseref.md#metaidref) of a port, a deletion or a replacement is
 """
 related = ["ID"]
 
+[datatypes.PortSId]
+label = "PortSId"
+package = "comp"
+spec = { doc = "comp", section = "3.2.3" }
+summary = "an identifier in the model’s composition port namespace"
+description = """
+A `PortSId` follows the spelling rules of an [SId](#sid). Each [port](port.md#id) must have a unique identifier among the ports of its model. A port can therefore expose a species called `glucose` and itself be called `glucose`. A [PortSIdRef](#portsidref) selects the port.
+"""
+related = ["SId", "PortSIdRef"]
+
 [datatypes.PortSIdRef]
 label = "PortSIdRef"
 package = "comp"
 spec = { doc = "comp", section = "3.2.4" }
 summary = "a reference to a port of a model by its identifier"
 description = """
-The identifier of a [port](port.md) is of the type `PortSId`, which the comp package derives from [SId](#sid): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.
+The identifier of a [port](port.md) is of the type [PortSId](#portsid), which the comp package derives from [SId](#sid): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.
 
 A [deletion](deletion.md), a [replaced element](replacedelement.md), a [replaced by](replacedby.md) and every link of a nested [reference](sbaseref.md) name their element in exactly one of four ways, by port, by identifier, by unit identifier or by meta id, and a replaced element by a deletion as well; the port reference is the way which goes through the interface the other model offers instead of reaching past it. A [port](port.md) itself has only the other three, because no port may name a port of its own model; it reaches a port of one of its parts through a nested reference. The report resolves a port reference against the ports of the model the reference reaches into and links the port; where that model is not part of the report, it stays the text the file writes.
 """
@@ -252,6 +262,8 @@ description = """
 `UncertKind` is derived from [string](#string) and holds one of sixteen values, the [type](uncertparameter.md#type) of an [uncert parameter](uncertparameter.md). Ten of them are a single number, which the parameter writes in its [value](uncertparameter.md#value) or reads from the element its [var](uncertparameter.md#var) names: the mean, the median, the mode, the variance, the standard deviation, the standard error, the coefficient of variation, the skewness, the kurtosis and the size of the sample. Four of them are an interval and are written as an [uncert span](uncertspan.md), with the two ends of the interval in the place of that single number: the range, the confidence interval, the credible interval and the interquartile range. The last two say where a number comes from rather than what it is: `distribution`, the distribution the value was drawn from, and `externalParameter`, a measure this specification does not define, the only value which may be written as either class and the only one which has to carry a [definition](uncertparameter.md#definitionurl).
 
 Which attributes and which children a measure may carry follows from its value, and the table of Section 3.11.1 of the specification states it per value: a single number carries units and a value or a var, an interval carries units and its two ends, a distribution carries a definition, math and parameters of its own, and an external parameter may carry all of them. The report shows the value in the first column of the measures of an [uncertainty](uncertainty.md) and as the name of a measure which carries no identifier of its own. The sixteen values are:
+
+The historical `coeffientOfVariation` spelling also denotes the coefficient of variation. The report preserves that spelling when it appears in the source.
 """
 related = ["string"]
 
@@ -668,7 +680,7 @@ The report names the association on a line of its own in the inspector of the re
 label = "ExternalModelDefinition"
 package = "comp"
 spec = { doc = "comp", section = "3.3.2" }
-rules = [1010302, 1020301, 1020302, 1020303]
+rules = [1010302, 1020301, 1020302]
 summary = "a model of another SBML file which this document can instantiate"
 description = """
 An external model definition makes a model of another file available under an identifier of this document, so that a [submodel](submodel.md) can instantiate it. It is a declaration, not a use: it says where the file is and which model inside it is meant. The identifier belongs to this document and is not the identifier of the model it points at.
@@ -676,6 +688,18 @@ An external model definition makes a model of another file available under an id
 The report shows the external model definitions of a document next to its models, and it follows one to the model it names where it was given the document at its source: another entry of the same COMBINE archive, or a file next to a model which was read from a directory, as the examples are. The references of the [submodels](submodel.md) which instantiate it, the [replacements](replacedelement.md), the [deletions](deletion.md) and the [ports](port.md), then end at the element they name inside that model. The report never fetches a document, and the [status](externalmodeldefinition.md) of the definition says how far it could be followed.
 """
 related = ["Submodel", "Model", "comp"]
+
+[types.ExternalModelDefinition.attributes.id]
+label = "id"
+package = "comp"
+type = "SId"
+spec = { doc = "comp", section = "3.3.2" }
+required = true
+rules = [1020303]
+summary = "the identifier used to select this external model definition"
+description = """
+The required `comp:id` names the definition in the document that declares it. A [submodel](submodel.md) uses this identifier in its model reference. The definition’s own [modelRef](externalmodeldefinition.md#modelref) selects the model in the external document.
+"""
 
 [types.ExternalModelDefinition.attributes.source]
 label = "source"
@@ -710,7 +734,7 @@ The report shows the reference in the inspector and follows it where it has the 
 label = "Submodel"
 package = "comp"
 spec = { doc = "comp", section = "3.5" }
-rules = [1010301, 1020601, 1020602, 1020607]
+rules = [1010301, 1020601, 1020602]
 summary = "the instantiation of another model inside this model"
 description = """
 A submodel is a use of a model definition: everything the referenced model contains becomes part of the composed model. Before it is instantiated, the referenced model may be modified in two ways. Deletions remove the elements which do not belong in the new context, for example an initial assignment which the containing model provides itself, and conversion factors rescale the time and the reaction extent of the submodel to the scales of the containing model.
@@ -720,6 +744,18 @@ Loops are not allowed: a model may not instantiate itself, directly or through a
 The report links the model a submodel instantiates, shows its two conversion factors and lists its deletions.
 """
 related = ["Model", "ExternalModelDefinition", "Port", "comp"]
+
+[types.Submodel.attributes.id]
+label = "id"
+package = "comp"
+type = "SId"
+spec = { doc = "comp", section = "3.5.1" }
+required = true
+rules = [1020607]
+summary = "the identifier of this model instance in its containing model"
+description = """
+The required `comp:id` identifies this particular instance. Two submodels can share a [modelRef](submodel.md#modelref) while using different identifiers, so a replacement can say which instance it applies to.
+"""
 
 [types.Submodel.attributes.modelRef]
 label = "modelRef"
@@ -784,7 +820,7 @@ The report shows the number of deletions in the column "deletions" and the four 
 label = "Port"
 package = "comp"
 spec = { doc = "comp", section = "3.4.3" }
-rules = [1010303, 1020710, 1020714, 1020803, 1020804]
+rules = [1010303, 1020710, 1020714, 1020804]
 summary = "an element of the model which other models are meant to connect to"
 description = """
 A port gives a name to one element of the model and declares it as an intended point of interaction, so that a model which includes this one connects to the port instead of reaching into the model. Port identifiers live in a namespace of their own, which is why a port may carry the same identifier as an element of the model.
@@ -794,6 +830,18 @@ Exactly one of the three references of a port is set, by identifier, by unit ide
 The report shows which element a port names, links it, and lists the ports of a model in a section of their own.
 """
 related = ["Submodel", "Model", "comp"]
+
+[types.Port.attributes.id]
+label = "id"
+package = "comp"
+type = "PortSId"
+spec = { doc = "comp", section = "3.4.3" }
+required = true
+rules = [1020803]
+summary = "the identifier by which a composition reference selects this port"
+description = """
+The required `comp:id` names an interface port within its model. A [port reference](datatypes.md#portsidref) uses this identifier to reach the element exposed by the port.
+"""
 
 [types.Port.attributes.portRef]
 label = "portRef"
@@ -1296,7 +1344,7 @@ A replacement which names a submodel of the instantiated model carries a [nested
 label = "GeneProduct"
 package = "fbc"
 spec = { doc = "fbc3", section = "3.5" }
-rules = [2010301, 2021201, 2021202, 2021203]
+rules = [2010301, 2021201, 2021202]
 summary = "a gene or one of its products which the reactions of the model depend on"
 description = """
 A gene product stands for a gene, a transcript or a protein which has to be present for a reaction to run. It exists so that the gene associations of a genome scale reconstruction, which used to be written into the notes of a reaction, have a place of their own and can be referenced.
@@ -1306,6 +1354,18 @@ Because the identifiers of a reconstruction do not follow the rules of an SBML i
 The report shows the gene products of a model in a section of their own, with a link to the associated species, and links them from every reaction which names them.
 """
 related = ["Reaction", "Species", "fbc"]
+
+[types.GeneProduct.attributes.id]
+label = "id"
+package = "fbc"
+type = "SId"
+spec = { doc = "fbc3", section = "3.5" }
+required = true
+rules = [2021203]
+summary = "the identifier used in gene product associations"
+description = """
+The required `fbc:id` names this gene product in the model. A reaction’s gene product association uses that identifier. The [label](geneproduct.md#label) can retain the gene name used in the original reconstruction.
+"""
 
 [types.GeneProduct.attributes.label]
 label = "label"
@@ -1339,7 +1399,7 @@ The report links the species in the column "associated species" and in the inspe
 label = "Objective"
 package = "fbc"
 spec = { doc = "fbc3", section = "3.6" }
-rules = [2010301, 2020501, 2020502, 2020503, 2020506]
+rules = [2010301, 2020501, 2020502, 2020506]
 summary = "the function a flux balance analysis maximises or minimises"
 description = """
 An objective is a direction, "maximize" or "minimize", together with a weighted sum of reaction fluxes, its flux objectives. It is what turns a network with bounds into a solvable optimisation problem: the fluxes are chosen within the bounds of the reactions so that this sum becomes extremal.
@@ -1349,6 +1409,18 @@ The classical objective of a genome scale model is a single term of coefficient 
 The report shows the objectives of a model in a section of their own and lists the reaction and the coefficient of every flux objective, with a link to the reaction.
 """
 related = ["Reaction", "Parameter", "fbc"]
+
+[types.Objective.attributes.id]
+label = "id"
+package = "fbc"
+type = "SId"
+spec = { doc = "fbc3", section = "3.6" }
+required = true
+rules = [2020503]
+summary = "the identifier used to select this flux objective function"
+description = """
+The required `fbc:id` distinguishes this objective from other objectives in the model. The `fbc:activeObjective` attribute on the list of objectives names the one to optimize.
+"""
 
 [types.Objective.attributes.type]
 label = "type"
@@ -2055,7 +2127,7 @@ The report shows every one of them indented below the span it defines.
 label = "QualitativeSpecies"
 package = "qual"
 spec = { doc = "qual", section = "3.5" }
-rules = [3010301, 3020301, 3020302, 3020303]
+rules = [3010301, 3020301, 3020302]
 summary = "an entity of a qualitative model, which carries a level instead of an amount"
 description = """
 A qualitative species is what a [species](species.md) is to a kinetic model: the thing the model is about. Its state is not a concentration but a level, a whole number between zero and its [maximum level](qualitativespecies.md#maxlevel), which stands for a range of activity, for example "the gene is off" and "the gene is on".
@@ -2065,6 +2137,18 @@ It is the node of the influence graph of a logical model and the place of a Petr
 The report shows the qualitative species of a model in a section of their own, with their levels, and links every transition which reads or changes one in its inspector.
 """
 related = ["Transition", "Input", "Output", "Compartment", "qual"]
+
+[types.QualitativeSpecies.attributes.id]
+label = "id"
+package = "qual"
+type = "SId"
+spec = { doc = "qual", section = "3.5" }
+required = true
+rules = [3020303]
+summary = "the identifier by which transitions select this qualitative species"
+description = """
+The required `qual:id` identifies this qualitative species in the model. A transition input or output uses it to select the species whose level the transition reads or updates.
+"""
 
 [types.QualitativeSpecies.attributes.compartment]
 label = "compartment"

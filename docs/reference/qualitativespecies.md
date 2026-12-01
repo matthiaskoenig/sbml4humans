@@ -12,12 +12,19 @@ The report shows the qualitative species of a model in a section of their own, w
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier by which transitions select this qualitative species | [qual 3.5](https://sbml.org/documents/specifications/level-3/version-1/qual/) |
 | [compartment](#compartment) | [`SIdRef`](datatypes.md#sidref) | required | the compartment the qualitative species is located in | [qual 3.5](https://sbml.org/documents/specifications/level-3/version-1/qual/) |
 | [constant](#constant) | [`boolean`](datatypes.md#boolean) | required | whether no transition may change the level of the species | [qual 3.5](https://sbml.org/documents/specifications/level-3/version-1/qual/) |
 | [initialLevel](#initiallevel) | [`integer`](datatypes.md#integer) | optional | the level of the species at the start of a simulation | [qual 3.5](https://sbml.org/documents/specifications/level-3/version-1/qual/) |
 | [maxLevel](#maxlevel) | [`integer`](datatypes.md#integer) | optional | the highest level the species can take | [qual 3.5](https://sbml.org/documents/specifications/level-3/version-1/qual/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The required `qual:id` identifies this qualitative species in the model. A transition input or output uses it to select the species whose level the transition reads or updates.
+
+- `3020303` (error): A &lt;qualitativeSpecies&gt; object must have the required attributes 'qual:id', 'qual:compartment' and 'qual:constant', and may have the optional attributes 'qual:name', 'qual:initialLevel' and 'qual:maxLevel'. No other attributes from the SBML Level 3 Qualitative Models namespace are permitted on a &lt;qualitativeSpecies&gt; object.
 
 <span id="compartment"></span>**compartment**
 
@@ -70,7 +77,6 @@ Default: the levels the species takes follow from the result levels of the trans
 - `3010301` (error): (Extends validation rule #10301 in the SBML Level 3 Version 1 Core specification.) Within a &lt;model&gt; the values of the attributes 'id' and 'qual:id' on every instance of the following classes of objects must be unique across the set of all 'id' and 'qual:id' attribute values of all such objects in a model: the &lt;model&gt; itself, plus all contained &lt;functionDefinition&gt;, &lt;compartment&gt;, &lt;species&gt;, &lt;reaction&gt;, &lt;speciesReference&gt;, &lt;modifierSpeciesReference&gt;, &lt;event&gt;, and &lt;parameter&gt; objects, plus the &lt;qualitativeSpecies&gt;, &lt;transition&gt;, &lt;input&gt; and &lt;output&gt; objects defined by the Qualitative Models package.
 - `3020301` (error): A &lt;qualitativeSpecies&gt; object may have the optional 'metaid' and 'sboTerm' defined by SBML Level 3 Core. No other attributes from the SBML Level 3 Core namespace or the Qualitative Models namespace are permitted on a &lt;qualitativeSpecies&gt; object.
 - `3020302` (error): A &lt;qualitativeSpecies&gt; object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespaces are permitted on a &lt;qualitativeSpecies&gt;.
-- `3020303` (error): A &lt;qualitativeSpecies&gt; object must have the required attributes 'qual:id', 'qual:compartment' and 'qual:constant', and may have the optional attributes 'qual:name', 'qual:initialLevel' and 'qual:maxLevel'. No other attributes from the SBML Level 3 Qualitative Models namespace are permitted on a &lt;qualitativeSpecies&gt; object.
 
 ## Related elements
 

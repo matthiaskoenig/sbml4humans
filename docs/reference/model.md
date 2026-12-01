@@ -4,7 +4,7 @@ The container of everything a model is made of.
 
 The model holds the lists of every element: the function definitions, the unit definitions, the compartments, the species, the parameters, the initial assignments, the rules, the constraints, the reactions and the events. It also sets the units which the elements inherit when they do not declare their own, in particular the unit of time, which exists nowhere else.
 
-The report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector.
+The report shows the model as the root of the report, its lists as the sections of the report, and its units in the attributes of the inspector. The [model kind](concepts.md#model-kind) distinguishes the main model of the document from a model definition in a composition.
 
 ## Attributes
 

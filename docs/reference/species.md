@@ -10,6 +10,7 @@ The report shows the initial quantity of a species, its units, the flags which s
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier that reactions and formulas use for this species | [core 4.6.1](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [compartment](#compartment) | [`SIdRef`](datatypes.md#sidref) | required | the compartment the species is located in | [core 4.6.3](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [initialAmount](#initialamount) | [`double`](datatypes.md#double) | optional | the amount of the species when the simulation starts | [core 4.6.4](https://sbml.org/documents/specifications/level-3/version-2/core/) |
 | [initialConcentration](#initialconcentration) | [`double`](datatypes.md#double) | optional | the concentration of the species when the simulation starts | [core 4.6.4](https://sbml.org/documents/specifications/level-3/version-2/core/) |
@@ -23,6 +24,12 @@ The report shows the initial quantity of a species, its units, the flags which s
 | [fbc:charge](#fbc-charge) | [`double`](datatypes.md#double) | optional | the charge of the species, counted in electrons | [fbc v3 3.4](https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+A reaction uses this identifier to name the species among its reactants, products or modifiers. In a formula the identifier denotes the species quantity, an amount or a concentration according to its [hasOnlySubstanceUnits](species.md#hasonlysubstanceunits) setting. SBML Level 1 writes the required identifier in `name`. Levels 2 and 3 write it in `id`.
+
+- `20623` (error): A Species object must have the required attributes 'id', 'compartment', 'hasOnlySubstanceUnits', 'boundaryCondition' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'initialAmount', 'initialConcentration', 'substanceUnits' and 'conversionFactor'. No other attributes from the SBML Level 3 Core namespace are permitted on a Species object.
 
 <span id="compartment"></span>**compartment**
 
@@ -147,7 +154,6 @@ The report derives the units of a species from its substance units, from the uni
 ## Validation rules
 
 - `10713` (warning): The value of the 'sboTerm' attribute on a &lt;species&gt; is expected to be an SBO identifier (http://www.biomodels.net/SBO/). In SBML Level 2 prior to Version 4 it is expected to refer to a participant physical type (i.e., terms derived from SBO:0000236, "participant physical type"); in Versions 4 and above it is expected to refer to a material entity (i.e., terms derived from SBO:0000240, "material entity").
-- `20623` (error): A Species object must have the required attributes 'id', 'compartment', 'hasOnlySubstanceUnits', 'boundaryCondition' and 'constant', and may have the optional attributes 'metaid', 'sboTerm', 'name', 'initialAmount', 'initialConcentration', 'substanceUnits' and 'conversionFactor'. No other attributes from the SBML Level 3 Core namespace are permitted on a Species object.
 
 ## Related elements
 

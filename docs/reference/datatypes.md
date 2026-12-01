@@ -46,9 +46,9 @@ The report shows both in the attributes of the document, which is where reading 
 
 A floating point number, which may be infinite or not a number.
 
-The XML Schema type `double` is the type of every numerical quantity of SBML: the size of a compartment, the initial amount of a species, the value of a parameter, the stoichiometry of a reactant. It is an IEEE 754 double precision number written as a mantissa with an optional exponent, `2`, `-0.3`, `234.234e3`, `6.02E-23`. Its value space holds three values which are no ordinary number: positive infinity, negative infinity and the value which is not a number, written `INF`, `-INF` and `NaN`.
+SBML uses the XML Schema type `double` for quantities such as compartment sizes, initial species amounts and parameter values. It represents a number with IEEE 754 double precision. Decimal notation (`-0.3`) and scientific notation (`6.02E-23`) are both valid. Most decimal fractions are rounded to the nearest representable binary value.
 
-These three are values like any other and say something a reader has to see: the upper flux bound of an unbounded reaction is `INF`, and a `NaN` is a quantity which is declared but whose number is not known. None of them is what an attribute the file leaves out means. The report shows a number with six significant digits and the unrounded value as its tooltip, an infinite value as the sign of infinity with its direction and a `NaN` as itself; [number](concepts.md#number) describes the three of them.
+The type also admits positive infinity (`INF`), negative infinity (`-INF`) and the special value `NaN`. For example, an upper flux bound of `INF` places no upper limit on the flux. These special values have their own [numeric displays](concepts.md#number). Each is an explicit value of the datatype. An absent attribute takes its meaning from the specification of that attribute.
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.5.
 
@@ -56,9 +56,9 @@ These three are values like any other and say something a reader has to see: the
 
 An identifier which is unique in the whole file.
 
-`ID` is the identifier type of XML 1.0, which SBML takes over unchanged: `ID ::= ( letter | '_' | ':' ) NameChar*`, where a `NameChar` is a letter, a digit, `.`, `-`, `_`, `:`, a combining character or an extender, and where a letter is one of the upper and lower case letters of the Latin alphabet together with the many related characters Unicode 2.0 defines. Every value of this type lives in one namespace which spans the whole document, whatever element carries it and however deeply that element is nested, so no two elements of a file may carry the same one.
+An XML `ID` identifies one element in the entire SBML document. Its value has the syntax of an XML name. It can contain characters such as hyphens, periods and many Unicode letters that are unavailable in an [SId](#sid). Every element that declares an `ID` must use a distinct value, including elements in separate model definitions within the same document.
 
-The [metaid](sbase.md#metaid) of an element is the only attribute of the core with this type, and the RDF of an [annotation](sbase.md#annotations) names the element it describes by it. A meta id which is used twice makes the file invalid, and an annotation which names a meta id no element carries describes nothing. The report shows the meta id in the attributes of the inspector and falls back to it to name an element which has no id.
+Core SBML uses this type for [metaid](sbase.md#metaid). An RDF annotation with `rdf:about="#meta_glucose"` refers to the element whose `metaid` is `meta_glucose`. The element can independently have the model identifier `glucose` for use in equations. An XML fragment reference matches the document-wide `ID` exactly, including its case.
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.6.
 
@@ -66,11 +66,9 @@ The [metaid](sbase.md#metaid) of an element is the only attribute of the core wi
 
 The identifier of an element inside a model.
 
-The type of the [id](sbase.md#id) every element may carry: `SId ::= ( letter | '_' ) idChar*`, where an `idChar` is a letter, a digit or an underscore. The letters are the plain Latin ones, `a` to `z` and `A` to `Z`, so an identifier holds no accent, no space and no dot, and two identifiers are equal only when they match character by character: `S1` and `s1` are two different elements.
+An `SId` is a case-sensitive identifier used by SBML elements and references. The first character must be an ASCII letter or underscore. Subsequent characters can also be digits. For example, `S1` and `s1` are distinct identifiers and `1S` is invalid.
 
-An identifier is unique within one model and not within the file, so a reaction and a species of one model cannot share one, while two models of a file may each have a species `S1`. Two further spaces of identifiers sit next to this one: the units of a model, whose identifiers are compared only against each other and against the base units of SBML and which are named by a [UnitSIdRef](#unitsidref), and the local parameters of a reaction, whose identifiers are private to that reaction and hide an identifier of the model inside its kinetic law. A package may narrow a space further, as the comp package does for its ports, whose identifiers have to be unique only among the ports of their model.
-
-The report shows the id in the first column of every table, uses it as the label of every link to the element, and builds the [primary key](concepts.md#primary-key) of the element from it.
+Within a model, elements that share the ordinary identifier namespace must have different identifiers. A reaction and a species in that model cannot both declare `S1`. An [SIdRef](#sidref) uses an existing identifier to refer to its element. Several derived identifier types use the same spelling rules with their own scopes, including [UnitSId](#unitsid) for a model’s units, [LocalSId](#localsid) for reaction-local parameters and [PortSId](#portsid) for a model’s composition ports.
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.7.
 
@@ -84,23 +82,39 @@ The report resolves every reference of a model against the elements of that mode
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.8.
 
+## `UnitSId` {#unitsid}
+
+An identifier in the model’s unit namespace.
+
+A `UnitSId` follows the spelling rules of an [SId](#sid) and identifies a unit. Each [unit definition](unitdefinition.md#id) must have a unique identifier among the units of its model and must respect the reserved names of SBML’s predefined units. A parameter in the same model can share the spelling of a unit identifier because the two are looked up separately.
+
+[SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.9.
+
 ## `UnitSIdRef` {#unitsidref}
 
 A reference to a unit by its identifier.
 
-The identifiers of units live in a space of their own: the id of a [unit definition](unitdefinition.md) is of the type `UnitSId`, which has the syntax of an [SId](#sid) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.
+The identifiers of units live in a space of their own: the id of a [unit definition](unitdefinition.md) is of the type [UnitSId](#unitsid), which has the syntax of an [SId](#sid) but is compared only against the other unit identifiers of the model and against the base unit names SBML reserves, `mole`, `litre`, `second`, `kilogram` and the other base units of Table 2 of the specification. An attribute of type `UnitSIdRef`, the units of a compartment, of a parameter or of a species, must name one of the two, a unit definition of the model or a base unit, and anything else is a dangling reference. Because the space is separate from the identifiers of the model, a parameter `volume` and a unit definition `volume` can exist side by side.
 
 The report links a value which names a unit definition to that definition and renders the unit next to the identifier as a formula, the [rendered units](concepts.md#rendered-units); a base unit is no element of the model, so it stays text and only its rendering is added. The units an element ends up with, declared here or inherited from the model, are the [derived units](concepts.md#derived-units) the report computes on top of this.
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.10.
 
+## `LocalSId` {#localsid}
+
+An identifier scoped to a reaction.
+
+A `LocalSId` has the spelling rules of an [SId](#sid). A [local parameter](localparameter.md#id) must have a unique identifier among the local parameters of its reaction. Another reaction can declare the same identifier independently. Inside a kinetic law a local parameter takes precedence over a global parameter with the same identifier.
+
+[SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.11.
+
 ## `SBOTerm` {#sboterm}
 
 The identifier of a term of the Systems Biology Ontology.
 
-The pattern is fixed: `SBO:` followed by exactly seven digits, for example `SBO:0000014`. The value names a term of the Systems Biology Ontology, a controlled vocabulary of the entities, the roles, the processes and the modelling frameworks a model is built from, and it states in that vocabulary what the class of an element alone does not: that a modifier is a catalyst, that a kinetic law is Michaelis-Menten kinetics, that a parameter is a Michaelis constant. Section 5 of the specification describes how the terms are meant to be used.
+An `SBOTerm` is a stable accession in the Systems Biology Ontology. Its spelling is `SBO:` followed by seven decimal digits, including leading zeroes. For example, `SBO:0000014` identifies the participant role “enzyme”.
 
-The report shows the term in the attributes of the inspector and links it to its page at identifiers.org, where the label and the definition of the term are read.
+An [sboTerm](sbase.md#sboterm) attribute attaches one term to an SBML element. The ontology distinguishes participant roles, mathematical expressions, modeling frameworks and other categories. The element’s class determines which category is appropriate. A term gives tools and readers a common meaning for an element even when two models use different local names.
 
 [SBML Level 3 Version 2 Core](https://sbml.org/documents/specifications/level-3/version-2/core/), Section 3.1.12.
 
@@ -168,11 +182,19 @@ The [metaIdRef](sbaseref.md#metaidref) of a port, a deletion or a replacement is
 
 [SBML Level 3 Package: Hierarchical Model Composition, Version 1 Release 3](https://sbml.org/documents/specifications/level-3/version-1/comp/), Section 3.2.1.
 
+## `PortSId` {#portsid}
+
+An identifier in the model’s composition port namespace.
+
+A `PortSId` follows the spelling rules of an [SId](#sid). Each [port](port.md#id) must have a unique identifier among the ports of its model. A port can therefore expose a species called `glucose` and itself be called `glucose`. A [PortSIdRef](#portsidref) selects the port.
+
+[SBML Level 3 Package: Hierarchical Model Composition, Version 1 Release 3](https://sbml.org/documents/specifications/level-3/version-1/comp/), Section 3.2.3.
+
 ## `PortSIdRef` {#portsidref}
 
 A reference to a port of a model by its identifier.
 
-The identifier of a [port](port.md) is of the type `PortSId`, which the comp package derives from [SId](#sid): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.
+The identifier of a [port](port.md) is of the type [PortSId](#portsid), which the comp package derives from [SId](#sid): the syntax is that of an identifier, and the values live in a space of their own which spans the ports of one model. A port may therefore carry the identifier a species of the same model carries, without the two colliding and without one naming the other. An attribute of type `PortSIdRef` holds such a value, and it has to be the identifier of a port of the model the reference reaches into, not of the model which writes the reference.
 
 A [deletion](deletion.md), a [replaced element](replacedelement.md), a [replaced by](replacedby.md) and every link of a nested [reference](sbaseref.md) name their element in exactly one of four ways, by port, by identifier, by unit identifier or by meta id, and a replaced element by a deletion as well; the port reference is the way which goes through the interface the other model offers instead of reaching past it. A [port](port.md) itself has only the other three, because no port may name a port of its own model; it reaches a port of one of its parts through a nested reference. The report resolves a port reference against the ports of the model the reference reaches into and links the port; where that model is not part of the report, it stays the text the file writes.
 
@@ -308,6 +330,8 @@ Which statistical measure an uncert parameter of an uncertainty is.
 `UncertKind` is derived from [string](#string) and holds one of sixteen values, the [type](uncertparameter.md#type) of an [uncert parameter](uncertparameter.md). Ten of them are a single number, which the parameter writes in its [value](uncertparameter.md#value) or reads from the element its [var](uncertparameter.md#var) names: the mean, the median, the mode, the variance, the standard deviation, the standard error, the coefficient of variation, the skewness, the kurtosis and the size of the sample. Four of them are an interval and are written as an [uncert span](uncertspan.md), with the two ends of the interval in the place of that single number: the range, the confidence interval, the credible interval and the interquartile range. The last two say where a number comes from rather than what it is: `distribution`, the distribution the value was drawn from, and `externalParameter`, a measure this specification does not define, the only value which may be written as either class and the only one which has to carry a [definition](uncertparameter.md#definitionurl).
 
 Which attributes and which children a measure may carry follows from its value, and the table of Section 3.11.1 of the specification states it per value: a single number carries units and a value or a var, an interval carries units and its two ends, a distribution carries a definition, math and parameters of its own, and an external parameter may carry all of them. The report shows the value in the first column of the measures of an [uncertainty](uncertainty.md) and as the name of a measure which carries no identifier of its own. The sixteen values are:
+
+The historical `coeffientOfVariation` spelling also denotes the coefficient of variation. The report preserves that spelling when it appears in the source.
 
 - `coefficientOfVariation`
 - `kurtosis`

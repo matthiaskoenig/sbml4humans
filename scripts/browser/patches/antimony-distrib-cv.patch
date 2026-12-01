@@ -1,0 +1,9 @@
+diff --git a/src/typex.cpp b/src/typex.cpp
+--- a/src/typex.cpp
++++ b/src/typex.cpp
+@@ -872,4 +872,5 @@ uncert_type SBMLToUncertType(const UncertType_t utype)
+   case DISTRIB_UNCERTTYPE_EXTERNALPARAMETER:
+     return unExternalParameter;
++  case DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION:
+   case DISTRIB_UNCERTTYPE_COEFFIENTOFVARIATION:
+     return unCoefficientOfVariation;

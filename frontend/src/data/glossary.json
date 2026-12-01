@@ -4,7 +4,6 @@
       "label": "AlgebraicRule",
       "summary": "an equation which has to hold at every moment of the simulation",
       "package": "core",
-      "page": "reference/algebraicrule/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
@@ -20,7 +19,6 @@
       "label": "And",
       "summary": "the associations below it are all needed at once",
       "package": "fbc",
-      "page": "reference/and/",
       "attributes": {
         "associations": {
           "label": "associations",
@@ -32,7 +30,6 @@
       "label": "AssignmentRule",
       "summary": "a formula which holds at every moment of the simulation",
       "package": "core",
-      "page": "reference/assignmentrule/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
@@ -52,7 +49,6 @@
       "label": "Compartment",
       "summary": "a bounded space in which species are located",
       "package": "core",
-      "page": "reference/compartment/",
       "attributes": {
         "constant": {
           "label": "constant",
@@ -61,6 +57,10 @@
         "derivedUnits": {
           "label": "derived units",
           "summary": "the units of the size as the report derives them"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier a species uses to name its compartment"
         },
         "size": {
           "label": "size",
@@ -84,7 +84,6 @@
       "label": "Constraint",
       "summary": "a condition which a valid simulation of the model has to satisfy",
       "package": "core",
-      "page": "reference/constraint/",
       "attributes": {
         "math": {
           "label": "math",
@@ -100,7 +99,6 @@
       "label": "DefaultTerm",
       "summary": "the level of a transition in every state no function term covers",
       "package": "qual",
-      "page": "reference/defaultterm/",
       "attributes": {
         "resultLevel": {
           "label": "resultLevel",
@@ -112,7 +110,6 @@
       "label": "Delay",
       "summary": "the formula which gives the time between the trigger of an event and its execution",
       "package": "core",
-      "page": "reference/delay/",
       "attributes": {
         "math": {
           "label": "math",
@@ -124,7 +121,6 @@
       "label": "Deletion",
       "summary": "an element which is removed from a submodel before it is instantiated",
       "package": "comp",
-      "page": "reference/deletion/",
       "attributes": {
         "idRef": {
           "label": "idRef",
@@ -152,7 +148,6 @@
       "label": "Event",
       "summary": "an instantaneous change of the model when a condition becomes true",
       "package": "core",
-      "page": "reference/event/",
       "attributes": {
         "delay": {
           "label": "delay",
@@ -200,7 +195,6 @@
       "label": "EventAssignment",
       "summary": "the new value an event gives to one element of the model",
       "package": "core",
-      "page": "reference/eventassignment/",
       "attributes": {
         "math": {
           "label": "math",
@@ -216,8 +210,11 @@
       "label": "ExternalModelDefinition",
       "summary": "a model of another SBML file which this document can instantiate",
       "package": "comp",
-      "page": "reference/externalmodeldefinition/",
       "attributes": {
+        "id": {
+          "label": "id",
+          "summary": "the identifier used to select this external model definition"
+        },
         "md5": {
           "label": "md5",
           "summary": "the checksum of the document at the source"
@@ -252,7 +249,6 @@
       "label": "FluxBound",
       "summary": "a constraint on the flux of a reaction, as fbc Version 1 writes it",
       "package": "fbc",
-      "page": "reference/fluxbound/",
       "attributes": {
         "operation": {
           "label": "operation",
@@ -272,7 +268,6 @@
       "label": "FluxObjective",
       "summary": "one term of an objective: a reaction weighted by a coefficient",
       "package": "fbc",
-      "page": "reference/fluxobjective/",
       "attributes": {
         "coefficient": {
           "label": "coefficient",
@@ -296,8 +291,11 @@
       "label": "FunctionDefinition",
       "summary": "a named function which the mathematics of the model can call",
       "package": "core",
-      "page": "reference/functiondefinition/",
       "attributes": {
+        "id": {
+          "label": "id",
+          "summary": "the identifier used to call this function in a formula"
+        },
         "math": {
           "label": "math",
           "summary": "the formula of the function, with its arguments"
@@ -308,7 +306,6 @@
       "label": "FunctionTerm",
       "summary": "one row of the transition table: a condition and the level it results in",
       "package": "qual",
-      "page": "reference/functionterm/",
       "attributes": {
         "math": {
           "label": "math",
@@ -324,11 +321,14 @@
       "label": "GeneProduct",
       "summary": "a gene or one of its products which the reactions of the model depend on",
       "package": "fbc",
-      "page": "reference/geneproduct/",
       "attributes": {
         "associatedSpecies": {
           "label": "associatedSpecies",
           "summary": "the species of the model which stands for this gene product"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier used in gene product associations"
         },
         "label": {
           "label": "label",
@@ -340,7 +340,6 @@
       "label": "GeneProductAssociation",
       "summary": "the genes a reaction needs, as the tree of operators over them",
       "package": "fbc",
-      "page": "reference/geneproductassociation/",
       "attributes": {
         "association": {
           "label": "association",
@@ -352,7 +351,6 @@
       "label": "GeneProductRef",
       "summary": "the leaf of an association: one gene product the reaction depends on",
       "package": "fbc",
-      "page": "reference/geneproductref/",
       "attributes": {
         "geneProduct": {
           "label": "geneProduct",
@@ -364,7 +362,6 @@
       "label": "InitialAssignment",
       "summary": "a formula which computes the value of an element at the start of the simulation",
       "package": "core",
-      "page": "reference/initialassignment/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
@@ -384,7 +381,6 @@
       "label": "Input",
       "summary": "a qualitative species a transition reads, with the sign of its influence",
       "package": "qual",
-      "page": "reference/input/",
       "attributes": {
         "qualitativeSpecies": {
           "label": "qualitativeSpecies",
@@ -408,7 +404,6 @@
       "label": "KineticLaw",
       "summary": "the formula which gives the speed of a reaction",
       "package": "core",
-      "page": "reference/kineticlaw/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
@@ -428,7 +423,6 @@
       "label": "ListOf",
       "summary": "a list of a model or of an element which states something of its own",
       "package": "core",
-      "page": "reference/listof/",
       "attributes": {
         "element": {
           "label": "list",
@@ -444,11 +438,14 @@
       "label": "LocalParameter",
       "summary": "a named value which only one kinetic law uses",
       "package": "core",
-      "page": "reference/localparameter/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
           "summary": "the units of the value as the report derives them"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier of the parameter within its reaction"
         },
         "units": {
           "label": "units",
@@ -468,7 +465,6 @@
       "label": "Model",
       "summary": "the container of everything a model is made of",
       "package": "core",
-      "page": "reference/model/",
       "attributes": {
         "annotationXml": {
           "label": "annotation",
@@ -620,7 +616,6 @@
       "label": "ModifierSpeciesReference",
       "summary": "the participation of a species in a reaction as a modifier",
       "package": "core",
-      "page": "reference/modifierspeciesreference/",
       "attributes": {
         "reaction": {
           "label": "reaction",
@@ -636,8 +631,11 @@
       "label": "Objective",
       "summary": "the function a flux balance analysis maximises or minimises",
       "package": "fbc",
-      "page": "reference/objective/",
       "attributes": {
+        "id": {
+          "label": "id",
+          "summary": "the identifier used to select this flux objective function"
+        },
         "listOfFluxObjectives": {
           "label": "listOfFluxObjectives",
           "summary": "the reactions of the objective with their coefficient"
@@ -652,7 +650,6 @@
       "label": "Or",
       "summary": "one of the associations below it suffices",
       "package": "fbc",
-      "page": "reference/or/",
       "attributes": {
         "associations": {
           "label": "associations",
@@ -664,7 +661,6 @@
       "label": "Output",
       "summary": "a qualitative species a transition changes, with the effect it has on it",
       "package": "qual",
-      "page": "reference/output/",
       "attributes": {
         "outputLevel": {
           "label": "outputLevel",
@@ -684,7 +680,6 @@
       "label": "Parameter",
       "summary": "a named value which the mathematics of the model can use",
       "package": "core",
-      "page": "reference/parameter/",
       "attributes": {
         "constant": {
           "label": "constant",
@@ -693,6 +688,10 @@
         "derivedUnits": {
           "label": "derived units",
           "summary": "the units of the value as the report derives them"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier used to read or assign this model parameter"
         },
         "units": {
           "label": "units",
@@ -712,8 +711,11 @@
       "label": "Port",
       "summary": "an element of the model which other models are meant to connect to",
       "package": "comp",
-      "page": "reference/port/",
       "attributes": {
+        "id": {
+          "label": "id",
+          "summary": "the identifier by which a composition reference selects this port"
+        },
         "idRef": {
           "label": "idRef",
           "summary": "the element which this port names, by its identifier"
@@ -740,7 +742,6 @@
       "label": "Priority",
       "summary": "the formula which orders an event against the other events of the same moment",
       "package": "core",
-      "page": "reference/priority/",
       "attributes": {
         "math": {
           "label": "math",
@@ -752,7 +753,6 @@
       "label": "QualitativeSpecies",
       "summary": "an entity of a qualitative model, which carries a level instead of an amount",
       "package": "qual",
-      "page": "reference/qualitativespecies/",
       "attributes": {
         "compartment": {
           "label": "compartment",
@@ -761,6 +761,10 @@
         "constant": {
           "label": "constant",
           "summary": "whether no transition may change the level of the species"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier by which transitions select this qualitative species"
         },
         "initialLevel": {
           "label": "initialLevel",
@@ -776,7 +780,6 @@
       "label": "RateRule",
       "summary": "a formula which gives the rate of change of an element",
       "package": "core",
-      "page": "reference/raterule/",
       "attributes": {
         "derivedUnits": {
           "label": "derived units",
@@ -796,7 +799,6 @@
       "label": "Reaction",
       "summary": "a process which changes the quantities of species",
       "package": "core",
-      "page": "reference/reaction/",
       "attributes": {
         "compartment": {
           "label": "compartment",
@@ -825,6 +827,10 @@
         "fbc.upperFluxBound": {
           "label": "fbc:upperFluxBound",
           "summary": "the parameter which holds the largest flux the reaction may carry"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier of this reaction in the model"
         },
         "kineticLaw": {
           "label": "kineticLaw",
@@ -860,7 +866,6 @@
       "label": "ReplacedBy",
       "summary": "the element of a submodel which takes the place of the element carrying it",
       "package": "comp",
-      "page": "reference/replacedby/",
       "attributes": {
         "idRef": {
           "label": "idRef",
@@ -892,7 +897,6 @@
       "label": "ReplacedElement",
       "summary": "an element of a submodel which the element carrying it takes the place of",
       "package": "comp",
-      "page": "reference/replacedelement/",
       "attributes": {
         "conversionFactor": {
           "label": "conversionFactor",
@@ -932,7 +936,6 @@
       "label": "SBMLDocument",
       "summary": "the container of an SBML file, with its level, version and packages",
       "package": "core",
-      "page": "reference/sbmldocument/",
       "attributes": {
         "annotationXml": {
           "label": "annotation",
@@ -956,7 +959,6 @@
       "label": "SBase",
       "summary": "the attributes every element of an SBML model carries",
       "package": "core",
-      "page": "reference/sbase/",
       "attributes": {
         "comp": {
           "label": "replacements",
@@ -1020,7 +1022,6 @@
       "label": "SBaseRef",
       "summary": "a link of a chain which reaches into a submodel of a submodel",
       "package": "comp",
-      "page": "reference/sbaseref/",
       "attributes": {
         "idRef": {
           "label": "idRef",
@@ -1048,7 +1049,6 @@
       "label": "Species",
       "summary": "a pool of a chemical entity in a compartment",
       "package": "core",
-      "page": "reference/species/",
       "attributes": {
         "boundaryCondition": {
           "label": "boundaryCondition",
@@ -1086,6 +1086,10 @@
           "label": "hasOnlySubstanceUnits",
           "summary": "whether the identifier of the species stands for an amount instead of a concentration"
         },
+        "id": {
+          "label": "id",
+          "summary": "the identifier that reactions and formulas use for this species"
+        },
         "initialAmount": {
           "label": "initialAmount",
           "summary": "the amount of the species when the simulation starts"
@@ -1108,7 +1112,6 @@
       "label": "SpeciesReference",
       "summary": "the participation of a species in a reaction as a reactant or a product",
       "package": "core",
-      "page": "reference/speciesreference/",
       "attributes": {
         "constant": {
           "label": "constant",
@@ -1136,11 +1139,14 @@
       "label": "Submodel",
       "summary": "the instantiation of another model inside this model",
       "package": "comp",
-      "page": "reference/submodel/",
       "attributes": {
         "extentConversionFactor": {
           "label": "extentConversionFactor",
           "summary": "the parameter which converts the reaction extent of the submodel into the extent of this model"
+        },
+        "id": {
+          "label": "id",
+          "summary": "the identifier of this model instance in its containing model"
         },
         "listOfDeletions": {
           "label": "listOfDeletions",
@@ -1160,7 +1166,6 @@
       "label": "Transition",
       "summary": "what the level of a qualitative species becomes, and under which condition",
       "package": "qual",
-      "page": "reference/transition/",
       "attributes": {
         "defaultTerm": {
           "label": "defaultTerm",
@@ -1184,7 +1189,6 @@
       "label": "Trigger",
       "summary": "the condition of an event, whose change from false to true fires it",
       "package": "core",
-      "page": "reference/trigger/",
       "attributes": {
         "initialValue": {
           "label": "initialValue",
@@ -1204,7 +1208,6 @@
       "label": "UncertParameter",
       "summary": "one statistical measure of an uncertainty",
       "package": "distrib",
-      "page": "reference/uncertparameter/",
       "attributes": {
         "definitionUrl": {
           "label": "definitionURL",
@@ -1240,7 +1243,6 @@
       "label": "UncertSpan",
       "summary": "a measure of an uncertainty which is an interval",
       "package": "distrib",
-      "page": "reference/uncertspan/",
       "attributes": {
         "definitionUrl": {
           "label": "definitionURL",
@@ -1296,7 +1298,6 @@
       "label": "Uncertainty",
       "summary": "a set of statistical measures of the value of an element",
       "package": "distrib",
-      "page": "reference/uncertainty/",
       "attributes": {
         "uncertParameters": {
           "label": "uncertParameters",
@@ -1308,8 +1309,11 @@
       "label": "UnitDefinition",
       "summary": "a named unit built from the base units of SBML",
       "package": "core",
-      "page": "reference/unitdefinition/",
       "attributes": {
+        "id": {
+          "label": "id",
+          "summary": "the identifier used to declare a quantity in these units"
+        },
         "listOfUnits": {
           "label": "listOfUnits",
           "summary": "the units the definition multiplies, each with its exponent, scale and multiplier"
@@ -1324,7 +1328,6 @@
       "label": "UserDefinedConstraint",
       "summary": "a constraint over a combination of fluxes and parameters, added in Version 3",
       "package": "fbc",
-      "page": "reference/userdefinedconstraint/",
       "attributes": {
         "listOfUserDefinedConstraintComponents": {
           "label": "listOfUserDefinedConstraintComponents",
@@ -1344,7 +1347,6 @@
       "label": "UserDefinedConstraintComponent",
       "summary": "one weighted variable of a user defined constraint",
       "package": "fbc",
-      "page": "reference/userdefinedconstraintcomponent/",
       "attributes": {
         "coefficient": {
           "label": "coefficient",
@@ -1368,28 +1370,24 @@
       "label": "Hierarchical Model Composition (comp)",
       "summary": "the package which builds a model out of other models",
       "package": "comp",
-      "page": "reference/comp/",
       "attributes": {}
     },
     "distrib": {
       "label": "Distributions (distrib)",
       "summary": "the package which records the uncertainty of a value",
       "package": "distrib",
-      "page": "reference/distrib/",
       "attributes": {}
     },
     "fbc": {
       "label": "Flux Balance Constraints (fbc)",
       "summary": "the package which describes a constraint based model",
       "package": "fbc",
-      "page": "reference/fbc/",
       "attributes": {}
     },
     "qual": {
       "label": "Qualitative Models (qual)",
       "summary": "the package which describes a model whose entities carry a level",
       "package": "qual",
-      "page": "reference/qual/",
       "attributes": {}
     }
   },
@@ -2086,7 +2084,7 @@
       "types/FunctionDefinition/math"
     ],
     "20307": [
-      "types/FunctionDefinition"
+      "types/FunctionDefinition/id"
     ],
     "20401": [
       "types/UnitDefinition"
@@ -2104,7 +2102,7 @@
       "types/UnitDefinition/listOfUnits"
     ],
     "20419": [
-      "types/UnitDefinition"
+      "types/UnitDefinition/id"
     ],
     "20421": [
       "types/UnitDefinition/listOfUnits"
@@ -2131,7 +2129,7 @@
       "types/Model/volumeUnits"
     ],
     "20517": [
-      "types/Compartment"
+      "types/Compartment/id"
     ],
     "20518": [
       "types/Compartment/spatialDimensions",
@@ -2165,7 +2163,7 @@
       "types/Species/conversionFactor"
     ],
     "20623": [
-      "types/Species"
+      "types/Species/id"
     ],
     "20702": [
       "types/Parameter/units"
@@ -2176,7 +2174,7 @@
       "types/Species/conversionFactor"
     ],
     "20706": [
-      "types/Parameter"
+      "types/Parameter/id"
     ],
     "20801": [
       "types/InitialAssignment/symbol"
@@ -2285,7 +2283,7 @@
       "types/Reaction/compartment"
     ],
     "21110": [
-      "types/Reaction"
+      "types/Reaction/id"
     ],
     "21111": [
       "types/ModifierSpeciesReference/species",
@@ -2325,7 +2323,7 @@
       "types/Reaction/fast"
     ],
     "21172": [
-      "types/LocalParameter"
+      "types/LocalParameter/id"
     ],
     "21173": [
       "types/LocalParameter"
@@ -2499,7 +2497,7 @@
       "types/ExternalModelDefinition"
     ],
     "1020303": [
-      "types/ExternalModelDefinition"
+      "types/ExternalModelDefinition/id"
     ],
     "1020304": [
       "types/ExternalModelDefinition/source"
@@ -2552,7 +2550,7 @@
       "types/Submodel/listOfDeletions"
     ],
     "1020607": [
-      "types/Submodel"
+      "types/Submodel/id"
     ],
     "1020608": [
       "types/Submodel/modelRef"
@@ -2689,7 +2687,7 @@
       "types/Port/unitRef"
     ],
     "1020803": [
-      "types/Port",
+      "types/Port/id",
       "types/Port/portRef"
     ],
     "1020804": [
@@ -2967,7 +2965,7 @@
       "types/Objective"
     ],
     "2020503": [
-      "types/Objective"
+      "types/Objective/id"
     ],
     "2020505": [
       "types/Objective/type"
@@ -3129,7 +3127,7 @@
       "types/GeneProduct"
     ],
     "2021203": [
-      "types/GeneProduct"
+      "types/GeneProduct/id"
     ],
     "2021204": [
       "types/GeneProduct/label"
@@ -3252,7 +3250,7 @@
       "types/QualitativeSpecies"
     ],
     "3020303": [
-      "types/QualitativeSpecies"
+      "types/QualitativeSpecies/id"
     ],
     "3020304": [
       "types/QualitativeSpecies/constant"

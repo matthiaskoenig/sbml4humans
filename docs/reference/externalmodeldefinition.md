@@ -10,11 +10,18 @@ The report shows the external model definitions of a document next to its models
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier used to select this external model definition | [comp 3.3.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [source](#source) | [`anyURI`](datatypes.md#anyuri) | required | the location of the SBML file which holds the model | [comp 3.3.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [modelRef](#modelref) | [`SIdRef`](datatypes.md#sidref) | optional | the identifier of the model inside the referenced file | [comp 3.3.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 | [md5](#md5) | [`string`](datatypes.md#string) | optional | the checksum of the document at the source | [comp 3.3.2](https://sbml.org/documents/specifications/level-3/version-1/comp/) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The required `comp:id` names the definition in the document that declares it. A [submodel](submodel.md) uses this identifier in its model reference. The definition’s own [modelRef](externalmodeldefinition.md#modelref) selects the model in the external document.
+
+- `1020303` (error): An &lt;externalModelDefinition&gt; object must have the attributes 'comp:id' and 'comp:source', and may have the optional attributes 'comp:name', 'comp:modelRef', and 'comp:md5'. No other attributes from the Hierarchical Model Composition namespace are permitted on an &lt;externalModelDefinition&gt; object.
 
 <span id="source"></span>**source**
 
@@ -93,7 +100,6 @@ A checksum which does not match says that the file is not the one the composed m
 - `1010302` (error): The values of the attributes 'id' and 'comp:id' on every instance of all &lt;model&gt;, &lt;modelDefinition&gt;, and &lt;externalModelDefinition&gt; objects must be unique across the set of all 'id' and 'comp:id' attribute values of such objects in the SBML document to which they belong.
 - `1020301` (error): An &lt;externalModelDefinition&gt; object may have the optional SBML Level 3 Core attributes 'metaid' and 'sboTerm'. No other attributes from the SBML Level 3 Core namespace are permitted on an &lt;externalModelDefinition&gt; object.
 - `1020302` (error): An &lt;externalModelDefinition&gt; object may have the optional SBML Level 3 Core subobjects for notes and annotation. No other subobjects from the SBML Level 3 Core namespace or the Hierarchical Model Composition namespace are permitted on an &lt;externalModelDefinition&gt; object.
-- `1020303` (error): An &lt;externalModelDefinition&gt; object must have the attributes 'comp:id' and 'comp:source', and may have the optional attributes 'comp:name', 'comp:modelRef', and 'comp:md5'. No other attributes from the Hierarchical Model Composition namespace are permitted on an &lt;externalModelDefinition&gt; object.
 
 ## Related elements
 

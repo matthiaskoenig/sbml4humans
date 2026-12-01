@@ -28,7 +28,7 @@ The attribute is required and is one of sixteen values. Ten of them are a single
 
 The report shows the type in the first column of the parameters of an uncertainty and as the name of a parameter which carries no identifier.
 
-- `1520308` (error): The value of the attribute 'distrib:type' of an &lt;uncertParameter&gt; object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' or 'range'.
+- `1520308` (error): The value of the attribute 'distrib:type' of an &lt;uncertParameter&gt; object must conform to the syntax of SBML data type 'UncertType' and may only take on the allowed values of 'UncertType' defined in SBML; that is, the value must be one of the following: 'distribution', 'externalParameter', 'coeffientOfVariation', 'kurtosis', 'mean', 'median', 'mode', 'sampleSize', 'skewness', 'standardDeviation', 'standardError', 'variance', 'confidenceInterval', 'credibleInterval', 'interquartileRange' ,'range' or 'coefficientOfVariation'.
 
 <span id="value"></span>**value**
 

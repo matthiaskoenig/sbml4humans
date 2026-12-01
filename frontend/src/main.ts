@@ -1,3 +1,4 @@
+import { watchApplicationFiles } from "@/deployment";
 import { startupError } from "@/startup";
 import { toAppError } from "@/errors";
 import { embeddedFile } from "@/parsing/embedded";
@@ -10,6 +11,7 @@ import { rememberedModelUrl } from "@/report/sourceUrl";
 import { router } from "@/router";
 import "@/assets/main.css";
 
+watchApplicationFiles();
 const app = createApp(App);
 rememberedModelUrl(); // Discard sensitive cached addresses.
 app.use(createPinia());

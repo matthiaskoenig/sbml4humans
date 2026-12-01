@@ -11,13 +11,15 @@
   },
   "libsbml": {
     "repository": "https://github.com/sbmlteam/libsbml.git",
-    "revision": "edb2588e90c2274b82a254e798764dd8342bec5d",
-    "version": "5.21.2"
+    "revision": "1bc7d6aee5bfc45eb58799f6558b67dc74bd9c4d",
+    "version": "5.21.2+distrib-cv"
   },
   "antimony": {
     "repository": "https://github.com/sys-bio/antimony.git",
     "revision": "f13a50bce91ff2d16ec4b6c5179a8d43edff9f9b",
-    "version": "3.3.0"
+    "version": "3.3.0",
+    "patch": "scripts/browser/patches/antimony-distrib-cv.patch",
+    "patchSha256": "fd3458ebd98dcc5f263243af279620ae495e705625cadaa65aa54e72d9b3e1fd"
   },
   "sbmlnetwork": {
     "repository": "https://github.com/sys-bio/SBMLNetwork.git",

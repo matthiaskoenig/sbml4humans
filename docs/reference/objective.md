@@ -12,10 +12,17 @@ The report shows the objectives of a model in a section of their own and lists t
 
 | attribute | type | required | meaning | specification |
 | --- | --- | --- | --- | --- |
+| [id](#id) | [`SId`](datatypes.md#sid) | required | the identifier used to select this flux objective function | [fbc v3 3.6](https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1) |
 | [type](#type) | [`FbcType`](datatypes.md#fbctype) | required | whether the objective is maximised or minimised | [fbc v3 3.6](https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1) |
 | [listOfFluxObjectives](#listoffluxobjectives) | [`list`](datatypes.md#list) | required | the reactions of the objective with their coefficient | [fbc v3 3.7](https://identifiers.org/combine.specifications/sbml.level-3.version-1.fbc.version-3.release-1) |
 
 Every element of a model also carries the [common attributes](sbase.md) of `SBase`.
+
+<span id="id"></span>**id**
+
+The required `fbc:id` distinguishes this objective from other objectives in the model. The `fbc:activeObjective` attribute on the list of objectives names the one to optimize.
+
+- `2020503` (error): An &lt;objective&gt; object must have the required attributes 'fbc:id' and 'fbc:type' and may have the optional attribute 'fbc:name'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on an &lt;objective&gt; object.
 
 <span id="type"></span>**type**
 
@@ -40,7 +47,6 @@ The report shows the number of flux objectives in the column "flux objectives" a
 - `2010301` (error): (Extends validation rule #10301 in the SBML Level 3 Version 1 Core specification.) Within a &lt;model&gt; object the values of the attributes id and fbc:id on every instance of the following classes of objects must be unique across the set of all id and fbc:id attribute values of all such objects in a model: the model itself, plus all contained &lt;functionDefinition&gt;, &lt;compartment&gt;, &lt;species&gt;, &lt;reaction&gt;, &lt;speciesReference&gt;, &lt;modifierSpeciesReference&gt;, &lt;event&gt;, and &lt;parameter&gt; objects, plus the &lt;fluxBound&gt;, &lt;objective&gt;, &lt;fluxObjective&gt;, &lt;geneProduct&gt; and &lt;geneProductAssociation&gt; objects defined by the Flux Balance Constraints package.
 - `2020501` (error): An &lt;objective&gt; object may have the optional SBML Level 3 Core attributes 'metaid' and 'sboTerm'. No other attributes from the SBML Level 3 Core namespace are permitted on an &lt;objective&gt;.
 - `2020502` (error): An &lt;objective&gt; object may have the optional SBML Level 3 Core subobjects for notes and annotations. No other elements from the SBML Level 3 Core namespace are permitted on an &lt;objective&gt;.
-- `2020503` (error): An &lt;objective&gt; object must have the required attributes 'fbc:id' and 'fbc:type' and may have the optional attribute 'fbc:name'. No other attributes from the SBML Level 3 Flux Balance Constraints namespace are permitted on an &lt;objective&gt; object.
 - `2020506` (error): An &lt;objective&gt; object must have one and only one instance of the &lt;listOfFluxObjectives&gt; object.
 
 ## Related elements

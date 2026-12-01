@@ -33,6 +33,13 @@ test("a standalone report validates and exports offline without a service", asyn
           .filter((name) => name.startsWith("sbml4humans:wasm:")),
       );
     expect(await libraries()).toHaveLength(1);
+    const idHeader = page.getByTestId("table-Species").locator('thead th[aria-label="id"]');
+    await idHeader.hover();
+    await idHeader.getByTestId("help-button").click();
+    await expect(page.getByTestId("help-required-badge")).toHaveText("required");
+    await expect(page.getByTestId("help-package")).toHaveText("SBML Core");
+    await expect(page.getByTestId("help-overview")).toContainText("species");
+    await page.getByTestId("help-close").click();
     await page.getByTestId("validation-not-requested").click();
     await expect(page.getByTestId("validation-warnings")).toHaveText("37 warnings", {
       timeout: 30_000,

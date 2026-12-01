@@ -133,8 +133,13 @@ describe("loadGlossaryDetails", () => {
   }
 
   /** What the server answers, as much of a `Response` as the loader reads of it. */
-  function answers(response: Partial<Response>): void {
-    fetchDetails.mockResolvedValue(response as Response);
+  function answers(body: unknown, status = 200): void {
+    fetchDetails.mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    );
   }
 
   beforeEach(() => {
@@ -147,7 +152,7 @@ describe("loadGlossaryDetails", () => {
   });
 
   it("fetches the details and resolves with their entries", async () => {
-    answers({ ok: true, json: () => Promise.resolve(details) });
+    answers(details);
     const loaded = await (await loader())();
     expect(loaded.entries["types/Species"]?.label).toBe("Species");
     expect(loaded.entries["types/Species"]?.kind).toBe("type");
@@ -155,7 +160,7 @@ describe("loadGlossaryDetails", () => {
   });
 
   it("fetches once, however many dialogs ask for the details", async () => {
-    answers({ ok: true, json: () => Promise.resolve(details) });
+    answers(details);
     const load = await loader();
     expect(load()).toBe(load());
     await load();
@@ -166,23 +171,37 @@ describe("loadGlossaryDetails", () => {
     fetchDetails.mockRejectedValueOnce(new Error("offline"));
     const load = await loader();
     await expect(load()).rejects.toThrow("offline");
-    answers({ ok: true, json: () => Promise.resolve(details) });
+    answers(details);
     await expect(load()).resolves.toHaveProperty("entries");
     expect(fetchDetails).toHaveBeenCalledTimes(2);
   });
 
   it("rejects a response which is not ok", async () => {
-    answers({ ok: false, status: 404 });
+    answers({ error: "missing" }, 404);
     await expect((await loader())()).rejects.toThrow("404");
   });
 
   // the page of a deployment which no longer has the file of this version, which a server
   // answers with its index.html rather than with a 404
   it("rejects a body which is not the json", async () => {
-    answers({
-      ok: true,
-      json: () => Promise.reject(new SyntaxError("Unexpected token '<'")),
-    });
+    fetchDetails.mockResolvedValue(new Response("<!doctype html>"));
     await expect((await loader())()).rejects.toThrow(SyntaxError);
+  });
+  it.each([
+    null,
+    [],
+    {},
+    { entries: null },
+    { entries: [] },
+    { entries: {} },
+    { entries: { "types/Species": null } },
+    { entries: { "types/Species": { ...details.entries["types/Species"], attributes: 42 } } },
+  ])("rejects malformed or foreign JSON and retries the next request", async (body) => {
+    answers(body);
+    const load = await loader();
+    await expect(load()).rejects.toThrow("invalid format");
+    answers(details);
+    await expect(load()).resolves.toEqual(details);
+    expect(fetchDetails).toHaveBeenCalledTimes(2);
   });
 });
