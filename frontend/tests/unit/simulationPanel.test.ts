@@ -95,6 +95,9 @@ describe("SimulationPanel", () => {
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("run")).toEqual([[{ start: 0, end: 5.5 }]]);
     await wrapper.setProps({ status: "running" });
+    expect(wrapper.get('[data-testid="simulation-cancel"]').attributes("aria-label")).toBe(
+      "Cancel simulation",
+    );
     expect(wrapper.get('[data-testid="simulation-status"]').text()).toContain("Integrating");
     await wrapper.get('[data-testid="simulation-cancel"]').trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
@@ -106,6 +109,14 @@ describe("SimulationPanel", () => {
       props: { ...panelProps(), result, status: "complete", mapNodeSizes: false },
     });
     const info = wrapper.get('[data-testid="simulation-info-popover"]');
+    const sync = wrapper.get('[data-testid="simulation-run"]');
+    expect(sync.text()).toBe("");
+    expect(sync.attributes("aria-label")).toBe("Simulation synchronized");
+    await wrapper.setProps({ dirty: true });
+    expect(sync.attributes("aria-label")).toBe("Synchronize simulation");
+    await wrapper.setProps({ dirty: false, error: "Integration failed.", status: "error" });
+    expect(sync.attributes("aria-label")).toBe("Retry simulation");
+    await wrapper.setProps({ error: null, status: "complete" });
     expect(info.attributes("popover")).toBe("auto");
     expect(wrapper.get('[data-testid="simulation-info"]').attributes("popovertarget")).toBe(
       info.attributes("id"),

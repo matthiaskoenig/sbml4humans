@@ -125,6 +125,11 @@ test("keeps the plot height stable during integration", async ({ page }) => {
   await paste(page, decay);
   const completedRuns = page.getByTestId("simulation-run-count");
   await expect(completedRuns).toHaveText("Run 1", { timeout: 60_000 });
+  const sync = page.getByTestId("simulation-run");
+  await expect(sync).toHaveAccessibleName("Simulation synchronized");
+  await expect(sync).toHaveText("");
+  const buttonSize = await sync.boundingBox();
+  expect(buttonSize!.width).toBeLessThanOrEqual(28);
   await page.getByTestId("workspace-table-type").selectOption("Parameter");
   const plot = page.getByTestId("simulation-plot");
   await expect(plot).toBeVisible();
@@ -150,6 +155,8 @@ test("keeps the plot height stable during integration", async ({ page }) => {
   await input.fill("0.2");
   await input.press("Tab");
   await expect(page.getByTestId("simulation-status")).toContainText("Integrating");
+  await expect(page.getByTestId("simulation-cancel")).toHaveAccessibleName("Cancel simulation");
+  await expect(page.getByTestId("simulation-cancel")).toHaveText("");
   const info = page.getByTestId("simulation-info-popover");
   await expect(info).toBeHidden();
   expect((await plot.boundingBox())?.height).toBe(previous?.height);
@@ -159,6 +166,8 @@ test("keeps the plot height stable during integration", async ({ page }) => {
   expect((await plot.boundingBox())?.height).toBe(previous?.height);
   await page.evaluate(() => window.dispatchEvent(new Event("release-simulation-run")));
   await expect(completedRuns).toHaveText("Run 2", { timeout: 60_000 });
+  await expect(page.getByTestId("simulation-run")).toHaveAccessibleName("Simulation synchronized");
+  expect((await page.getByTestId("simulation-run").boundingBox())!.width).toBe(buttonSize!.width);
   expect((await plot.boundingBox())?.height).toBe(previous?.height);
 });
 

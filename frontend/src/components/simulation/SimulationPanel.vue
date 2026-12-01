@@ -5,6 +5,7 @@ import {
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
+  RefreshCwIcon,
   RepeatIcon,
   RotateCcwIcon,
 } from "@lucide/vue";
@@ -111,6 +112,34 @@ const integrationStatus = computed(() => {
 const available = computed(() => !pending.value && !props.unavailable);
 const resultSettingsChanged = computed(
   () => !!props.result && (startInput.value !== props.start || endInput.value !== props.end),
+);
+const synchronized = computed(
+  () =>
+    !!props.result &&
+    props.status === "complete" &&
+    !pending.value &&
+    !props.dirty &&
+    !resultSettingsChanged.value &&
+    !props.error &&
+    !props.unavailable,
+);
+const actionLabel = computed(() =>
+  pending.value
+    ? "Cancel simulation"
+    : props.error
+      ? "Retry simulation"
+      : synchronized.value
+        ? "Simulation synchronized"
+        : "Synchronize simulation",
+);
+const actionTitle = computed(() =>
+  pending.value
+    ? `${integrationStatus.value} Click to cancel.`
+    : props.error
+      ? "Retry simulation."
+      : synchronized.value
+        ? "Simulation synchronized. Updates automatically after input changes. Click to rerun."
+        : "Synchronize simulation. Press Enter or click to apply time changes.",
 );
 const formError = computed(() => {
   const start = startInput.value;
@@ -243,15 +272,21 @@ const visibleCount = computed(
         />
       </label>
       <button
-        class="simulation-control simulation-button run-action"
-        :class="{ 'run-button': !pending }"
+        class="simulation-control icon-button run-action"
+        :class="{ 'simulation-synced': synchronized, 'simulation-pending': pending }"
         :type="pending ? 'button' : 'submit'"
+        :aria-label="actionLabel"
+        :title="actionTitle"
         :disabled="!pending && (!available || !!formError)"
         :data-testid="pending ? 'simulation-cancel' : 'simulation-run'"
         @click="cancelPending"
       >
-        <PlayIcon v-if="!pending" class="size-3.5 shrink-0" aria-hidden="true" />
-        {{ pending ? "Cancel" : "Run simulation" }}
+        <component
+          :is="pending ? LoaderCircleIcon : RefreshCwIcon"
+          class="size-3.5"
+          :class="{ 'animate-spin': pending }"
+          aria-hidden="true"
+        />
       </button>
       <button
         v-if="canResetInputs"
@@ -398,7 +433,7 @@ const visibleCount = computed(
           {{
             dirty
               ? "Showing results from the previous inputs."
-              : "Apply the new settings with Run simulation."
+              : "Press Enter or sync to apply the time settings."
           }}
         </p>
       </div>
@@ -620,7 +655,7 @@ const visibleCount = computed(
       class="simulation-empty flex flex-1 flex-col items-center justify-center gap-2 text-center"
     >
       <ChartNoAxesCombinedIcon class="size-7 text-gray-400" aria-hidden="true" />
-      <p v-if="!pending" class="text-gray-600">Run a simulation to display state variables.</p>
+      <p v-if="!pending" class="text-gray-600">Use sync to display state variables.</p>
     </div>
   </div>
 </template>
@@ -669,13 +704,6 @@ const visibleCount = computed(
   padding: 0.125rem 0.35rem;
 }
 
-.simulation-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding-inline: 0.45rem;
-}
-
 .simulation-control:disabled {
   opacity: 0.5;
 }
@@ -684,15 +712,18 @@ button.simulation-control:not(:disabled):hover {
   background: var(--workspace-raised);
 }
 
-button.run-button {
-  border-color: color-mix(in srgb, var(--selection-accent) 70%, var(--workspace-frame));
-  background: var(--color-selected);
-  color: var(--color-gray-950);
-  font-weight: 600;
+button.simulation-synced {
+  border-color: #166534;
+  background: #15803d;
+  color: #ffffff;
 }
 
-button.run-button:not(:disabled):hover {
-  background: color-mix(in srgb, var(--color-selected) 80%, var(--selection-accent));
+button.simulation-synced:not(:disabled):hover {
+  background: #166534;
+}
+
+button.simulation-pending {
+  color: var(--selection-accent);
 }
 
 .simulation-status-anchor {
@@ -735,9 +766,7 @@ button.run-button:not(:disabled):hover {
 }
 
 .run-action {
-  justify-content: center;
-  inline-size: 7rem;
-  white-space: nowrap;
+  padding: 0;
 }
 
 .icon-button {
