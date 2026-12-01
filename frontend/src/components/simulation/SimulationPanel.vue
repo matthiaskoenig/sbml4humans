@@ -128,6 +128,11 @@ function run(): void {
     end: Number(endInput.value),
   });
 }
+function cancelPending(event: MouseEvent): void {
+  if (!pending.value) return;
+  event.preventDefault();
+  emit("cancel");
+}
 
 const scale = ref<Scale>("linear");
 const timeUnitLabel = computed(() => props.result?.timeUnit || props.timeUnit || "");
@@ -240,10 +245,10 @@ const visibleCount = computed(
       <button
         class="simulation-control simulation-button run-action"
         :class="{ 'run-button': !pending }"
-        type="button"
+        :type="pending ? 'button' : 'submit'"
         :disabled="!pending && (!available || !!formError)"
         :data-testid="pending ? 'simulation-cancel' : 'simulation-run'"
-        @click="pending ? emit('cancel') : run()"
+        @click="cancelPending"
       >
         <PlayIcon v-if="!pending" class="size-3.5 shrink-0" aria-hidden="true" />
         {{ pending ? "Cancel" : "Run simulation" }}

@@ -32,12 +32,15 @@ test("keeps detached simulation controls synchronized and restores the same plot
   await popup.getByTestId("simulation-reset-inputs").click();
   await expect(input).toHaveValue("20");
   await expect(popup.getByTestId("simulation-run-count")).toHaveText("Run 3", { timeout: 60_000 });
+  await popup.getByTestId("simulation-end").fill("5");
+  await popup.getByTestId("simulation-end").press("Enter");
+  await expect(popup.getByTestId("simulation-run-count")).toHaveText("Run 4", { timeout: 60_000 });
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(popup.locator("html")).toHaveAttribute("data-theme", "light");
   await popup.close();
   await expect(page.getByTestId("workspace-detached-simulation")).toHaveCount(0);
   await expect(canvas).toHaveAttribute("data-original-plot", "true");
-  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 3");
+  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 4");
   expect(errors).toEqual([]);
 });
 

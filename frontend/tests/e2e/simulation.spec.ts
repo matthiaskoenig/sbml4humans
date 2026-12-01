@@ -202,3 +202,25 @@ test("scans a slider range and compares curves against its default", async ({ pa
   await expect(page.getByTestId("simulation-scan-results")).toHaveCount(0);
   await expect(page.getByTestId("simulation-series-toggle")).toHaveCount(1);
 });
+
+test("Enter in either time field reruns the current simulation", async ({ page }) => {
+  await paste(page, decay);
+  const count = page.getByTestId("simulation-run-count");
+  await expect(count).toHaveText("Run 1", { timeout: 60_000 });
+  const start = page.getByTestId("simulation-start");
+  const end = page.getByTestId("simulation-end");
+  await end.fill("5");
+  await end.press("Enter");
+  await expect(count).toHaveText("Run 2");
+  await start.fill("1");
+  await start.press("Enter");
+  await expect(count).toHaveText("Run 3");
+  await expect(page.getByTestId("simulation-time-slider")).toHaveAttribute("min", "1");
+  await expect(page.getByTestId("simulation-time-slider")).toHaveAttribute("max", "5");
+  await start.press("Enter");
+  await expect(count).toHaveText("Run 4");
+  await end.fill("0");
+  await end.press("Enter");
+  await expect(page.getByTestId("simulation-run")).toBeDisabled();
+  await expect(count).toHaveText("Run 4");
+});
