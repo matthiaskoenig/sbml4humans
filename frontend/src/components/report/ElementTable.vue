@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ArrowDownWideNarrowIcon, ArrowUpDownIcon, ArrowUpNarrowWideIcon } from "@lucide/vue";
-import { computed, nextTick, onBeforeUnmount, ref, watch, type Component } from "vue";
+import { computed, nextTick, ref, watch, type Component } from "vue";
 
 import type { ElementType, SbmlElement } from "@/api/types";
 import HelpButton from "@/components/help/HelpButton.vue";
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import ElementCell from "@/components/report/ElementCell.vue";
 import { useNarrow } from "@/narrow";
 import { fieldValue, visibleColumns, type ColumnDef } from "@/report/columns";
@@ -18,6 +19,8 @@ import { rowWindow } from "@/report/rowWindow";
 import { sortRows, type SortState } from "@/report/sort";
 import { useReportView } from "@/report/view";
 import { useReadability } from "@/readability";
+import { useSimulation } from "@/report/simulation";
+import TableSimulationInput from "@/components/simulation/TableSimulationInput.vue";
 
 /** A table with more rows renders only the rows in view. */
 const VIRTUAL_ROWS = 200;
@@ -49,9 +52,61 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const view = useReportView();
+const navigation = usePanelNavigation();
 const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
+const simulation = useSimulation();
+/** Match each control to its authored field, including the amount or concentration its slider sets. */
+const simulationSources = computed(() => {
+  const sources = new Map<string, { field: string; value?: number }>();
+  const type = props.type;
+  if (!simulation?.opened.value || !["Species", "Parameter", "Compartment"].includes(type))
+    return sources;
+  for (const row of props.allRows ?? props.rows) {
+    const control = simulation.controlsByPk.value.get(row.pk);
+    if (!control) continue;
+    const field =
+      type === "Species"
+        ? control.id.startsWith("[")
+          ? "initialConcentration"
+          : "initialAmount"
+        : type === "Compartment"
+          ? "size"
+          : "value";
+    const value = fieldValue(row, field);
+    sources.set(row.pk, {
+      field,
+      value: typeof value === "number" ? value : undefined,
+    });
+  }
+  return sources;
+});
+
+const simulationSourceField = computed(() => {
+  const fields = new Set([...simulationSources.value.values()].map(({ field }) => field));
+  return fields.size === 1 ? fields.values().next().value : undefined;
+});
+
+const simulationColumns = computed<ColumnDef[]>(() => {
+  if (!simulation?.opened.value) return [];
+  const rows = props.allRows ?? props.rows;
+  return [
+    ...(rows.some((row) => simulation.seriesByPk.value.has(row.pk))
+      ? [{ field: "$plot", kind: "text" as const, header: "Plot", width: "3rem" }]
+      : []),
+    ...(rows.some((row) => simulation.controlsByPk.value.has(row.pk))
+      ? [
+          {
+            field: "$simulation",
+            kind: "text" as const,
+            header: "Simulation input",
+            width: "10rem",
+          },
+        ]
+      : []),
+  ];
+});
 const validation = useValidationIndex();
 const formulaSections = computed(() => {
   const sections = new Set<OdeSection>();
@@ -70,7 +125,13 @@ const formulaSections = computed(() => {
 const columns = computed(() => {
   const all = props.allRows ?? props.rows;
   const base = visibleColumns(props.type, all);
-  if (!index.value || !all.some((row) => elementFormulas(index.value!, row.pk).length)) return base;
+  const withSimulation = (items: readonly ColumnDef[]) => {
+    const first = items.findIndex((column) => column.field !== "id" && column.field !== "name");
+    const position = first < 0 ? items.length : first;
+    return [...items.slice(0, position), ...simulationColumns.value, ...items.slice(position)];
+  };
+  if (!index.value || !all.some((row) => elementFormulas(index.value!, row.pk).length))
+    return withSimulation(base);
   const formulas: ColumnDef = {
     field: "$equations",
     kind: "formulas",
@@ -78,7 +139,9 @@ const columns = computed(() => {
     width: "22rem",
   };
   return [
-    ...base.filter((column) => column.field !== "math" && column.field !== "kineticLaw.math"),
+    ...withSimulation(
+      base.filter((column) => column.field !== "math" && column.field !== "kineticLaw.math"),
+    ),
     formulas,
   ];
 });
@@ -94,6 +157,15 @@ const sort = ref<SortState | null>(null);
 /** The value a row sorts by in a column: its field, and in the id column the name a row the
  * file gives no id is shown by. */
 function sortValue(row: SbmlElement, field: string): unknown {
+  if (field === "$simulation") {
+    const control = simulation?.controlsByPk.value.get(row.pk);
+    if (!control) return undefined;
+    return control.editable
+      ? (simulation?.overrides.value[control.id] ??
+          control.value ??
+          simulation?.initialValuesByPk.value.get(row.pk))
+      : simulation?.valuesByPk.value.get(row.pk)?.value;
+  }
   const column = columns.value.find((c) => c.field === field);
   if (column?.kind === "id" && !row.id) return elementLabel(index.value, row.pk);
   return fieldValue(row, field);
@@ -122,6 +194,7 @@ const headerHeight = ref(0);
 const measuredHeight = ref(0);
 const viewportHeight = computed(() => measuredHeight.value || defaultViewportHeight.value);
 let frame = 0;
+let frameView: Window = window;
 
 /** Whether the table is scrolled sideways, which is when its pinned column covers the others
  * and draws the line that says so. */
@@ -130,34 +203,49 @@ const sideways = ref(false);
 /** One update of the window per animation frame. */
 function onScroll(): void {
   if (frame) return;
-  frame = requestAnimationFrame(() => {
+  frameView = scroller.value?.ownerDocument.defaultView ?? window;
+  frame = frameView.requestAnimationFrame(() => {
     frame = 0;
-    scrollTop.value = scroller.value?.scrollTop ?? 0;
-    sideways.value = (scroller.value?.scrollLeft ?? 0) > 0;
+    updateScroll();
   });
 }
 
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+function updateScroll(): void {
+  scrollTop.value = scroller.value?.scrollTop ?? 0;
+  sideways.value = (scroller.value?.scrollLeft ?? 0) > 0;
+}
 
 watch(
-  [scroller, () => props.fillHeight],
+  [
+    scroller,
+    () => props.fillHeight,
+    () => navigation?.document?.value,
+    () => navigation?.zoom?.value,
+  ],
   ([element, fillHeight], _previous, onCleanup) => {
     measuredHeight.value = 0;
     headerHeight.value = 0;
     if (!element) return;
+    updateScroll();
+    onCleanup(() => {
+      if (frame) frameView.cancelAnimationFrame?.(frame);
+      frame = 0;
+    });
     const header = element.querySelector("thead");
     const measure = () => {
       headerHeight.value = header?.offsetHeight ?? 0;
       if (fillHeight) measuredHeight.value = Math.max(0, element.clientHeight - headerHeight.value);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    const ownerWindow = element.ownerDocument.defaultView ?? window;
+    const Observer = ownerWindow.ResizeObserver ?? globalThis.ResizeObserver;
+    if (!Observer) return;
     // Updating the virtual window can resize the observed table. Measure on the next frame
     // instead of changing its geometry during ResizeObserver delivery.
     let resizeFrame = 0;
-    const observer = new ResizeObserver(() => {
+    const observer = new Observer(() => {
       if (resizeFrame) return;
-      resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = ownerWindow.requestAnimationFrame(() => {
         resizeFrame = 0;
         measure();
       });
@@ -166,7 +254,7 @@ watch(
     if (header) observer.observe(header);
     onCleanup(() => {
       observer.disconnect();
-      cancelAnimationFrame(resizeFrame);
+      if (resizeFrame) ownerWindow.cancelAnimationFrame?.(resizeFrame);
     });
   },
   { flush: "post" },
@@ -201,6 +289,7 @@ const visible = computed(() => sorted.value.slice(range.value.start, range.value
  * have none, and a list of assignments would be compared as a list of objects, which leaves
  * every row equal and a sort that changes nothing under a header that promises one. */
 function sortable(column: ColumnDef): boolean {
+  if (column.field === "$plot") return false;
   return (
     column.kind !== "math" &&
     column.kind !== "formulas" &&
@@ -217,7 +306,8 @@ function sortable(column: ColumnDef): boolean {
 /** The tooltip of a header: the summary of the attribute of the column. */
 function headerTooltip(column: ColumnDef): string | undefined {
   if (column.kind === "formulas") return conceptEntry("definingEquations")?.summary;
-  const summary = attributeEntry(props.type, column.field)?.summary;
+  const field = column.field === "$simulation" ? simulationSourceField.value : column.field;
+  const summary = field ? attributeEntry(props.type, field)?.summary : undefined;
   return props.compact ? [column.header, summary].filter(Boolean).join(" · ") : summary;
 }
 
@@ -234,7 +324,8 @@ function columnLabel(column: ColumnDef): string {
  * not name, which its tests rule out, gets no help rather than one which leads nowhere. */
 function helpKey(column: ColumnDef): string | undefined {
   if (column.kind === "formulas") return conceptKey("definingEquations");
-  return attributeKey(props.type, column.field);
+  const field = column.field === "$simulation" ? simulationSourceField.value : column.field;
+  return field ? attributeKey(props.type, field) : undefined;
 }
 
 function toggleSort(column: ColumnDef): void {
@@ -508,8 +599,27 @@ const pinnedHeader = computed(
                 : undefined
             "
           >
+            <input
+              v-if="column.field === '$plot' && simulation?.seriesByPk.value.has(row.pk)"
+              type="checkbox"
+              class="accent-link"
+              :aria-label="`Plot ${row.id ?? row.pk}`"
+              :checked="simulation.visibleKeys.value.has(simulation.seriesByPk.value.get(row.pk)!)"
+              data-testid="simulation-table-plot"
+              @change="
+                simulation.toggleSeries(
+                  simulation.seriesByPk.value.get(row.pk)!,
+                  ($event.target as HTMLInputElement).checked,
+                )
+              "
+            />
+            <TableSimulationInput
+              v-else-if="column.field === '$simulation'"
+              :pk="row.pk"
+              :source="simulationSources.get(row.pk)"
+            />
             <div
-              v-if="virtual || compact"
+              v-else-if="virtual || compact"
               class="flex items-center"
               :class="[virtual ? 'overflow-hidden' : '', compact ? compactCellWidth(column) : '']"
               :style="

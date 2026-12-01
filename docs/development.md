@@ -109,6 +109,16 @@ uv run --project python python -m tools.site
 
 The glossary owns names, explanations and references. Validation rule text comes from the pinned browser libSBML table through `scripts/export_validation_rules.mjs`. It is never written manually.
 
+### Simulation demo
+
+To regenerate the repressilator demo, install the frontend dependencies with Node 26 and `npm ci`, start the static application, and make `ffmpeg` available on PATH. From the repository root, run:
+
+```bash
+SIMULATION_DEMO_BASE_URL=http://localhost:3456 npm --prefix frontend run demo:record
+```
+
+The recorder uses real browser interactions and solver output: the default preview, a 200-minute interval, a PX initial amount of 10, protein traces and network playback. It writes the documentation GIF to `docs/images/` and the MP4, poster, captions and recording metadata to `frontend/public/media/`. The GIF runs once for 4.8 seconds; the landing video has manual controls and does not preload. Review the generated frames before committing them.
+
 ## Branches and pull requests
 
 Changes land on `develop` through a pull request. Required checks are `test`, `schema`, `frontend`, `e2e`, `ruff`, `ty`, `docs` `security` and `browser runtime`. The browser runtime job verifies source and artifact parity. `main` tracks the latest released tag and is fast-forwarded only by the release workflow.

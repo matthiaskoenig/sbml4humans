@@ -25,7 +25,11 @@ test("definition links synchronize selection and equations, including nested def
   await expect(
     equations.getByTestId("equations-odeSystem").getByTestId("equations-count"),
   ).toHaveText("1");
-  await expect(equations.locator('[data-equation-of="standard_decay/Parameter:x"]')).toBeVisible();
+  await expect(
+    equations
+      .getByTestId("equations-odeSystem")
+      .locator('[data-equation-of="standard_decay/Parameter:x"]'),
+  ).toBeVisible();
   await expect(page.getByTestId("math-definition-scope")).toBeVisible();
   await page.getByTestId("equations-tab-reports").click();
   await page.getByTestId("equations-format").selectOption("markdown");

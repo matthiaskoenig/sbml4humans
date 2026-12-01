@@ -21,11 +21,11 @@ test("foreign valid JSON falls back safely and can be retried", async ({ page })
     return requests === 1 ? route.fulfill({ json: { foreign: true } }) : route.continue();
   });
   await openExample(page, ID);
-  const header = page.getByTestId("table-Species").locator('thead th[aria-label="initialAmount"]');
+  const header = page.getByTestId("table-Species").locator('thead th[aria-label="compartment"]');
   await header.hover();
   await header.getByTestId("help-button").click();
   await expect(page.getByTestId("help-fallback")).toBeVisible();
-  await expect(page.getByTestId("help-title")).toHaveText("initialAmount");
+  await expect(page.getByTestId("help-title")).toHaveText("compartment");
   await page.getByTestId("help-close").click();
   await header.getByTestId("help-button").click();
   await expect(page.getByTestId("help-overview")).toBeVisible();
@@ -35,7 +35,7 @@ test("foreign valid JSON falls back safely and can be retried", async ({ page })
 
 test("the full sort arrow remains a sort target beside header help", async ({ page }) => {
   await openExample(page, ID);
-  const header = page.getByTestId("table-Species").locator('thead th[aria-label="initialAmount"]');
+  const header = page.getByTestId("table-Species").locator('thead th[aria-label="compartment"]');
   await header.hover();
   const arrow = await header.getByTestId("sort-button").locator("svg").boundingBox();
   expect(arrow).not.toBeNull();
@@ -55,6 +55,7 @@ test("header help preserves every column width and the table scroll width", asyn
         (cell) => cell.getBoundingClientRect().width,
       ),
     }));
+  await expect(table.getByTestId("simulation-input")).toHaveCount(6);
   const shown = await measure();
   await page.addStyleTag({
     content:
@@ -83,10 +84,10 @@ test("a missing Markdown chunk keeps the explanation readable without leaking it
     route.fulfill({ status: 503, body: "Temporarily unavailable" }),
   );
   await openExample(page, ID);
-  const header = page.getByTestId("table-Species").locator('thead th[aria-label="initialAmount"]');
+  const header = page.getByTestId("table-Species").locator('thead th[aria-label="compartment"]');
   await header.hover();
   await header.getByTestId("help-button").click();
-  await expect(page.getByTestId("help-description-text")).toContainText("initial amount");
+  await expect(page.getByTestId("help-description-text")).toContainText("compartment");
   await expect(page.getByTestId("help-markdown-fallback")).toContainText("Reload");
   await expect(page.getByTestId("help-description-text")).not.toHaveAttribute("error");
   await expect(page.getByTestId("application-files-failed")).toBeVisible();
@@ -95,7 +96,8 @@ test("a missing Markdown chunk keeps the explanation readable without leaking it
 test("compact dashboard headers keep sorting separate from help", async ({ page }) => {
   await page.goto(`/examples/${ID}`);
   const table = page.getByTestId("table-Species");
-  const header = table.locator('thead th[aria-label="initialAmount"]');
+  await expect(table.getByTestId("simulation-input")).toHaveCount(6);
+  const header = table.locator('thead th[aria-label="compartment"]');
   await header.hover();
   const arrow = await header.getByTestId("sort-button").locator("svg").boundingBox();
   expect(arrow).not.toBeNull();
@@ -103,7 +105,7 @@ test("compact dashboard headers keep sorting separate from help", async ({ page 
   await expect(header).toHaveAttribute("aria-sort", "ascending");
   await expect.poll(() => query(page, "help")).toBeNull();
   await header.getByTestId("help-button").click();
-  await expect(page.getByTestId("help-title")).toHaveText("initialAmount");
+  await expect(page.getByTestId("help-title")).toHaveText("compartment");
 });
 
 test("required-ID help remains usable on a phone", async ({ page }) => {

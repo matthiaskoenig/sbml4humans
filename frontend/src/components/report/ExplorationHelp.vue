@@ -161,6 +161,19 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           Read source attributes and described annotations, followed by validation findings. XML
           shows the selected object's source.
         </dd>
+        <dt class="font-semibold">Simulation</dt>
+        <dd>
+          ODE models start with an automatic 0–10 preview. Table inputs change the experiment, while
+          source values remain unchanged. Green sync means the curves match the inputs. Press Enter
+          after changing Start or End. Play or scrub the curves, and enable network mappings to
+          follow their values on the graph. Equations Options can hide live values.
+        </dd>
+        <dt class="font-semibold">Panels</dt>
+        <dd>
+          Drag dividers to resize panels. Each heading offers collapse, content zoom and a separate
+          window that keeps the same selections and simulation. Closing that window restores the
+          panel. Ctrl/Command plus the wheel zooms the panel under the pointer.
+        </dd>
       </dl>
       <section class="border-t border-gray-200 pt-3" aria-label="Keyboard shortcuts">
         <h3 class="mb-2 font-semibold">Keyboard</h3>
@@ -180,7 +193,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           <dt><kbd>Enter</kbd></dt>
           <dd>Inspect the focused graph object.</dd>
           <dt><kbd>Esc</kbd></dt>
-          <dd>Close a menu, cancel a node move or restore a maximized panel.</dd>
+          <dd>Close a menu, cancel a node move or return a detached panel to the dashboard.</dd>
           <dt><kbd>?</kbd></dt>
           <dd>Open this help outside text fields.</dd>
         </dl>

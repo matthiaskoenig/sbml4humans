@@ -3,11 +3,15 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 
 import type { OdeEquation } from "@/api/types";
 import EquationOptions from "@/components/equations/EquationOptions.vue";
+import EquationLiveValue from "@/components/equations/EquationLiveValue.vue";
 import type { ExpandedEquation } from "@/parsing/reader";
 import { type ExpansionPosition, useEquationExpansion } from "@/report/equation-expansion";
 import { vEquationSymbols } from "@/report/equation-symbols";
 import type { ReportIndex } from "@/report/index";
+import { equationLhs, initialExpressionLatex, type InitialValue } from "@/report/initial-values";
+import { elementLabel } from "@/report/label";
 import { renderLatex } from "@/report/latex";
+import { useSimulation } from "@/report/simulation";
 
 /** An equation of the differential equations: its left hand side, `=` and its right hand side,
  * the lines of a long sum one below the other. The symbols are the links of KaTeX the model reader
@@ -25,7 +29,10 @@ const props = defineProps<{
   symbolIndex?: ReportIndex | null;
   expansionTarget?: ExpansionPosition;
   original?: OdeEquation;
+  initialValue?: InitialValue;
+  showLiveValue?: boolean;
 }>();
+const simulation = useSimulation();
 const { choices, override, expandOne } = useEquationExpansion(() => props.symbolIndex ?? null);
 const customization = computed(() => override(props.expansionTarget));
 const effective = computed(() => ({ ...choices.value, ...customization.value }));
@@ -114,9 +121,10 @@ const rhs = computed(() => {
   return `\\begin{aligned} &${lines.map((line) => `\\mathrm{${line}}`).join(" \\\\ &\\quad ")}\\end{aligned}`;
 });
 
+const lhs = computed(() => equationLhs(displayed.value));
 const lhsHtml = computed(() =>
   near.value
-    ? renderLatex(`\\displaystyle ${displayed.value.lhs} =`, {
+    ? renderLatex(`\\displaystyle ${lhs.value} =`, {
         links: true,
         unlimited: unlimited.value,
       })
@@ -128,6 +136,36 @@ const rhsHtml = computed(() =>
     : null,
 );
 const rendered = computed(() => lhsHtml.value !== null && rhsHtml.value !== null);
+const hintLabel = computed(() =>
+  elementLabel(props.symbolIndex ?? null, props.equation.variable ?? ""),
+);
+const initialized = computed(() =>
+  ["initial_value", "initial_assignment"].includes(props.equation.origin),
+);
+const liveSample = computed(() => {
+  const variable = props.equation.variable;
+  if (
+    simulation?.opened?.value === false ||
+    !props.showLiveValue ||
+    !variable ||
+    !props.symbolIndex?.has(variable)
+  )
+    return undefined;
+  const initial = simulation?.initialEquationValuesByPk?.value.get(variable);
+  const sample = initialized.value
+    ? initial === undefined
+      ? undefined
+      : { value: initial, time: 0 }
+    : simulation?.valuesByPk.value.get(variable);
+  return sample && Number.isFinite(sample.value) && Number.isFinite(sample.time)
+    ? sample
+    : undefined;
+});
+const hintHtml = computed(() => {
+  if (!near.value || props.initialValue?.kind !== "expression") return null;
+  const latex = initialExpressionLatex(props.initialValue.equation, 280);
+  return latex ? renderLatex(latex) : null;
+});
 
 /** The origin of the equation in words, `assignment rule` for `assignment_rule`, shown where the
  * equations of a section have more than one origin: where all have the same it says nothing. */
@@ -141,6 +179,7 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
     :class="[
       compact ? 'min-h-6 gap-x-1 px-1.5 text-xs leading-tight' : 'gap-x-2 px-4',
       selected ? 'bg-selected selection-row' : 'hover:bg-gray-50',
+      { '@container': initialValue },
     ]"
     :data-equation-of="equation.variable ?? undefined"
     data-testid="equation-row"
@@ -167,7 +206,7 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
       <!-- eslint-enable vue/no-v-html -->
     </template>
     <template v-else>
-      <span class="truncate text-right font-mono text-xs text-gray-400">{{ equation.lhs }} =</span>
+      <span class="truncate text-right font-mono text-xs text-gray-400">{{ lhs }} =</span>
       <span class="flex min-w-0 flex-col items-start" :class="compact ? 'gap-0.5' : 'gap-1'">
         <span class="w-full truncate font-mono text-xs text-gray-400">{{ rhs }}</span>
         <button
@@ -181,7 +220,40 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
         </button>
       </span>
     </template>
-    <div v-if="showOrigin || expansionTarget" class="flex min-w-0 items-center justify-end gap-1">
+    <div
+      v-if="showOrigin || expansionTarget || initialValue || liveSample"
+      class="flex min-w-0 items-center justify-end gap-1"
+    >
+      <EquationLiveValue
+        v-if="liveSample"
+        :label="hintLabel ?? equation.variable ?? ''"
+        :value="liveSample.value"
+        :time="liveSample.time"
+        :initial="initialized"
+      />
+      <button
+        v-else-if="initialValue"
+        type="button"
+        class="inline-flex min-w-0 max-w-[min(8rem,33cqw)] items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-[0.6875rem] text-gray-600 hover:bg-gray-200 hover:text-gray-900"
+        :aria-label="`Inspect initial ${initialValue.kind === 'expression' ? 'expression' : 'value'} of ${hintLabel ?? equation.variable}`"
+        :data-initial-symbol="equation.variable"
+        aria-keyshortcuts="ArrowDown"
+        data-testid="equation-initial-hint"
+      >
+        <span class="shrink-0 font-mono" aria-hidden="true">t₀</span>
+        <span v-if="initialValue.kind === 'missing'" class="truncate">not specified</span>
+        <template v-else-if="initialValue.kind === 'literal'">
+          <span aria-hidden="true">=</span>
+          <span class="truncate font-mono">{{ initialValue.value }}</span>
+        </template>
+        <template v-else>
+          <span aria-hidden="true">:=</span>
+          <!-- eslint-disable vue/no-v-html -->
+          <span v-if="hintHtml" class="truncate" v-html="hintHtml" />
+          <!-- eslint-enable vue/no-v-html -->
+          <span v-else class="truncate">expression</span>
+        </template>
+      </button>
       <span
         v-if="showOrigin"
         class="rounded bg-gray-100 whitespace-nowrap text-gray-600"

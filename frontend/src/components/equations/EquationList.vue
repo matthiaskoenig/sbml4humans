@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import type { OdeEquation, OdeEvent } from "@/api/types";
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 
 /** Keep a continuous scroll range without retaining thousands of KaTeX trees. Measurements
  * replace row estimates in batches; the browser keeps its scroll anchor as formulas settle. */
@@ -13,6 +14,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ range: [range: { start: number; end: number }] }>();
 const root = ref<HTMLElement | null>(null);
+const navigation = usePanelNavigation();
+const zoom = computed(() => navigation?.zoom?.value ?? 1);
 function initialRange() {
   const length = props.rows.length;
   return { start: 0, end: length > 80 ? 24 : length };
@@ -29,6 +32,8 @@ let observedContent: Element | null = null;
 let frame = 0;
 let measurementFrame = 0;
 let destroyed = false;
+let frameView = window;
+let measurementView = window;
 
 function estimate(row: OdeEquation | OdeEvent): number {
   const lineHeight = props.compact ? 24 : 38;
@@ -72,18 +77,23 @@ function updateWindow(): void {
   if (!props.scroller?.clientHeight || !root.value) return;
   const viewport = props.scroller.getBoundingClientRect();
   const bounds = root.value.getBoundingClientRect();
-  if (bounds.top > viewport.bottom + 400 || bounds.bottom < viewport.top - 400) {
+  // Rectangles include CSS zoom, while row offsets are measured in layout pixels.
+  const visibleTop = (viewport.top - bounds.top) / zoom.value;
+  const visibleBottom = (viewport.bottom - bounds.top) / zoom.value;
+  const listBottom = (bounds.bottom - bounds.top) / zoom.value;
+  if (visibleBottom < -400 || listBottom < visibleTop - 400) {
     if (range.value.start !== 0 || range.value.end !== 0) range.value = { start: 0, end: 0 };
     return;
   }
-  const start = positionAt(Math.max(0, viewport.top - bounds.top - 400));
-  const end = Math.min(props.rows.length, positionAt(viewport.bottom - bounds.top + 400) + 1);
+  const start = positionAt(Math.max(0, visibleTop - 400));
+  const end = Math.min(props.rows.length, positionAt(visibleBottom + 400) + 1);
   const next = end <= start ? { start: 0, end: 0 } : { start, end };
   if (next.start !== range.value.start || next.end !== range.value.end) range.value = next;
 }
 function scheduleWindow(): void {
   if (frame || destroyed) return;
-  frame = requestAnimationFrame(() => {
+  frameView = root.value?.ownerDocument.defaultView ?? window;
+  frame = frameView.requestAnimationFrame(() => {
     frame = 0;
     updateWindow();
   });
@@ -135,9 +145,12 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => {
-  if (typeof ResizeObserver !== "undefined") {
-    observer = new ResizeObserver((entries) => {
+function observeSize(): void {
+  observer?.disconnect();
+  const Observer =
+    root.value?.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+  if (Observer) {
+    observer = new Observer((entries) => {
       let changed = false;
       for (const entry of entries) {
         const position = elements.get(entry.target);
@@ -148,7 +161,8 @@ onMounted(() => {
           continue;
         }
         const height =
-          entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+          entry.borderBoxSize?.[0]?.blockSize ??
+          entry.target.getBoundingClientRect().height / zoom.value;
         if (
           height > 0 &&
           Math.abs((measurements.get(position) ?? estimate(props.rows[position]!)) - height) > 0.25
@@ -158,7 +172,8 @@ onMounted(() => {
         }
       }
       if (changed && !measurementFrame) {
-        measurementFrame = requestAnimationFrame(() => {
+        measurementView = root.value?.ownerDocument.defaultView ?? window;
+        measurementFrame = measurementView.requestAnimationFrame(() => {
           measurementFrame = 0;
           revision.value += 1;
           scheduleWindow();
@@ -170,12 +185,27 @@ onMounted(() => {
     observeViewport(props.scroller);
   }
   scheduleWindow();
-});
+}
+onMounted(observeSize);
+watch(
+  [() => navigation?.document?.value, zoom],
+  () => {
+    frameView.cancelAnimationFrame(frame);
+    frame = 0;
+    if (measurementFrame) {
+      measurementView.cancelAnimationFrame(measurementFrame);
+      measurementFrame = 0;
+      revision.value += 1;
+    }
+    observeSize();
+  },
+  { flush: "post" },
+);
 onBeforeUnmount(() => {
   destroyed = true;
   observer?.disconnect();
-  cancelAnimationFrame(frame);
-  cancelAnimationFrame(measurementFrame);
+  frameView.cancelAnimationFrame(frame);
+  measurementView.cancelAnimationFrame(measurementFrame);
 });
 
 async function reveal(position: number): Promise<void> {
@@ -189,8 +219,8 @@ async function reveal(position: number): Promise<void> {
     const scroller = props.scroller;
     if (scroller && root.value && scroller.clientHeight) {
       const top =
-        root.value.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top +
+        (root.value.getBoundingClientRect().top - scroller.getBoundingClientRect().top) /
+          zoom.value +
         scroller.scrollTop;
       scroller.scrollTop = Math.max(0, top + offsets.value[position]! - scroller.clientHeight / 2);
       updateWindow();

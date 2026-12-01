@@ -223,6 +223,11 @@ export const useReportStore = defineStore("report", () => {
   /** The download of the differential equations of the source of the report, null without one:
    * a file and pasted content are sent again like for the validation. */
   let download: OdeDownload | null = null;
+  const retainedSimulationSource = shallowRef<(() => File | string) | null>(null);
+
+  function simulationSource(): File | string | null {
+    return retainedSimulationSource.value?.() ?? null;
+  }
 
   /** The code of each entry and format which was asked for, a promise each; a failed one is
    * dropped, so that the next view asks again. */
@@ -256,12 +261,14 @@ export const useReportStore = defineStore("report", () => {
     validation: (signal: AbortSignal) => Promise<ValidationResponse>,
     ode: OdeDownload,
     localMath?: (entry: string, model: string, signal: AbortSignal) => Promise<ScopedModelMath>,
+    retainedSource?: () => File | string,
   ): Promise<boolean> {
     if (response.value && source.value && sameSource(source.value, next)) return true;
     const current = ++generation;
     reportController?.abort();
     const controller = (reportController = new AbortController());
     download = null;
+    retainedSimulationSource.value = null;
     codes = new Map();
     resetMath();
     resetValidation();
@@ -275,6 +282,7 @@ export const useReportStore = defineStore("report", () => {
       const result = await request(controller.signal);
       if (current !== generation) return false;
       download = ode;
+      retainedSimulationSource.value = retainedSource ?? null;
       const captured = download;
       requestMath =
         localMath ??
@@ -327,6 +335,7 @@ export const useReportStore = defineStore("report", () => {
         };
       },
       (entry, model, signal) => readScopedMath(retained, entry, model, signal),
+      () => retained,
     );
   }
   const loadExample = (id: string) =>
@@ -346,6 +355,7 @@ export const useReportStore = defineStore("report", () => {
     reportController?.abort();
     reportController = null;
     download = null;
+    retainedSimulationSource.value = null;
     codes = new Map();
     resetMath();
     resetValidation();
@@ -373,6 +383,7 @@ export const useReportStore = defineStore("report", () => {
     loadFile,
     loadContent,
     odeCode,
+    simulationSource,
     loadModelMath,
     clear,
   };

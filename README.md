@@ -13,13 +13,17 @@ The Systems Biology Markup Language ([SBML](https://sbml.org)) is the de facto s
 
 The information in SBML is organized as lists of components, such as compartments, species, parameters and reactions, written in XML. A parser reads such a file into a tree of the model and of the relations between its components, but SBML is difficult to read, to comprehend and to interpret for humans directly, and tools are needed which provide an abstraction layer to interact with the SBML objects and the relationships between them.
 
-SBML4Humans provides that layer: an interactive and reactive report of an SBML model which allows humans, experts as well as novices, to comprehend the content of a model. A report renders the information of a model for human consumption as an interactive page, navigates between the components (which species take part in which reaction, which reaction a gene product catalyzes, in which formula a parameter appears), resolves the annotations of a component to the entries they identify, searches and filters the model down to the part which matters, and explains every type, column and attribute where it is shown. It reads models, it does not edit them and it does not simulate them.
+SBML4Humans provides that layer: an interactive and reactive report of an SBML model which allows humans, experts as well as novices, to comprehend the content of a model. A report renders the information of a model for human consumption as an interactive page, navigates between the components (which species take part in which reaction, which reaction a gene product catalyzes, in which formula a parameter appears), resolves the annotations of a component to the entries they identify, searches and filters the model down to the part which matters, and explains every type, column and attribute where it is shown. For supported ordinary differential equation (ODE) models, run a time course and explore how experimental inputs change model behavior while preserving the original file.
 
 A report carries the data model of the file: SBML Levels 1, 2 and 3, and the four Level 3 packages comp, fbc, qual and distrib with the objects and the references they add. The submodels, ports, deletions and replacements of a hierarchical model, the objectives, gene products and gene associations of a constraint based one, the qualitative species and transitions of a logical model and the uncertainties of a measured value are elements of the report like the species and the reactions of the core, each with its attributes, its annotations and its place in the graph of references.
 
-[![The repressilator workspace with a species selected in the network, element table and equations](docs/images/report-overview.png)](docs/images/report-overview.png)
+## Try the repressilator
 
-The application is a static site. Reports, libSBML validation and complete-model Antimony/code exports run in browser workers. There is no hosted Python API, upload store, Docker deployment or application-managed certificate setup. GitHub Pages can host the entire application.
+In **Examples**, open the repressilator (`BIOMD0000000012`). The **Simulation** panel starts a 0–10 preview in model time. Adjust an initial value or parameter in **Tables** to rerun the model, then play or scrub the time course to see linked values in **Math** and **Code**. The report guide explains network mappings, equation readouts and panel controls. [Simulation guide](https://matthiaskoenig.github.io/sbml4humans/docs/report/#simulation)
+
+[![Repressilator simulation in SBML4Humans. Open the MP4 demo.](docs/images/repressilator-simulation.gif)](https://matthiaskoenig.github.io/sbml4humans/media/repressilator-simulation.mp4)
+
+The application is a static site. Reports, libSBML validation, ODE simulation and complete-model Antimony/code exports run in browser workers. There is no hosted Python API, upload store, Docker deployment or application-managed certificate setup. GitHub Pages can host the entire application.
 
 Use it at [sbml4humans.de](https://sbml4humans.de) with a file, a url or pasted SBML, or with one of the example models which ship with it.
 

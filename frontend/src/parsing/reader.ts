@@ -133,7 +133,11 @@ export async function exportSource(
   entry?: string,
   model?: string,
   signal: AbortSignal = new AbortController().signal,
+  budget?: { maxContentSize: number; maxExpandedElements: number },
 ): Promise<{ filename: string; content: string }> {
+  const maxContentSize = budget?.maxContentSize ?? MAX_SOURCE_BYTES;
+  if ((typeof input === "string" ? input.length : input.size) > maxContentSize)
+    throw new Error("The source exceeds the browser export size limit.");
   const bytes = typeof input === "string" ? input : await abortable(input.arrayBuffer(), signal);
   return withReader(signal, (reader) =>
     reader.export(bytes, {
@@ -143,7 +147,8 @@ export async function exportSource(
       signal,
       transfer: true,
       location: typeof input === "string" ? "./model.xml" : `./${input.name}`,
-      limits: { maxContentSize: MAX_SOURCE_BYTES },
+      limits: { maxContentSize },
+      maxExpandedElements: budget?.maxExpandedElements,
     }),
   );
 }

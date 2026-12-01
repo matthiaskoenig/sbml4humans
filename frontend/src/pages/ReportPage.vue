@@ -19,6 +19,8 @@ import ExplorerWorkspace from "@/components/report/ExplorerWorkspace.vue";
 import SearchBox from "@/components/report/SearchBox.vue";
 import TypeBar, { type TypeCount } from "@/components/report/TypeBar.vue";
 import ViewSwitch from "@/components/report/ViewSwitch.vue";
+import SimulationWorkspace from "@/components/simulation/SimulationWorkspace.vue";
+import { createSimulation, SimulationKey } from "@/report/simulation";
 import { ELEMENT_TYPES } from "@/data/sbmlTypes";
 import { useNarrow } from "@/narrow";
 import { ReportIndexKey, ValidationFailureKey, ValidationIndexKey } from "@/report/context";
@@ -77,7 +79,8 @@ const searchTarget = computed(
 );
 
 function searchSelected(hit: SearchHit): void {
-  searchSelection.value = hit;
+  // Selecting the same hit again still requests a reveal.
+  searchSelection.value = { ...hit };
   inspectionEquation.value = null;
   sourceRequest.value = null;
   equationFocus.value = narrow.value && hit.kind === "equation";
@@ -205,6 +208,8 @@ const model = computed(() => {
 });
 const index = computed(() => (entry.value ? store.indexFor(entry.value, model.value?.pk) : null));
 provide(ReportIndexKey, index);
+const simulation = createSimulation(index, () => store.simulationSource());
+provide(SimulationKey, simulation);
 // CellML conversion represents dynamical variables as parameters and rules. Start with their
 // dependency graph when loading a new source, while preserving an explicit projection choice.
 watch(
@@ -220,6 +225,9 @@ watch(
 const validation = computed(() => (entry.value ? store.validationFor(entry.value) : null));
 provide(ValidationIndexKey, validation);
 const search = computed(() => view.state.value.q);
+const showStackGraph = computed(
+  () => showsNetwork.value || (showsDashboard.value && !search.value.trim()),
+);
 const filtering = computed(() => view.state.value.filter === true);
 const availableValidations = computed(() =>
   store.entries
@@ -499,8 +507,19 @@ watch([selectedPk, index], ([pk, current]) => {
     the element a reader selects takes their place until the reader returns. The tables stay
     mounted below it, so that they are where the reader left them -->
     <div v-else class="flex min-h-0 flex-1 flex-col" data-testid="report-stack">
+      <template v-if="simulation.focused.value">
+        <div
+          class="flex shrink-0 items-center justify-between border-b border-gray-200 px-2 py-1 text-xs"
+        >
+          <strong>Simulation</strong
+          ><button type="button" class="text-link" @click="simulation.focused.value = false">
+            Back to exploration
+          </button>
+        </div>
+        <SimulationWorkspace />
+      </template>
       <button
-        v-if="equationFocus && selectedPk"
+        v-if="!simulation.focused.value && equationFocus && selectedPk"
         type="button"
         class="min-h-6 shrink-0 border-b border-gray-200 bg-white px-3 py-1 text-left text-xs text-link"
         data-testid="equation-return-details"
@@ -509,14 +528,15 @@ watch([selectedPk, index], ([pk, current]) => {
         Back to selected object details
       </button>
       <InspectorPanel
-        v-if="selectedPk && !equationFocus"
+        v-if="!simulation.focused.value && selectedPk && !equationFocus"
         :pk="selectedPk"
         :source-request="sourceToken"
         class="min-h-0 flex-1"
       />
+      <!-- Keep the renderer alive when search temporarily brings the tables forward. -->
       <NetworkView
-        v-if="showsNetwork || (showsDashboard && !search.trim())"
-        v-show="!selectedPk || equationFocus"
+        v-if="showsNetwork || showsDashboard"
+        v-show="!simulation.focused.value && showStackGraph && (!selectedPk || equationFocus)"
         class="min-h-0 flex-1"
         :index="index"
         :model="model"
@@ -524,7 +544,7 @@ watch([selectedPk, index], ([pk, current]) => {
         :embedded="showsDashboard"
       />
       <ModelMathPanel
-        v-else-if="showsEquations && entry"
+        v-if="!simulation.focused.value && showsEquations && entry"
         v-show="!selectedPk || equationFocus"
         class="min-h-0 flex-1"
         :index="index"
@@ -535,7 +555,7 @@ watch([selectedPk, index], ([pk, current]) => {
         @symbol-select="equationFocus = false"
       />
       <ReportTables
-        v-else
+        v-else-if="!simulation.focused.value && !showStackGraph"
         v-show="!selectedPk"
         class="min-h-0 flex-1"
         :sections="visibleSections"

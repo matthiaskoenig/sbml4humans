@@ -13,47 +13,124 @@ export function color(hex: string, alpha = 1): Color {
   ];
 }
 
-/** Shape conventions from cy3sbml, with colors shared across the workspace's SBML types. */
-const STYLES: Record<
-  string,
-  { shape: number; size: number; fill: string; stroke: string; priority: number }
-> = {
-  SBMLDocument: { shape: 5, size: 38, fill: "#dae9e7", stroke: "#315d5a", priority: 25 },
-  Model: { shape: 5, size: 34, fill: "#bde4dc", stroke: "#26776c", priority: 30 },
-  ExternalModelDefinition: { shape: 5, size: 28, fill: "#e4e5ef", stroke: "#666391", priority: 20 },
-  Species: { shape: 0, size: 26, fill: "#dbead8", stroke: "#4b7853", priority: 90 },
-  QualitativeSpecies: { shape: 0, size: 26, fill: "#e4e9e1", stroke: "#657763", priority: 90 },
-  Reaction: { shape: 1, size: 18, fill: "#91c3dc", stroke: "#2c5571", priority: 70 },
-  Transition: { shape: 1, size: 18, fill: "#d3c3e6", stroke: "#674e84", priority: 70 },
-  Compartment: { shape: 5, size: 30, fill: "#d3e8f0", stroke: "#4b7892", priority: 45 },
-  Parameter: { shape: 3, size: 20, fill: "#fad8ad", stroke: "#925021", priority: 45 },
-  LocalParameter: { shape: 3, size: 17, fill: "#fbe3c5", stroke: "#895426", priority: 30 },
-  KineticLaw: { shape: 1, size: 21, fill: "#d9edf2", stroke: "#4d8997", priority: 50 },
-  FunctionDefinition: { shape: 3, size: 23, fill: "#e7e0f2", stroke: "#8263a5", priority: 45 },
-  AssignmentRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
-  RateRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
-  AlgebraicRule: { shape: 3, size: 23, fill: "#f2e4d0", stroke: "#aa7d3c", priority: 40 },
-  InitialAssignment: { shape: 3, size: 21, fill: "#f5ead9", stroke: "#aa7d3c", priority: 35 },
-  Event: { shape: 5, size: 27, fill: "#ffe1a0", stroke: "#8b541e", priority: 50 },
-  Constraint: { shape: 4, size: 24, fill: "#f3e4d9", stroke: "#a47146", priority: 35 },
-  GeneProduct: { shape: 2, size: 24, fill: "#f8c7ad", stroke: "#a95430", priority: 55 },
-  UnitDefinition: { shape: 5, size: 20, fill: "#e8ecef", stroke: "#78838c", priority: 20 },
-  SpeciesReference: { shape: 0, size: 11, fill: "#e8edf0", stroke: "#8b9aa4", priority: 10 },
+/** Shape codes used by the viewer's point renderer. */
+const CIRCLE = 0;
+const SQUARE = 1;
+const TRIANGLE = 2;
+const DIAMOND = 3;
+const PENTAGON = 4;
+const HEXAGON = 5;
+
+interface NodeStyle {
+  shape: number;
+  size: number;
+  fill: string;
+  stroke: string;
+  priority: number;
+  strokeWidth?: number;
+}
+
+const FALLBACK_STYLE: NodeStyle = {
+  shape: PENTAGON,
+  size: 18,
+  fill: "#e6e2ed",
+  stroke: "#8a789e",
+  priority: 20,
+};
+
+/** Related objects share a palette, with a different silhouette within each family. */
+const STYLES: Record<string, NodeStyle> = {
+  SBMLDocument: { shape: HEXAGON, size: 38, fill: "#dae9e7", stroke: "#315d5a", priority: 25 },
+  Model: { shape: HEXAGON, size: 34, fill: "#bde4dc", stroke: "#26776c", priority: 30 },
+  ExternalModelDefinition: {
+    shape: HEXAGON,
+    size: 28,
+    fill: "#e4e5ef",
+    stroke: "#666391",
+    priority: 20,
+  },
+  Species: { shape: CIRCLE, size: 26, fill: "#dbead8", stroke: "#4b7853", priority: 90 },
+  QualitativeSpecies: { shape: CIRCLE, size: 26, fill: "#e4e9e1", stroke: "#657763", priority: 90 },
+  Reaction: { shape: SQUARE, size: 18, fill: "#91c3dc", stroke: "#2c5571", priority: 70 },
+  Transition: { shape: SQUARE, size: 18, fill: "#d3c3e6", stroke: "#674e84", priority: 70 },
+  Compartment: { shape: HEXAGON, size: 30, fill: "#d3e8f0", stroke: "#4b7892", priority: 45 },
+  Parameter: { shape: DIAMOND, size: 20, fill: "#fad8ad", stroke: "#925021", priority: 45 },
+  LocalParameter: { shape: SQUARE, size: 17, fill: "#fbe3c5", stroke: "#895426", priority: 30 },
+  KineticLaw: { shape: TRIANGLE, size: 22, fill: "#cce8f9", stroke: "#2b6f9c", priority: 50 },
+  FunctionDefinition: {
+    shape: PENTAGON,
+    size: 23,
+    fill: "#cdece8",
+    stroke: "#237971",
+    priority: 45,
+  },
+  AssignmentRule: {
+    shape: HEXAGON,
+    size: 24,
+    fill: "#e5d7fa",
+    stroke: "#6d43a1",
+    priority: 40,
+    strokeWidth: 2,
+  },
+  RateRule: {
+    shape: TRIANGLE,
+    size: 24,
+    fill: "#f0d9fa",
+    stroke: "#854d9b",
+    priority: 40,
+    strokeWidth: 2,
+  },
+  AlgebraicRule: {
+    shape: PENTAGON,
+    size: 24,
+    fill: "#dce1fa",
+    stroke: "#5357a3",
+    priority: 40,
+    strokeWidth: 2,
+  },
+  InitialAssignment: {
+    shape: SQUARE,
+    size: 22,
+    fill: "#cdece8",
+    stroke: "#237971",
+    priority: 35,
+  },
+  Constraint: { shape: PENTAGON, size: 24, fill: "#f8d6e5", stroke: "#9b3461", priority: 35 },
+  Event: { shape: HEXAGON, size: 27, fill: "#f8d7ce", stroke: "#a3453d", priority: 50 },
+  Trigger: { shape: TRIANGLE, size: 21, fill: "#f8d7ce", stroke: "#a3453d", priority: 40 },
+  Delay: { shape: CIRCLE, size: 18, fill: "#f8d7ce", stroke: "#a3453d", priority: 30 },
+  Priority: { shape: DIAMOND, size: 19, fill: "#f8d7ce", stroke: "#a3453d", priority: 30 },
+  EventAssignment: { shape: SQUARE, size: 22, fill: "#f8d7ce", stroke: "#a3453d", priority: 40 },
+  FunctionTerm: { shape: TRIANGLE, size: 20, fill: "#e4ddf2", stroke: "#63549a", priority: 30 },
+  DefaultTerm: { shape: HEXAGON, size: 18, fill: "#e4ddf2", stroke: "#63549a", priority: 30 },
+  GeneProduct: { shape: TRIANGLE, size: 24, fill: "#f8c7ad", stroke: "#a95430", priority: 55 },
+  UnitDefinition: { shape: HEXAGON, size: 20, fill: "#e8ecef", stroke: "#78838c", priority: 20 },
+  SpeciesReference: { shape: CIRCLE, size: 11, fill: "#e8edf0", stroke: "#7e8d97", priority: 10 },
   ModifierSpeciesReference: {
-    shape: 0,
+    shape: CIRCLE,
     size: 11,
     fill: "#e3e7f2",
-    stroke: "#8494b4",
+    stroke: "#7c8cac",
     priority: 10,
   },
-  ListOf: { shape: 1, size: 12, fill: "#edf0f2", stroke: "#98a3ab", priority: 5 },
+  ListOf: { shape: SQUARE, size: 12, fill: "#edf0f2", stroke: "#808b93", priority: 5 },
 };
 
 /** Explicit SBO terms distinguish molecular species without guessing from their labels. */
 const MOLECULES: Record<string, { shape: number; fill: string; stroke: string; dark: string }> = {
-  "SBO:0000247": { shape: 0, fill: "#e6efd8", stroke: "#51773e", dark: "#638b49" }, // simple chemical
-  "SBO:0000250": { shape: 3, fill: "#dcebd2", stroke: "#497446", dark: "#5b8b52" }, // RNA
-  "SBO:0000252": { shape: 5, fill: "#d0eee3", stroke: "#3b7964", dark: "#4f9279" }, // protein
+  "SBO:0000247": { shape: CIRCLE, fill: "#e6efd8", stroke: "#51773e", dark: "#638b49" }, // simple chemical
+  "SBO:0000250": { shape: DIAMOND, fill: "#dcebd2", stroke: "#497446", dark: "#5b8b52" }, // RNA
+  "SBO:0000252": { shape: HEXAGON, fill: "#d0eee3", stroke: "#3b7964", dark: "#4f9279" }, // protein
+};
+
+/** The same silhouettes in the legend's 20 × 20 viewbox. */
+export const GLYPH_OUTLINES: Readonly<Record<number, string>> = {
+  [CIRCLE]: "M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16Z",
+  [SQUARE]: "M3 3h14v14H3Z",
+  [TRIANGLE]: "M2 4h16l-8 14Z",
+  [DIAMOND]: "M10 1.5l7 8.5-7 8.5L3 10Z",
+  [PENTAGON]: "M10 2l7.6 5.5-2.9 9H5.3L2.4 7.5Z",
+  [HEXAGON]: "M6 3h8l4.2 7-4.2 7H6l-4.2-7Z",
 };
 
 export function nodeColors(
@@ -63,7 +140,7 @@ export function nodeColors(
   sbo?: string | null,
 ) {
   const molecule = type === "Species" && sbo ? MOLECULES[sbo] : undefined;
-  const style = molecule ?? STYLES[type] ?? { fill: "#e6e2ed", stroke: "#8a789e" };
+  const style = molecule ?? STYLES[type] ?? FALLBACK_STYLE;
   if (type === "Reaction")
     return theme === "dark"
       ? {
@@ -109,13 +186,7 @@ export function visualNode(
   external = false,
 ): NetworkNode {
   const type = element.sbmlType ?? "SBase";
-  const style = STYLES[type] ?? {
-    shape: 4,
-    size: 18,
-    fill: "#e6e2ed",
-    stroke: "#8a789e",
-    priority: 20,
-  };
+  const style = STYLES[type] ?? FALLBACK_STYLE;
   const actual = index.get(element.pk),
     owner = index.nodes.get(element.pk)?.model ?? (type === "Model" ? element.pk : null);
   const compartment = compartmentOf(index, actual);
@@ -142,7 +213,7 @@ export function visualNode(
     size: style.size,
     labelPriority: style.priority,
     ...nodeColors(type, reversible, theme, actual?.sbo),
-    strokeWidth: reversible ? 2.2 : 1.5,
+    strokeWidth: reversible ? 2.2 : (style.strokeWidth ?? 1.5),
   };
 }
 

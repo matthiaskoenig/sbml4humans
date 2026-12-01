@@ -63,6 +63,28 @@ test("filters all panels, preserves exploration and restores everything when cle
   await expect(canvas).toHaveAttribute("data-original", "yes");
 });
 
+test("reveals Details again when the same filtered result is activated", async ({ page }) => {
+  await page.goto(`${PATH}?filter=1&q=LacI%20protein`);
+  const input = page.getByTestId("search-input");
+  const hit = page.locator(
+    `[data-testid="global-search-result"][data-kind="element"][data-pk="${PX}"]`,
+  );
+  const details = page.getByTestId("workspace-collapse-details");
+  await input.click();
+  await hit.click();
+  await expect(page.getByTestId("inspector-id")).toHaveText("PX");
+  await details.click();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+
+  const selectedUrl = page.url();
+  await input.click();
+  await hit.click();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("inspector-id")).toHaveText("PX");
+  await expect(input).toBeFocused();
+  await expect(page).toHaveURL(selectedUrl);
+});
+
 test("filters numeric content, handles no matches and keeps the mode in a reloadable URL", async ({
   page,
 }) => {
@@ -85,7 +107,7 @@ test("filters numeric content, handles no matches and keeps the mode in a reload
   await expect(page.getByTestId("network-counts")).toHaveText("0 / 18 objects · 18 links");
   await page.getByTestId("search-filter-toggle").click();
   await expect(page.getByTestId("network-counts")).toHaveText("18 objects · 18 links");
-  await expect(page.getByTestId("equations-view").getByTestId("equation-row")).toHaveCount(27);
+  await expect(page.getByTestId("equations-view").getByTestId("equation-row")).toHaveCount(33);
 });
 
 test("updates an active filter when annotation text finishes resolving", async ({ page }) => {
@@ -111,7 +133,7 @@ test("updates an active filter when annotation text finishes resolving", async (
   release();
   await expect(page.getByTestId("workspace-tables").locator(`tr[data-pk="${PX}"]`)).toBeVisible();
   await expect(
-    page.getByTestId("equations-view").locator(`[data-equation-of="${PX}"]`),
+    page.getByTestId("equations-odeSystem").locator(`[data-equation-of="${PX}"]`),
   ).toBeVisible();
   await expect(page.getByTestId("search-input")).toHaveValue("Delayed ontology filter match");
 });

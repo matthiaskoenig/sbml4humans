@@ -12,6 +12,7 @@ import * as reader from "@/parsing/reader";
 import { ReportIndexKey, ValidationIndexKey } from "@/report/context";
 import { ReportIndex } from "@/report/index";
 import { ReportFilterKey, type ReportFilter } from "@/report/search-state";
+import { SimulationKey } from "@/report/simulation";
 import { router } from "@/router";
 
 import { loadReport } from "./fixtures";
@@ -24,7 +25,13 @@ vi.mock("@/parsing/reader", async (importOriginal) => ({
 const report = loadReport("repressilator");
 const repressilator = new ReportIndex(report);
 
-function mountView(index: ReportIndex, embedded = false, filter?: Ref<ReportFilter | null>) {
+function mountView(
+  index: ReportIndex,
+  embedded = false,
+  filter?: Ref<ReportFilter | null>,
+  valuesByPk?: Ref<Map<string, { time: number; value: number }>>,
+  initialEquationValuesByPk = ref(new Map<string, number>()),
+) {
   return mount(EquationsView, {
     props: { index, location: "./model.xml", embedded },
     global: {
@@ -32,6 +39,9 @@ function mountView(index: ReportIndex, embedded = false, filter?: Ref<ReportFilt
       provide: {
         [ReportIndexKey as symbol]: ref(index),
         [ReportFilterKey as symbol]: computed(() => filter?.value ?? null),
+        ...(valuesByPk
+          ? { [SimulationKey as symbol]: { valuesByPk, initialEquationValuesByPk } }
+          : {}),
       },
     },
   });
@@ -52,7 +62,10 @@ describe("EquationsView", () => {
     expect(wrapper.find("[data-testid=equations-unsupported]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=equations-tabs]").exists()).toBe(true);
     expect(wrapper.find('[data-testid="equations-group"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(true);
+    expect(
+      wrapper.get<HTMLInputElement>('[data-testid="equation-show-values"]').element.checked,
+    ).toBe(true);
     wrapper.unmount();
   });
 
@@ -77,6 +90,116 @@ describe("EquationsView", () => {
       "equations-odeSystem",
       "equations-odeInitial",
     ]);
+    wrapper.unmount();
+  });
+
+  it("shows initial rows after the ODEs and toggles their hints without an expansion plan", async () => {
+    await router.push({ path: "/examples/BIOMD0000000012" });
+    const px = "BIOMD0000000012/Species:PX";
+    const py = "BIOMD0000000012/Species:PY";
+    const y = "BIOMD0000000012/Species:Y";
+    const cell = "BIOMD0000000012/Compartment:cell";
+    const literal: OdeEquation = {
+      variable: px,
+      lhs: "PX",
+      lines: ["25"],
+      origin: "initial_value",
+    };
+    const initial: OdeEquation[] = [
+      literal,
+      { ...literal, lines: [String.raw`\htmlData{pk=${y}}{Y} + 2`], origin: "initial_assignment" },
+      { variable: y, lhs: "Y", lines: ["0"], origin: "initial_value" },
+      { variable: cell, lhs: "cell", lines: ["2"], origin: "initial_assignment" },
+      { variable: null, lhs: "n", lines: ["4"], origin: "initial_value" },
+    ];
+    const odeSystem = { ...report.odeSystem!, initial };
+    const wrapper = mountView(new ReportIndex({ ...report, odeSystem }), true);
+    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(true);
+    const sections = wrapper.findAll("section[data-testid^=equations-]");
+    expect(sections.slice(0, 2).map((section) => section.attributes("data-testid"))).toEqual([
+      "equations-odeSystem",
+      "equations-odeInitial",
+    ]);
+    const initialSection = sections[1]!;
+    expect(initialSection.findAll('[data-testid="equation-row"]')).toHaveLength(initial.length);
+    expect(initialSection.get('[data-testid="equation-lhs"]').text()).toContain("PX(0)");
+    const odeSection = sections[0]!;
+    expect(odeSection.find('[aria-label="Select PX"]').exists()).toBe(true);
+    const hint = (pk: string) =>
+      odeSection.get(`[data-equation-of="${pk}"] [data-testid="equation-initial-hint"]`).text();
+    expect(hint(px)).toMatch(/t₀\s*:=\s*Y\s*\+\s*2/);
+    expect(hint(y)).toMatch(/t₀\s*=\s*0/);
+    expect(hint(py)).toMatch(/t₀\s*not specified/);
+    const toggle = wrapper.get('button[aria-label="Show initial value hints"]');
+    expect(toggle.attributes("aria-pressed")).toBe("true");
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-pressed")).toBe("false");
+    expect(odeSection.find('[data-testid="equation-initial-hint"]').exists()).toBe(false);
+    expect(initialSection.findAll('[data-testid="equation-row"]')).toHaveLength(initial.length);
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-pressed")).toBe("true");
+    expect(hint(px)).toContain(":=");
+    wrapper.unmount();
+  });
+
+  it("updates verified equation values at the playback cursor", async () => {
+    await router.push({ path: "/examples/BIOMD0000000012", query: { view: "equations" } });
+    const px = "BIOMD0000000012/Species:PX";
+    const beta = "BIOMD0000000012/Parameter:beta";
+    const reaction = "BIOMD0000000012/Reaction:Reaction1";
+    const unknown = "BIOMD0000000012/Species:unknown";
+    const system = report.odeSystem!;
+    const index = new ReportIndex({
+      ...report,
+      odeSystem: {
+        ...system,
+        odes: [
+          ...(system.odes ?? []).map((row) =>
+            row.variable === px ? { ...row, origin: "rate_rule" as const } : row,
+          ),
+          { variable: unknown, lhs: "unknown", lines: ["0"], origin: "reactions" },
+        ],
+        initial: [{ variable: px, lhs: "PX", lines: ["25"], origin: "initial_value" }],
+      },
+    });
+    const valuesByPk = ref(
+      new Map([
+        [px, { time: 0.123456789, value: 1.23456789 }],
+        [beta, { time: 0.123456789, value: 0.000123456789 }],
+        [reaction, { time: 0.123456789, value: -7.654321 }],
+        [unknown, { time: 0.123456789, value: 5 }],
+      ]),
+    );
+    const initialValues = ref(new Map([[px, 12.3456]]));
+    const wrapper = mountView(index, false, undefined, valuesByPk, initialValues);
+    const liveValue = (section: string, pk: string) =>
+      wrapper
+        .get(`[data-testid="equations-${section}"] [data-equation-of="${pk}"]`)
+        .find('[data-testid="equation-live-value"]');
+    expect(liveValue("odeSystem", px).text()).toMatch(/PX\s*=\s*1.23/);
+    expect(liveValue("odeAssignments", beta).text()).toMatch(/beta\s*=\s*1.23e-4/);
+    expect(liveValue("reactionRates", reaction).text()).toMatch(/Reaction1\s*=\s*-7.65/);
+    expect(liveValue("odeSystem", unknown).exists()).toBe(false);
+    expect(liveValue("odeInitial", px).text()).toMatch(/PX\(0\)\s*=\s*12.35/);
+    expect(liveValue("odeSystem", px).attributes("title")).toBe(
+      "PX = 1.23456789 at t = 0.123456789",
+    );
+
+    valuesByPk.value.set(px, { time: 2.3456789, value: 98.7654321 });
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeSystem", px).text()).toMatch(/PX\s*=\s*98.77/);
+    expect(liveValue("odeInitial", px).text()).toMatch(/12.35/);
+    initialValues.value.set(px, 90);
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeInitial", px).text()).toMatch(/90.00/);
+    expect(liveValue("odeSystem", px).attributes("title")).toBe("PX = 98.7654321 at t = 2.3456789");
+    const odeRow = wrapper.get(`[data-testid="equations-odeSystem"] [data-equation-of="${px}"]`);
+    expect(odeRow.find('[data-testid="equation-initial-hint"]').exists()).toBe(false);
+
+    valuesByPk.value.set(px, { time: 3, value: NaN });
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeSystem", px).exists()).toBe(false);
+    expect(odeRow.find('[data-testid="equation-initial-hint"]').text()).toMatch(/t₀\s*=\s*25/);
     wrapper.unmount();
   });
 
@@ -328,7 +451,8 @@ describe("EquationsView", () => {
     const wrapper = mountView(new ReportIndex({ ...report, odeSystem }));
     const options = wrapper.get('[data-testid="equation-options-popover"]');
     expect(options.text()).toContain("This model exceeds the expansion limit.");
-    expect(options.find("input").exists()).toBe(false);
+    expect(options.find('[data-testid="equation-show-values"]').exists()).toBe(true);
+    expect(options.find('[data-testid^="equation-expand-"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

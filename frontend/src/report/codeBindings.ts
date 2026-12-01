@@ -5,6 +5,7 @@ export interface CodeReference {
   start: number;
   end: number;
   pk: string;
+  role?: "initial" | "derivative";
 }
 
 export interface CodeBindings {
@@ -50,8 +51,15 @@ function links(): CodeBindings {
   return { lines: new Map(), first: new Map() };
 }
 
-function add(references: CodeBindings, row: number, start: number, end: number, pk: string): void {
-  const ref = { start, end, pk };
+function add(
+  references: CodeBindings,
+  row: number,
+  start: number,
+  end: number,
+  pk: string,
+  role?: CodeReference["role"],
+): void {
+  const ref = role ? { start, end, pk, role } : { start, end, pk };
   const line = references.lines.get(row);
   if (line) line.push(ref);
   else references.lines.set(row, [ref]);
@@ -240,19 +248,28 @@ function executableBindings(
   );
   bindLocals(model, body, aliases, names);
   const references = links();
-  for (const { row, text } of body) {
+  for (const { row, text, scope } of body) {
+    const role = scope === "initial_values" ? "initial" : undefined;
     for (const hit of text.matchAll(IDENTIFIERS)) {
       const start = hit.index;
       const end = start + hit[0].length;
       if (text[start - 1] === "." || text[end] === ".") continue;
       const id = aliases.get(hit[0]);
       const pk = id && names.get(id);
-      if (pk) add(references, row, start, end, pk);
+      if (pk) add(references, row, start, end, pk, role);
     }
     for (const hit of text.matchAll(ARRAY_SLOT)) {
       const slot = (hit[1] === "p" ? slots.P : slots.X)[Number(hit[2]) - base];
       const pk = slot && names.get(slot.id);
-      if (pk) add(references, row, hit.index, hit.index + hit[0].length, pk);
+      if (pk)
+        add(
+          references,
+          row,
+          hit.index,
+          hit.index + hit[0].length,
+          pk,
+          hit[1] === "dx" ? "derivative" : role,
+        );
     }
     references.lines.get(row)?.sort((left, right) => left.start - right.start);
   }
@@ -293,6 +310,7 @@ function bindMath(
   end: number,
   symbols: SymbolNode,
   references: CodeBindings,
+  role: CodeReference["role"],
 ): void {
   const word = /[A-Za-z0-9_]/;
   for (let offset = start; offset < end; offset++) {
@@ -308,7 +326,7 @@ function bindMath(
       }
     }
     if (match) {
-      add(references, row, offset, match.end, match.pk);
+      add(references, row, offset, match.end, match.pk, role);
       offset = match.end - 1;
     }
   }
@@ -341,6 +359,7 @@ function documentBindings(
   const references = links();
   let block: "$" | "$$" | "align" | "" = "";
   let functions = false;
+  let initial = false;
   for (let row = firstTableRow; row < lines.length; row++) {
     const original = lines[row]!;
     const comment =
@@ -351,7 +370,13 @@ function documentBindings(
           : -1;
     const line = comment < 0 ? original : original.slice(0, comment);
     const heading = /^(?:\\subsection\{([^}]+)\}|== (.+)|### (.+))$/.exec(line);
-    if (heading) functions = /^function/i.test(heading[1] ?? heading[2] ?? heading[3] ?? "");
+    if (heading) {
+      functions = /^function/i.test(heading[1] ?? heading[2] ?? heading[3] ?? "");
+      initial = false;
+    }
+    if (line.startsWith("The initial assignments set the values at ")) initial = true;
+    if (line.startsWith("The assignment rules hold at every time ")) initial = false;
+    const role = initial ? "initial" : undefined;
     if (functions || /^\s*(?:%|\/\/)/.test(line)) continue;
     if (format === "latex" && /\\begin\{align\*?\}/.test(line)) {
       block = "align";
@@ -362,19 +387,19 @@ function documentBindings(
       continue;
     }
     if (block === "align") {
-      bindMath(line, row, 0, line.length, trie, references);
+      bindMath(line, row, 0, line.length, trie, references, role);
       continue;
     }
     let start = 0;
     for (const token of line.matchAll(/(?<!\\)\$\$?/g)) {
       if (block) {
         if (token[0] !== block) continue;
-        bindMath(line, row, start, token.index, trie, references);
+        bindMath(line, row, start, token.index, trie, references, role);
         block = "";
       } else block = token[0] as "$" | "$$";
       start = token.index + token[0].length;
     }
-    if (block) bindMath(line, row, start, line.length, trie, references);
+    if (block) bindMath(line, row, start, line.length, trie, references, role);
   }
   return references;
 }
@@ -437,9 +462,15 @@ function antimonyBindings(lines: readonly string[], model: Model, names: Names):
       continue;
     }
     if (!main) continue;
-    for (const match of text.matchAll(IDENTIFIERS)) {
-      const pk = names.get(match[0]);
-      if (pk) add(result, row, match.index, match.index + match[0].length, pk);
+    let offset = 0;
+    for (const statement of text.split(";")) {
+      const role = ASSIGNMENT.test(statement) ? "initial" : undefined;
+      for (const match of statement.matchAll(IDENTIFIERS)) {
+        const pk = names.get(match[0]);
+        const start = offset + match.index;
+        if (pk) add(result, row, start, start + match[0].length, pk, role);
+      }
+      offset += statement.length + 1;
     }
   }
   return result;

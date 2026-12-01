@@ -128,6 +128,29 @@ describe("SBML network projections", () => {
     expect(graph.nodes.some((n) => n.sbmlType === "Event")).toBe(true);
   });
 
+  it("packs distinct rule and parameter glyphs in both kinetic palettes", () => {
+    const cellCycle = new ReportIndex(loadReport("cell_cycle"));
+    const validation = new ReportIndex(loadReport("validation"));
+    const types = ["Parameter", "AssignmentRule", "RateRule", "AlgebraicRule"];
+    for (const theme of ["light", "dark"] as const) {
+      const glyphs = new Map<string, { shape: number; fill: string }>();
+      for (const index of [cellCycle, validation]) {
+        const graph = buildNetwork(index, index.mainModel, "kinetic", theme);
+        const scene = networkScene(graph, theme);
+        graph.nodes.forEach((node, i) => {
+          if (types.includes(node.sbmlType))
+            glyphs.set(node.sbmlType, {
+              shape: scene.shapes[i]!,
+              fill: scene.colors.subarray(i * 4, i * 4 + 4).join(","),
+            });
+        });
+      }
+      expect(glyphs.size).toBe(types.length);
+      expect(new Set([...glyphs.values()].map(({ shape }) => shape)).size).toBe(types.length);
+      expect(new Set([...glyphs.values()].map(({ fill }) => fill)).size).toBe(types.length);
+    }
+  });
+
   it("draws qualitative models without requiring core species or reactions", () => {
     const index = new ReportIndex(loadReport("qual_example"));
     const graph = buildNetwork(index, index.mainModel!, "base", "light");

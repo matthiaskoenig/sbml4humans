@@ -14,7 +14,7 @@ report("model.xml", "report.html")
 show("model.omex")
 ```
 
-The HTML contains the application, workers, WASM and original source. It opens directly through `file://` and supports offline exploration, validation and model exports. External annotation descriptions require an internet connection. Anyone with the HTML file can read its embedded model.
+The HTML contains the application, workers, WASM and original source. It opens directly through `file://` and supports offline exploration, validation and model exports. Supported ODE models also simulate offline with experimental table inputs, time-course playback and linked equation values. Experimental inputs do not modify the embedded source. External annotation descriptions require an internet connection. Anyone with the HTML file can read its embedded model.
 
 Supports SBML, CellML, gzip and COMBINE archives up to the browser source limits. Prefer OMEX for comp dependencies, or explicitly pass companion files with `report(..., companions=[...])`.
 

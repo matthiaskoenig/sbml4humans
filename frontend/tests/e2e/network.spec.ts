@@ -161,6 +161,37 @@ test("changes projections and styles without losing selection", async ({ page })
   await page.screenshot({ path: "test-results/network-dark.png" });
 });
 
+test("distinguishes kinetic node types in the legend in both themes", async ({ page }) => {
+  await page.goto("/examples/assignment%20(assignment.xml)?view=network&network=kinetic");
+  await expect(page.getByTestId("network-canvas").locator("canvas")).toBeVisible();
+  await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
+
+  const legend = page.getByTestId("network-legend");
+  const types = ["Parameter", "AssignmentRule", "RateRule", "InitialAssignment"];
+  const swatches = async () => {
+    const glyphs = types.map((type) => legend.getByText(type, { exact: true }).locator("path"));
+    return Promise.all(
+      glyphs.map(async (glyph) => ({
+        shape: await glyph.getAttribute("d"),
+        fill: await glyph.getAttribute("fill"),
+      })),
+    );
+  };
+  await expect(legend.getByText("Species", { exact: true })).toHaveCount(0);
+  const dark = await swatches();
+  expect(new Set(dark.map(({ shape }) => shape)).size).toBe(types.length);
+  expect(new Set(dark.map(({ fill }) => fill)).size).toBe(types.length);
+
+  await page.getByRole("combobox", { name: "network style", exact: true }).selectOption("light");
+  const light = await swatches();
+  expect(light.map(({ shape }) => shape)).toEqual(dark.map(({ shape }) => shape));
+  expect(light.map(({ fill }) => fill)).not.toEqual(dark.map(({ fill }) => fill));
+  expect(new Set(light.map(({ fill }) => fill)).size).toBe(types.length);
+
+  await page.getByTestId("network-canvas").press("n");
+  await expect(page.getByTestId("network-keyboard-object")).toContainText("Parameter");
+});
+
 test("keeps inspection available when WebGL cannot start", async ({ page }) => {
   await page.addInitScript({
     content: `
@@ -479,6 +510,67 @@ test("focuses declared relationships and reversibly folds the selected compartme
   expect(
     new URL(new URL(page.url()).hash.slice(1), "https://static.example").searchParams.get("pk"),
   ).toBe(species.pk);
+});
+
+test("reveals an object outside a scoped graph in one step", async ({ page }) => {
+  const parameter = "BIOMD0000000012/Parameter:eff";
+  await page.goto(`/examples/BIOMD0000000012?view=network&pk=${encodeURIComponent(species.pk)}`);
+  const canvas = page.getByTestId("network-canvas").locator("canvas");
+  await expect(canvas).toBeVisible();
+  const originalCanvas = await canvas.elementHandle();
+  await page.getByTestId("network-relationships").click();
+  await page
+    .getByTestId("network-relationship-action")
+    .and(page.locator('[data-mode="producers"]'))
+    .click();
+  await expect(page.getByTestId("network-scope")).toContainText("Producers of LacI protein");
+  await expect(page.getByTestId("network-status")).toHaveCount(0);
+
+  await search(page, "eff");
+  await page
+    .getByTestId("global-search-result")
+    .and(page.locator(`[data-kind="element"][data-pk=${JSON.stringify(parameter)}]`))
+    .click();
+  await expect(page.getByTestId("inspector-id")).toHaveText("eff");
+  await page.getByTestId("network-reveal").click();
+
+  await expect(page.getByTestId("network-kind")).toHaveValue("kinetic");
+  await expect(page.getByTestId("network-status")).toHaveCount(0);
+  await expect(page.getByTestId("network-scope")).toHaveCount(0);
+  await expect(page.getByTestId("network-selection-notice")).toHaveCount(0);
+  await expect(page.getByTestId("network-locate")).toBeEnabled();
+  await expect(page.getByTestId("inspector-id")).toHaveText("eff");
+  expect(await canvas.evaluate((current, original) => current === original, originalCanvas)).toBe(
+    true,
+  );
+});
+
+test("keeps browser shortcuts available while the graph has focus", async ({ page }) => {
+  await page.goto("/examples/BIOMD0000000012?view=network");
+  const stage = page.getByTestId("network-canvas");
+  await expect(stage.locator("canvas")).toBeVisible();
+  await expect(page.getByTestId("network-status")).toHaveCount(0);
+  await stage.evaluate((element) => {
+    element.ownerDocument.addEventListener("keydown", (event) => {
+      if (event.target !== element || ["Control", "Meta", "Alt", "Shift"].includes(event.key))
+        return;
+      element.setAttribute("data-key-prevented", String(event.defaultPrevented));
+    });
+  });
+  for (const [shortcut, prevented] of [
+    ["Control+f", false],
+    ["Control+-", false],
+    ["Meta+f", false],
+    ["Alt+f", false],
+    ["f", true],
+    ["+", true],
+    ["=", true],
+    ["-", true],
+  ] as const) {
+    await stage.evaluate((element) => element.removeAttribute("data-key-prevented"));
+    await stage.press(shortcut);
+    await expect(stage, shortcut).toHaveAttribute("data-key-prevented", String(prevented));
+  }
 });
 
 test("reveals a parameter in the smallest graph and supports keyboard pan and selection", async ({

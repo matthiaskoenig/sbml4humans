@@ -5,18 +5,20 @@ import { NetworkIcon, Settings2Icon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import type { Model } from "@/api/types";
+import type { Model, SbmlType } from "@/api/types";
 import SelectInput from "@/components/input/SelectInput.vue";
 import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import NetworkGroups from "@/components/network/NetworkGroups.vue";
 import NetworkMappings from "@/components/network/NetworkMappings.vue";
 import { useReadability } from "@/readability";
-import { conceptEntry } from "@/report/glossary";
+import { conceptEntry, typeEntry } from "@/report/glossary";
 import type { ReportIndex } from "@/report/index";
 import {
+  KINETIC_TYPES,
   networkScene,
   projectionForSelection,
   type NetworkKind,
+  type NetworkNode,
   type NetworkTheme,
   type NetworkProjection,
 } from "@/report/network";
@@ -30,9 +32,14 @@ import {
 } from "@/report/network-cofactors";
 import { graphData } from "@/report/network-data";
 import { mappedNetworkStyle } from "@/report/network-mappings";
+import {
+  bindSimulationSizing,
+  simulationFrameSizing,
+  type NetworkSizing,
+} from "@/report/network-simulation";
 import { useNetworkWorkspace } from "@/report/network-workspace";
 import type { NeighborhoodMode, NetworkGroup, NetworkNeighborhood } from "@/report/network-scope";
-import { nodeColors, participationStyle } from "@/report/network-style";
+import { GLYPH_OUTLINES, nodeColors, participationStyle } from "@/report/network-style";
 import {
   networkInput,
   encodeNetworkInput,
@@ -49,6 +56,7 @@ import {
 } from "@/report/network-metadata";
 import { matches as matchesReport, normalizeQuery } from "@/report/search";
 import { useReportFilter } from "@/report/search-state";
+import { useSimulation } from "@/report/simulation";
 import { useReportView } from "@/report/view";
 import { useTheme } from "@/theme";
 
@@ -63,6 +71,7 @@ const view = useReportView(),
   router = useRouter();
 const navigation = usePanelNavigation();
 const workspace = useNetworkWorkspace();
+const simulation = useSimulation();
 const headerTarget = computed(() => (props.embedded ? (navigation?.target.value ?? null) : null));
 const container = ref<HTMLElement | null>(null);
 const settings = ref<HTMLElement | null>(null);
@@ -122,10 +131,6 @@ const swatch = (color: readonly number[]) =>
     .slice(0, 3)
     .map((value) => Math.round(value * 255))
     .join(" ")})`;
-const glyphSwatch = (type: string) => {
-  const { color, strokeColor } = nodeColors(type, false, theme.value);
-  return { backgroundColor: swatch(color), borderColor: swatch(strokeColor) };
-};
 const edgeSwatch = (kind: string) => swatch(participationStyle(kind, theme.value).color);
 const status = ref("loading"),
   error = ref(""),
@@ -139,7 +144,49 @@ const projection = shallowRef<NetworkProjection>({
   edges: [],
   unresolved: [],
 });
+const mappedSizing = shallowRef<NetworkSizing | null>(null);
+const simulationBindings = computed(() => {
+  if (!simulation || simulation.index.value !== props.index || !props.model) return null;
+  const nodeSizes = simulation.mapNodeSizes.value;
+  const edgeWidths = simulation.mapEdgeWidths.value;
+  const result = simulation.result.value;
+  if (!result || (!nodeSizes && !edgeWidths)) return null;
+  return bindSimulationSizing(projection.value, props.index, props.model.pk, result.series, {
+    nodeSizes,
+    edgeWidths,
+  });
+});
+const renderedSizing = computed(() => {
+  const base = mappedSizing.value;
+  const bindings = simulationBindings.value;
+  return base && bindings && simulation
+    ? simulationFrameSizing(base, bindings, simulation.frameIndex.value)
+    : base;
+});
 const nodes = computed(() => projection.value.nodes);
+const legendGlyphs = computed(() => {
+  const glyphs = new Map<string, NetworkNode>();
+  for (const node of nodes.value)
+    if ((kind.value !== "all" || KINETIC_TYPES.has(node.sbmlType)) && !glyphs.has(node.sbmlType))
+      glyphs.set(node.sbmlType, node);
+  return [...glyphs].map(([type, node]) => {
+    const { color, strokeColor } = nodeColors(
+      type,
+      node.element?.sbmlType === "Reaction" && node.element.reversible === true,
+      theme.value,
+      node.element?.sbo,
+    );
+    return {
+      type,
+      label: typeEntry(type as SbmlType)?.label ?? type,
+      outline: GLYPH_OUTLINES[node.shape ?? 0],
+      fill: swatch(color),
+      stroke: swatch(strokeColor),
+      strokeWidth: node.strokeWidth,
+    };
+  });
+});
+const legendEdges = computed(() => new Set(projection.value.edges.map((edge) => edge.kind)));
 const byId = computed(() => {
   const index = new Map(nodes.value.map((node) => [node.id, node]));
   for (const node of nodes.value)
@@ -150,6 +197,9 @@ const byEdge = computed(() => new Map(projection.value.edges.map((edge, i) => [e
 const keyboardNode = computed(() =>
   keyboardId.value ? byId.value.get(keyboardId.value) : undefined,
 );
+function nodeCaption(node: NetworkNode, label = node.name || node.label): string {
+  return label && label !== node.sbmlType ? `${node.sbmlType} · ${label}` : node.sbmlType;
+}
 const filteredGraph = computed(() => {
   const filter = reportFilter.value;
   if (filter === null) return null;
@@ -301,8 +351,8 @@ let sceneReady = false;
 let pendingStyles = false;
 let palettes: { light: Palette; dark: Palette } | null = null;
 let basePrepared: PreparedNetwork | null = null;
-let baseline: Pick<Scene, "sizes" | "linkWidths"> | null = null;
-let locateAfterBuild: string | null = null;
+let baseline: NetworkSizing | null = null;
+let locateAfterBuild: { pk: string; preserveZoomIn?: NetworkKind } | null = null;
 let positionKey: string | null = null;
 let originalPositions: Float32Array | null = null;
 const adjusted = new Map<string, [number, number]>();
@@ -412,17 +462,23 @@ function resetScope(): void {
 function revealSelection(): void {
   const pk = selected.value;
   if (!pk) return;
-  locateAfterBuild = pk;
-  navigation?.open();
-  if (scopeActive.value) {
-    resetScope();
-    return;
-  }
+  const current = kind.value;
   const target = projectionForSelection(props.index, props.model, pk);
-  if (target === kind.value) {
-    if (kind.value !== "all") void view.setNetwork("all");
-    else locateAfterBuild = null;
-  } else void view.setNetwork(target);
+  const scoped = scopeActive.value;
+  const keepProjection =
+    scoped &&
+    (current === target || current === "all" || (current === "kinetic" && target === "base"));
+  locateAfterBuild = { pk, ...(keepProjection ? { preserveZoomIn: current } : {}) };
+  navigation?.open();
+  if (scoped) {
+    neighborhood.value = null;
+    collapsed.value = new Set();
+  }
+  // Clear the scope before the projection watcher prepares the replacement graph.
+  if (keepProjection) rebuild();
+  else if (target !== current) void view.setNetwork(target);
+  else if (current !== "all") void view.setNetwork("all");
+  else locateAfterBuild = null;
 }
 
 async function navigateGraph(anchor?: string): Promise<void> {
@@ -450,6 +506,12 @@ function keyGraph(event: KeyboardEvent): void {
     if (event.shiftKey) {
       if (selectedAnchor.value) viewer.move(selectedAnchor.value, x * 8, y * 8);
     } else viewer.pan(x * 40, y * 40);
+  } else if (event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    viewer.fit();
+  } else if (event.key === "+" || event.key === "=" || event.key === "-") {
+    event.preventDefault();
+    viewer.zoom(event.key === "-" ? 0.8 : 1.25);
   } else if (event.key === "n" || event.key === "p") {
     const list = filteredGraph.value?.matches ?? nodes.value;
     if (!list.length) return;
@@ -506,6 +568,25 @@ function publishGraph(): void {
   if (edge && !byEdge.value.has(edge)) workspace.selectedEdge.value = null;
 }
 
+function setMappedSizing({ sizes, linkWidths }: NetworkSizing): void {
+  const previous = mappedSizing.value;
+  if (previous?.sizes !== sizes || previous.linkWidths !== linkWidths)
+    mappedSizing.value = { sizes, linkWidths };
+}
+
+function applySizing(): void {
+  const styles = renderedSizing.value;
+  if (!viewer || !scene.value || !styles) return;
+  const sizes = styles.sizes !== scene.value.sizes ? styles.sizes : undefined;
+  const widths = styles.linkWidths !== scene.value.linkWidths ? styles.linkWidths : undefined;
+  if (!sizes && !widths) return;
+  if (!sceneReady) {
+    pendingStyles = true;
+    return;
+  }
+  viewer.updateStyles({ ...(sizes ? { sizes } : {}), ...(widths ? { linkWidths: widths } : {}) });
+}
+
 function applyMapping(): void {
   if (!viewer || !scene.value || !palettes || !baseline) return;
   if (!sceneReady) {
@@ -526,10 +607,7 @@ function applyMapping(): void {
     palette.background !== scene.value.background
   )
     viewer.updatePalette({ ...palette, colors: styles.colors, linkColors: styles.linkColors });
-  const sizes = styles.sizes !== scene.value.sizes ? styles.sizes : undefined;
-  const widths = styles.linkWidths !== scene.value.linkWidths ? styles.linkWidths : undefined;
-  if (sizes || widths)
-    viewer.updateStyles({ ...(sizes ? { sizes } : {}), ...(widths ? { linkWidths: widths } : {}) });
+  setMappedSizing(styles);
   if (workspace) workspace.legends.value = mapped?.legends ?? [];
 }
 
@@ -559,6 +637,7 @@ function drawGraph(fit: boolean): void {
   if (!packet.ids.length) {
     viewer.clear();
     scene.value = null;
+    mappedSizing.value = null;
     status.value = "empty";
     if (workspace) workspace.loading.value = false;
     return;
@@ -601,6 +680,8 @@ function drawGraph(fit: boolean): void {
     Object.assign(packet, mapped.styles);
     workspace.legends.value = mapped.legends;
   }
+  setMappedSizing(packet);
+  Object.assign(packet, renderedSizing.value);
   packet.labels = graphLabels.value;
   if (adjusted.size)
     packet.ids.forEach((id, i) => {
@@ -664,6 +745,7 @@ function rebuild(): void {
   basePrepared = null;
   palettes = null;
   baseline = null;
+  mappedSizing.value = null;
   clearPublishedGraph();
   if (workspace) workspace.loading.value = true;
   error.value = "";
@@ -713,7 +795,7 @@ function rebuild(): void {
         const nextKey = JSON.stringify([prepared.projection.scope, layout.value, spacing.value]);
         if (positionKey !== nextKey) adjusted.clear();
         positionKey = nextKey;
-        drawGraph(true);
+        drawGraph(locateAfterBuild?.preserveZoomIn !== kind.value);
       };
       worker.onerror = () => {
         if (worker !== activeWorker) return;
@@ -767,7 +849,11 @@ onMounted(async () => {
     selectionStyle: graphSelectionStyle(),
     onSelect: selectEntity,
     onHover: (label, id) => {
-      hover.value = label;
+      const node = id ? byId.value.get(id) : undefined;
+      hover.value =
+        node && [node.label, node.name, resolvedNodeLabel(node, metadata.value)].includes(label)
+          ? nodeCaption(node, label)
+          : label;
       hoveredEntity.value = id ?? null;
     },
     onVisible: (ids) => {
@@ -776,14 +862,17 @@ onMounted(async () => {
     onStatus: (next, cause) => {
       status.value = next;
       sceneReady = next === "ready";
-      if (sceneReady && pendingStyles) applyMapping();
+      if (sceneReady && pendingStyles) {
+        applyMapping();
+        applySizing();
+      }
       if (workspace) workspace.loading.value = next === "loading";
       if (next === "failed") {
         error.value = cause instanceof Error ? cause.message : "WebGL2 could not start.";
         clearPublishedGraph();
       }
       if (next === "ready" && locateAfterBuild) {
-        if (selected.value !== locateAfterBuild) {
+        if (selected.value !== locateAfterBuild.pk) {
           locateAfterBuild = null;
         } else if (selectedAnchor.value) {
           locateAfterBuild = null;
@@ -843,6 +932,7 @@ watch([graphLabels, labels], () => {
   }
 });
 watch([theme, () => workspace?.mappings.value], applyMapping, { deep: true });
+watch(renderedSizing, applySizing);
 onBeforeUnmount(() => {
   clearTimeout(workerTimer);
   pendingNetwork = null;
@@ -1237,9 +1327,6 @@ onBeforeUnmount(() => {
         @keydown="keyGraph"
         @blur="keyboardId = null"
         @pointerdown.capture="container?.focus({ preventScroll: true })"
-        @keydown.f.prevent="viewer?.fit()"
-        @keydown.+.prevent="viewer?.zoom(1.25)"
-        @keydown.-.prevent="viewer?.zoom(0.8)"
       >
         <p
           v-if="status === 'empty'"
@@ -1281,7 +1368,7 @@ onBeforeUnmount(() => {
         class="pointer-events-none absolute bottom-3 left-3 max-w-[80%] truncate rounded border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-800 shadow-sm"
         data-testid="network-keyboard-object"
       >
-        {{ keyboardNode.name || keyboardNode.label }} · Enter to inspect
+        {{ nodeCaption(keyboardNode) }} · Enter to inspect
       </p>
       <p
         v-else-if="hover"
@@ -1295,24 +1382,27 @@ onBeforeUnmount(() => {
       class="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-gray-200 px-4 py-1.5 text-xs text-gray-500"
       data-testid="network-legend"
     >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 rounded-full border" :style="glyphSwatch('Species')" />Species</span
-      >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 border" :style="glyphSwatch('Reaction')" />Reaction</span
-      >
-      <span class="inline-flex items-center gap-1.5"
-        ><i class="size-2.5 rotate-45 border" :style="glyphSwatch('Parameter')" />Parameter</span
-      >
-      <span class="inline-flex items-center gap-1.5">
+      <span v-for="glyph in legendGlyphs" :key="glyph.type" class="inline-flex items-center gap-1">
+        <svg aria-hidden="true" class="size-4 shrink-0" viewBox="0 0 20 20">
+          <path
+            :d="glyph.outline"
+            :fill="glyph.fill"
+            :stroke="glyph.stroke"
+            :stroke-width="glyph.strokeWidth"
+            stroke-linejoin="round"
+          />
+        </svg>
+        {{ glyph.label }}
+      </span>
+      <span v-if="legendEdges.has('activator')" class="inline-flex items-center gap-1.5">
         <i class="size-2.5 rotate-45" :style="{ backgroundColor: edgeSwatch('activator') }" />
         Activation
       </span>
-      <span class="inline-flex items-center gap-1.5">
+      <span v-if="legendEdges.has('inhibitor')" class="inline-flex items-center gap-1.5">
         <i class="h-2.5 w-0.5" :style="{ backgroundColor: edgeSwatch('inhibitor') }" />
         Inhibition
       </span>
-      <span class="inline-flex items-center gap-1.5">
+      <span v-if="legendEdges.has('modifier')" class="inline-flex items-center gap-1.5">
         <i
           class="size-2.5 rounded-full border-2"
           :style="{ borderColor: edgeSwatch('modifier') }"

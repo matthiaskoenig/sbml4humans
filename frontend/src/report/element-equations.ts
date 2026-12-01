@@ -1,6 +1,7 @@
 import type { Math } from "@/api/types";
 import { conceptEntry, typeEntry } from "@/report/glossary";
 import type { EquationOf, ReportIndex } from "@/report/index";
+import { equationLhs } from "@/report/initial-values";
 
 /** Keep source rules and kinetic laws tied to the equations of their actual target/owner. */
 export function equationsFor(index: ReportIndex, pk: string): EquationOf[] {
@@ -68,7 +69,7 @@ export function elementFormulas(index: ReportIndex, pk: string): ElementFormula[
   const result: ElementFormula[] = rows.map((definition, i) => ({
     key: `${definition.section}:${definition.position}:${i}`,
     label: conceptEntry(CONCEPTS[definition.section])?.label ?? definition.section,
-    latex: `${definition.equation.lhs} = ${definition.equation.lines.join(" ")}`,
+    latex: `${equationLhs(definition.equation)} = ${definition.equation.lines.join(" ")}`,
     math: math ?? undefined,
     source: definition.equation.variable ?? pk,
     definition,

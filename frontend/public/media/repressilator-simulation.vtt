@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.800
+Open the Repressilator. Its ODE preview runs automatically in the browser.
+
+00:00:01.800 --> 00:00:03.865
+Set End to 200 minutes and press Enter to inspect the oscillations.
+
+00:00:03.865 --> 00:00:05.517
+Select LacI protein, PX. Selection highlights its network node, table row and equations.
+
+00:00:05.517 --> 00:00:07.695
+Change the initial amount from 0 to 10. The experiment reruns; the source value stays 0.
+
+00:00:07.695 --> 00:00:09.838
+Show the three protein curves and map state values and reaction rates onto the network.
+
+00:00:09.838 --> 00:00:16.504
+Play the time course. The cursor, live equations and network mappings follow model time.

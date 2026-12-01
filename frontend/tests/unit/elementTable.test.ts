@@ -23,6 +23,8 @@ import { ROW_ISSUE_NAME_LIMIT } from "@/report/validation";
 import { ValidationIndex } from "@/report/validationIndex";
 import { elementLabel } from "@/report/label";
 import { router } from "@/router";
+import { SimulationKey } from "@/report/simulation";
+import type { SimulationControl } from "@/simulation/types";
 
 import { loadReport, loadValidation, withIssues } from "./fixtures";
 import { helpKeyOf } from "./help";
@@ -107,6 +109,84 @@ describe("ElementTable", () => {
     expect(link.exists()).toBe(true);
     expect(link.text()).toBe(species[0]!.compartment);
     expect(table.findAll("thead th").map((th) => th.text())).toContain("compartment");
+  });
+
+  it("keeps authored defaults separate from experimental inputs and calculated values", async () => {
+    await router.push("/examples/BIOMD0000000012");
+    const model = index.mainModel!.id!;
+    const parameters = index.byType(model).get("Parameter") as Parameter[];
+    const rows = [
+      { ...parameters[0]!, value: 12 },
+      { ...parameters[1]!, value: 42 },
+    ];
+    const controlsByPk = ref(
+      new Map<string, SimulationControl>(
+        rows.map((row, i) => [
+          row.pk,
+          {
+            id: row.id!,
+            label: row.id!,
+            value: i === 0 ? row.value : null,
+            editable: i === 0,
+            kind: "parameter",
+          },
+        ]),
+      ),
+    );
+    const simulation = {
+      opened: ref(true),
+      controlsByPk,
+      seriesByPk: ref(new Map()),
+      overrides: ref({}),
+      scanProgress: ref(null),
+      valuesByPk: ref(new Map([[rows[1]!.pk, { value: 21, time: 0 }]])),
+      initialValuesByPk: ref(new Map()),
+      defaultValuesByPk: ref(new Map()),
+    };
+    const table = (wrapper = mount(ElementTable, {
+      props: { type: "Parameter", model, rows, compact: true },
+      global: {
+        plugins: [router],
+        directives: { tooltip: vTooltip },
+        provide: {
+          [ReportIndexKey as symbol]: ref(index),
+          [ValidationIndexKey as symbol]: ref(null),
+          [SimulationKey as symbol]: simulation,
+        },
+      },
+    }));
+    const valueColumn = table
+      .findAll("thead th")
+      .findIndex((th) => th.attributes("aria-label") === "value");
+    const body = table.findAll("tbody tr[data-pk]");
+    expect(body[0]!.get<HTMLInputElement>('[data-testid="simulation-input"]').element.value).toBe(
+      "12",
+    );
+    expect(body[0]!.findAll("td")[valueColumn]!.text()).toBe("12");
+    expect(body[1]!.findAll("td")[valueColumn]!.text()).toBe("42");
+    expect(body[1]!.get('[data-testid="simulation-computed-value"]').text()).toBe("21");
+    expect(body[1]!.find('[data-testid="simulation-scan-open"]').exists()).toBe(false);
+
+    controlsByPk.value.set(rows[1]!.pk, {
+      ...controlsByPk.value.get(rows[1]!.pk)!,
+      editable: true,
+      value: 42,
+    });
+    await table.vm.$nextTick();
+    expect(table.find('th[aria-label="value"]').exists()).toBe(true);
+    expect(table.findAll('[data-testid="simulation-input"]')).toHaveLength(2);
+
+    const inputHeader = table.get('th[aria-label="Simulation input"]');
+    await inputHeader.get('[data-testid="sort-button"]').trigger("click");
+    expect(inputHeader.attributes("aria-sort")).toBe("ascending");
+    expect(table.findAll("tbody tr[data-pk]").map((row) => row.attributes("data-pk"))).toEqual(
+      rows.map((row) => row.pk),
+    );
+    simulation.overrides.value = { [rows[0]!.id!]: 100 };
+    await table.vm.$nextTick();
+    expect(table.findAll("tbody tr[data-pk]").map((row) => row.attributes("data-pk"))).toEqual(
+      [...rows].reverse().map((row) => row.pk),
+    );
   });
 
   it("explains the attribute of every column from its header, without sorting the table", async () => {

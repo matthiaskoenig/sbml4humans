@@ -335,7 +335,7 @@ The report shows the elements of a model in one table per type, the compartments
 
 The differential, algebraic and delayed equations of the model.
 
-A dynamical SBML model describes differential equations, possibly with algebraic constraints and mathematical delays, but it is not written as one system: the equations follow from the reactions, the rules, the events and the units of the model. The view "equations" shows this system as it would be printed in a paper, from the definitions to the system: the [function definitions](#function-definitions), the [assignment rules](#assignment-rules), the [reaction rates](#reaction-rates), the [ODE system](#ode-system) of the states, the [algebraic rules](#algebraic-rules), the [initial assignments](#initial-assignments) and the [events](#events).
+A dynamical SBML model describes differential equations, possibly with algebraic constraints and mathematical delays, but it is not written as one system: the equations follow from the reactions, the rules, the events and the units of the model. The view "equations" shows this system as it would be printed in a paper, from the definitions to the system: the [function definitions](#function-definitions), the [assignment rules](#assignment-rules), the [reaction rates](#reaction-rates), the [ODE system](#ode-system) of the states, the [algebraic rules](#algebraic-rules), the [initial values and assignments](#initial-values-and-assignments) and the [events](#events).
 
 Every symbol of an equation stands for an element of the model: a click on it opens the element in the inspector, and the inspector of a species, a reaction, a parameter or a compartment shows the equation of the element with a link to it in the view. The symbols are written from the identifiers, a subscript after an underscore and a greek letter where an identifier is one, `tau_mRNA` as τ with the subscript mRNA; the rate of a reaction is `v` with the identifier of the reaction as subscript.
 
@@ -383,11 +383,15 @@ The functions the math of the model calls.
 
 A function definition names a formula of its arguments, which every other math of the model can call like a function of the math itself. Its arguments are its own symbols, they stand for no element of the model.
 
-## initial assignments
+## initial values and assignments
 
-The values at the start which are given by a formula.
+Declared initial state values and formulas evaluated at time zero.
 
-The value of a quantity at the start, at time zero, is its value in the file, unless an initial assignment gives it by a formula or an assignment rule gives it at every time. The list holds the initial assignments and the initial values which convert between amount and concentration, the initial amount of a species in concentration divided by the size of its compartment and the reverse; a value which is a number stands in the tables.
+The initial conditions include declared numeric values of ODE state variables and InitialAssignments, including assignments to quantities that are not states. An InitialAssignment takes precedence over a declared value. Missing initial values are not interpreted as zero.
+
+Amount and concentration conversions remain formulas. A concentration initialized by an amount is divided by the compartment's initial size; an amount initialized by a concentration is multiplied by it. Assignment rules can determine the initial size. The expressions shown here are evaluated in the model's initialization context, rather than at an arbitrary simulation time.
+
+Compact value hints beside the ODEs refer to these initial conditions. A formula is an initial expression, not a numerically evaluated result. Events triggered at time zero may subsequently change the initialized values. The equations view does not run a simulation.
 
 ## events
 

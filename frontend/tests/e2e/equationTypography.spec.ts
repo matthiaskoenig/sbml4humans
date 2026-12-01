@@ -18,7 +18,7 @@ test("shows comp prefixes clearly and keeps flattened identifiers and linked sel
   await expectReport(page);
   await expect(page.getByTestId("inspector-id")).toHaveText("LI__icg");
   const equations = page.getByTestId("equations-view");
-  const row = equations.locator(`[data-equation-of="${pk}"]`);
+  const row = equations.getByTestId("equations-odeSystem").locator(`[data-equation-of="${pk}"]`);
   await expect(row).toBeInViewport();
   await expect(row.getByTestId("equation-lhs")).toContainText("LI:icg");
   await expect(row.getByTestId("equation-rhs")).toContainText("LI:ICGIM");
@@ -55,7 +55,9 @@ test("renders multiline ODEs and assignment rules without a visible alignment ma
   );
   await expectReport(page);
   const equations = page.getByTestId("equations-view");
-  const ode = equations.locator('[data-equation-of="icg_body/Species:Car_icg"]');
+  const ode = equations
+    .getByTestId("equations-odeSystem")
+    .locator('[data-equation-of="icg_body/Species:Car_icg"]');
   const rhs = ode.getByTestId("equation-rhs");
   await expect(rhs.locator(".mtable")).toBeVisible();
   await expect(rhs).not.toContainText("[t]");
@@ -75,7 +77,7 @@ test("formats flattened child math in a hierarchical model without inventing lin
     `/examples/icg_model?entry=${encodeURIComponent("./models/icg_body.xml")}&pk=${encodeURIComponent(pk)}`,
   );
   await expectReport(page);
-  const row = page.getByTestId("equations-view").locator(`[data-equation-of="${pk}"]`);
+  const row = page.getByTestId("equations-odeSystem").locator(`[data-equation-of="${pk}"]`);
   await expect(row).toBeInViewport();
   await expect(row.getByTestId("equation-rhs")).toContainText("LI:ICGIM");
   await expect(row.locator('[data-pk*="LI__"]')).toHaveCount(0);

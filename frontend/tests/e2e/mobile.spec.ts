@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "./test";
 
-import { openExample } from "./helpers";
+import { openExample, search } from "./helpers";
+
+test.use({
+  launchOptions: {
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  },
+});
 
 const REPRESSILATOR = "BIOMD0000000012 (BIOMD0000000012_urn.xml)";
 
@@ -125,6 +131,24 @@ test.describe("the report page of a phone", () => {
     await page.getByTestId("bar-model").click();
     await expect(page.getByTestId("inspector-id")).toHaveText("BIOMD0000000012");
   });
+});
+
+test("keeps the original network mounted while searching and clearing", async ({ page }) => {
+  await page.goto("/examples/BIOMD0000000012");
+  const canvas = page.getByTestId("network-canvas").locator("canvas");
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("network-status")).toHaveCount(0, { timeout: 30_000 });
+  await canvas.evaluate((element) => element.setAttribute("data-original", "yes"));
+
+  await search(page, "LacI protein", { dismissSuggestions: true });
+  await expect(page.getByTestId("tables")).toBeVisible();
+  await expect(canvas).toBeHidden();
+  await expect(canvas).toHaveAttribute("data-original", "yes");
+
+  await page.getByTestId("search-clear").click();
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute("data-original", "yes");
+  await expect(page.getByTestId("tables")).toBeHidden();
 });
 
 test.describe("the tables of a phone", () => {

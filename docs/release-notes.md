@@ -2,6 +2,31 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.17.0
+
+### Browser ODE simulation
+
+- Simulate supported ODE models locally with `sbmlsim-core` and CVODE. A 0–10 model-time preview starts automatically below Details. The static application and standalone reports need no hosted API.
+- Adjust parameters and initial conditions from compact table inputs. Changes rerun automatically while preserving the original model and its default values. Calculated quantities update with the experiment.
+- Plot state time courses on linear or logarithmic axes, choose visible variables from tables or the legend, and compare sequential parameter scans. Play, scrub, loop and change playback speed; optionally map state values to node sizes and reaction rates to edge widths.
+- Show a compact green sync indicator and keep integration timings and status behind Info without resizing the plot. Enter in a time field reruns the experiment. Source, worker, memory and output budgets remain bounded.
+- Separate the 100 MiB archive admission budget from the selected SBML document's 32 MiB simulation budget, allowing the released Apixaban archive to simulate. Disable simulation controls when the selected model has no ODEs.
+
+### Linked equations and graph exploration
+
+- Distinguish kinetic graph object types with coordinated colors and silhouettes. Add ODE initial values and assignments, with source-correct initialization hints.
+- Show live values beside verified Math and Code symbols. Initialization readouts update after experimental changes and keep the correct amount/concentration units. Code downloads retain the original source.
+- Add a remembered Show values option in Equations to hide numerical readouts and initial hints while simulation continues. Improve the time cursor's visibility in both themes.
+- Keep mobile graph positions and camera state while searching, reveal repeated search results again, and reveal scoped graph objects in one action. Preserve browser find and zoom shortcuts when the graph has focus.
+
+### Workspace and first-use guidance
+
+- Add independent 50–200% content zoom for Details, Tables, Equations and Simulation. Move panels into synchronized windows and restore the same view when a window closes. Virtual scrolling, plot pointers and symbol inspectors account for zoom and window geometry.
+- Keep the model opener beside a manual-play Repressilator walkthrough on the landing page. Add captions, written steps, keyboard source tabs and an accessible URL input. The video loads only on play and is omitted from offline reports.
+- Add a short, non-repeating simulation GIF to the README and documentation, plus a reproducible recorder for the actual browser workflow. Update documentation and in-app help for simulation, live values and panel controls.
+
+The Python report helper retains zero runtime dependencies. Simulation in this release focuses on ordinary differential systems and internal composition; unsupported simulation systems retain their report and an explanation.
+
 ## 0.16.2
 
 ### Help and specification accuracy

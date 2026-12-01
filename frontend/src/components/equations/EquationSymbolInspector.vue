@@ -2,16 +2,22 @@
 import { ArrowDownRightIcon, ChevronRightIcon, XIcon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import TypeMark from "@/components/misc/TypeMark.vue";
 import UnitsView from "@/components/misc/UnitsView.vue";
 import { equationDependencies, equationSymbol, symbolFacts } from "@/report/equation-symbols";
 import type { EquationOf, ReportIndex } from "@/report/index";
+import { initialExpressionLatex, initialValueFor } from "@/report/initial-values";
 import { useInspectionNavigation } from "@/report/inspection-navigation";
 import { elementLabel } from "@/report/label";
+import { renderLatex } from "@/report/latex";
 
 const props = defineProps<{ host: HTMLElement | null; index: ReportIndex | null }>();
 const emit = defineEmits<{ select: [pk: string] }>();
 const navigate = useInspectionNavigation();
+const navigation = usePanelNavigation();
+const zoom = computed(() => navigation?.zoom?.value ?? 1);
+const gap = 5;
 const id = `equation-symbol-${useId()}`;
 const card = ref<HTMLElement | null>(null);
 const anchor = shallowRef<HTMLElement | null>(null);
@@ -20,6 +26,21 @@ const trace = ref(false);
 const pk = computed(() => path.value.at(-1));
 const element = computed(() => (pk.value ? props.index?.get(pk.value) : undefined));
 const facts = computed(() => (element.value ? symbolFacts(element.value) : []));
+const initial = computed(() => initialValueFor(props.index?.odeSystem ?? null, pk.value));
+const initialLabel = computed(() => {
+  if (initial.value?.kind === "literal") return "Declared initial value";
+  if (initial.value?.kind === "expression") {
+    return initial.value.equation.origin === "initial_assignment"
+      ? "Initial assignment"
+      : "Initial value conversion";
+  }
+  return "Initial value";
+});
+const initialHtml = computed(() => {
+  if (initial.value?.kind !== "expression") return null;
+  const latex = initialExpressionLatex(initial.value.equation, 2000);
+  return latex ? renderLatex(latex) : null;
+});
 const definitions = computed(() =>
   pk.value && props.index ? props.index.equationsOf(pk.value) : [],
 );
@@ -50,20 +71,33 @@ function close(restoreFocus = false): void {
   }
 }
 
+function activeDocument(): Document {
+  return anchor.value?.ownerDocument ?? props.host?.ownerDocument ?? document;
+}
+
 function dismissSoon(): void {
   clearDismiss();
   dismissTimer = setTimeout(() => {
     if (
       !pointerInside &&
-      !anchor.value?.contains(document.activeElement) &&
-      !card.value?.contains(document.activeElement)
+      !anchor.value?.contains(activeDocument().activeElement) &&
+      !card.value?.contains(activeDocument().activeElement)
     )
       close();
   }, 150);
 }
 
+function inspectionAnchor(target: EventTarget | null): HTMLElement | null {
+  return (
+    equationSymbol(target) ??
+    ((target as Element | null)?.nodeType === 1
+      ? (target as Element).closest<HTMLElement>("[data-initial-symbol]")
+      : null)
+  );
+}
+
 function show(symbol: HTMLElement): void {
-  const key = symbol.dataset.pk;
+  const key = symbol.dataset.initialSymbol ?? symbol.dataset.pk;
   if (!key || !props.index?.has(key)) return;
   clearDismiss();
   if (anchor.value === symbol) return;
@@ -83,51 +117,62 @@ function place(): void {
     return;
   }
   const box = target.getBoundingClientRect();
-  const gap = 5;
-  const width = popup.offsetWidth;
-  const height = popup.offsetHeight;
-  const x = Math.max(gap, Math.min(box.left, window.innerWidth - width - gap));
+  const { width, height } = popup.getBoundingClientRect();
+  const { innerWidth, innerHeight } = activeDocument().defaultView ?? window;
+  const x = Math.max(gap, Math.min(box.left, innerWidth - width - gap));
   const below = box.bottom + gap;
-  const y = below + height < window.innerHeight ? below : Math.max(gap, box.top - height - gap);
-  popup.style.left = `${x}px`;
-  popup.style.top = `${y}px`;
+  const y = below + height <= innerHeight - gap ? below : Math.max(gap, box.top - height - gap);
+  // A fixed top-layer popover inherits the panel zoom, including its position.
+  popup.style.left = `${x / zoom.value}px`;
+  popup.style.top = `${y / zoom.value}px`;
 }
 
 function over(event: PointerEvent): void {
-  if (event.pointerType === "touch" || card.value?.contains(document.activeElement)) return;
-  const symbol = equationSymbol(event.target);
+  if (event.pointerType === "touch" || card.value?.contains(activeDocument().activeElement)) return;
+  const symbol = inspectionAnchor(event.target);
   if (symbol) show(symbol);
 }
 
 function out(event: PointerEvent): void {
-  if (anchor.value === equationSymbol(event.target)) dismissSoon();
+  if (anchor.value === inspectionAnchor(event.target)) dismissSoon();
 }
 
 function focus(event: FocusEvent): void {
   if (ignoreFocus) return;
-  const symbol = equationSymbol(event.target);
+  const symbol = inspectionAnchor(event.target);
   if (symbol) show(symbol);
 }
 
+function enterCard(): void {
+  void nextTick(() => card.value?.querySelector<HTMLElement>("button, a")?.focus());
+}
+
+function click(event: MouseEvent): void {
+  const hint = inspectionAnchor(event.target);
+  if (!hint?.dataset.initialSymbol) return;
+  show(hint);
+  enterCard();
+}
+
 function keyboard(event: KeyboardEvent): void {
-  const symbol = equationSymbol(event.target);
+  const symbol = inspectionAnchor(event.target);
   if (
     event.key === "Escape" &&
     anchor.value &&
-    (symbol || card.value?.contains(document.activeElement))
+    (symbol || card.value?.contains(activeDocument().activeElement))
   ) {
     event.preventDefault();
     event.stopPropagation();
     close(true);
     return;
   }
-  const key = symbol?.dataset.pk;
+  const key = symbol?.dataset.initialSymbol ?? symbol?.dataset.pk;
   if (!symbol || !key || !props.index?.has(key)) return;
   if (event.key === "ArrowDown") {
     event.preventDefault();
     show(symbol);
-    void nextTick(() => card.value?.querySelector<HTMLElement>("button, a")?.focus());
-  } else if (event.key === "Enter" || event.key === " ") {
+    enterCard();
+  } else if (!symbol.dataset.initialSymbol && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
     close();
     emit("select", key);
@@ -176,12 +221,14 @@ watch(
     host.addEventListener("pointerout", out);
     host.addEventListener("focusin", focus);
     host.addEventListener("focusout", dismissSoon);
+    host.addEventListener("click", click);
     host.addEventListener("keydown", keyboard);
     onCleanup(() => {
       host.removeEventListener("pointerover", over);
       host.removeEventListener("pointerout", out);
       host.removeEventListener("focusin", focus);
       host.removeEventListener("focusout", dismissSoon);
+      host.removeEventListener("click", click);
       host.removeEventListener("keydown", keyboard);
       close();
     });
@@ -194,9 +241,12 @@ watch(
   (target, _, onCleanup) => {
     if (!target || !card.value) return;
     const popup = card.value;
+    const doc = target.ownerDocument;
+    const view = doc.defaultView ?? window;
     if (popup.showPopover && !popup.matches(":popover-open")) popup.showPopover();
     place();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    const observer =
+      typeof view.ResizeObserver === "undefined" ? null : new view.ResizeObserver(place);
     observer?.observe(popup);
     const mutation =
       typeof MutationObserver === "undefined"
@@ -205,21 +255,22 @@ watch(
             if (!target.isConnected) close();
           });
     if (props.host) mutation?.observe(props.host, { childList: true, subtree: true });
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    document.addEventListener("keydown", escapeOutside);
+    view.addEventListener("resize", place);
+    view.addEventListener("scroll", place, true);
+    doc.addEventListener("keydown", escapeOutside);
     onCleanup(() => {
       observer?.disconnect();
       mutation?.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      document.removeEventListener("keydown", escapeOutside);
+      view.removeEventListener("resize", place);
+      view.removeEventListener("scroll", place, true);
+      doc.removeEventListener("keydown", escapeOutside);
       if (popup.hidePopover && popup.matches(":popover-open")) popup.hidePopover();
     });
   },
   { flush: "post" },
 );
 
+watch(zoom, place, { flush: "post" });
 watch(
   () => props.index,
   () => close(),
@@ -234,7 +285,11 @@ onBeforeUnmount(() => close());
     popover="manual"
     role="region"
     aria-label="Equation symbol"
-    class="symbol-card fixed m-0 max-h-[min(24rem,calc(100dvh-1rem))] w-max max-w-[min(22rem,calc(100vw-1rem))] overflow-auto rounded border border-gray-300 p-2 text-xs text-gray-900 shadow-lg"
+    class="symbol-card fixed m-0 w-max overflow-auto rounded border border-gray-300 p-2 text-xs text-gray-900 shadow-lg"
+    :style="{
+      maxWidth: `min(22rem, calc((100vw - ${2 * gap}px) / ${zoom}))`,
+      maxHeight: `min(24rem, calc((100dvh - ${2 * gap}px) / ${zoom}))`,
+    }"
     data-testid="equation-symbol-inspector"
     @pointerenter="
       pointerInside = true;
@@ -264,6 +319,19 @@ onBeforeUnmount(() => close());
         >
           <XIcon class="size-3.5" aria-hidden="true" />
         </button>
+      </div>
+      <div
+        v-if="initial"
+        class="mb-1 rounded bg-gray-50 px-1.5 py-1"
+        data-testid="equation-symbol-initial"
+      >
+        <p class="text-gray-600"><span class="mr-1 font-mono">t₀</span>{{ initialLabel }}</p>
+        <p v-if="initial.kind === 'literal'" class="font-mono break-words">{{ initial.value }}</p>
+        <p v-else-if="initial.kind === 'missing'" class="text-gray-600">not specified</p>
+        <!-- eslint-disable vue/no-v-html -->
+        <p v-else-if="initialHtml" class="overflow-x-auto py-0.5" v-html="initialHtml" />
+        <!-- eslint-enable vue/no-v-html -->
+        <p v-else class="text-gray-600">Expression exceeds the preview limit.</p>
       </div>
       <dl v-if="facts.length" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2 gap-y-0.5">
         <template v-for="{ label, value, latex } in facts" :key="label">

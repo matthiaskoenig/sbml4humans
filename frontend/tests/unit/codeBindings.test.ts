@@ -60,16 +60,37 @@ describe("generated code identity", () => {
         `  ${r ? "))" : julia ? "]" : "], dtype=float)"}`,
         r ? "}" : julia ? "end" : "",
       ];
+      const initialAssignment = `  ${alias} ${assignment} 5`;
+      const derivative = `  ${item("dx", 0)} ${assignment} ${alias}`;
+      const header = (name: string) =>
+        r
+          ? `${name} <- function(t, x, p) {`
+          : julia
+            ? `function ${name}(x, p, t)`
+            : `def ${name}(t, x, p):`;
       const lines = [
         ...ids("X", ["class", "class_", "x"]),
         ...ids("P", ["t", "R_k", "R_k_", "e"]),
         ...ids("Y", ["R"]),
-        r ? "f_y <- function(t, x, p) {" : julia ? "function f_y(x, p, t)" : "def f_y(t, x, p):",
+        header("initial_values"),
+        initialAssignment,
+        header("f_dxdt"),
+        derivative,
+        header("f_y"),
         ...math,
         r ? "other <- function(x_) {" : julia ? "function other(x_)" : "def other(x_):",
         "  return x_",
       ];
       const result = bindCode(lines, format, model);
+      const initRefs = result.lines.get(lines.indexOf(initialAssignment))!;
+      const dxRefs = result.lines.get(lines.indexOf(derivative))!;
+      expect(initRefs.map(({ pk, role }) => [pk, role])).toEqual([
+        [pk("Species", "class"), "initial"],
+      ]);
+      expect(dxRefs.map(({ pk, role }) => [pk, role])).toEqual([
+        [pk("Species", "class"), "derivative"],
+        [pk("Species", "class"), undefined],
+      ]);
       const rate = lines.indexOf(math[6]!);
       const refs = result.lines.get(rate)!;
       expect(refs.map(({ pk }) => pk)).toEqual([
@@ -112,24 +133,35 @@ describe("generated code identity", () => {
             ? `  [$${symbol}$], [${tick}${id}${tick}], [item],`
             : `| $${symbol}$ | ${tick}${id}${tick} | item |`;
       const equation = `${quantity} = ${reaction("Reaction1")} + ${reaction("Reaction10")}`;
+      const openMath = latex ? "\\begin{align*}" : typst ? "$" : "$$";
+      const closeMath = latex ? "\\end{align*}" : openMath;
       const lines = [
         `Notes contain $${quantity}$ or ${reaction("Reaction1")} before generated tables.`,
         table("PX", quantity),
         table("Reaction1", reaction("Reaction1")),
         table("Reaction10", reaction("Reaction10")),
-        latex ? "\\begin{align*}" : typst ? "$" : "$$",
+        "The initial assignments set the values at $t = 0$:",
+        openMath,
+        `${quantity} = 4`,
+        closeMath,
+        "The assignment rules hold at every time $t$:",
+        openMath,
         `${equation}${latex ? ` % ${quantity}` : typst ? ` // ${quantity}` : ""}`,
-        latex ? "\\end{align*}" : typst ? "$" : "$$",
+        closeMath,
         `Narrative ${quantity} only.`,
       ];
       const refs = bindCode(lines, format, model).lines;
       expect(refs.has(0)).toBe(false);
-      expect(refs.has(7)).toBe(false);
-      expect(refs.get(5)?.map((ref) => ref.pk)).toEqual([
+      expect(refs.has(12)).toBe(false);
+      expect(refs.get(6)?.map(({ pk, role }) => [pk, role])).toEqual([
+        [pk("Species", "PX"), "initial"],
+      ]);
+      expect(refs.get(10)?.map((ref) => ref.pk)).toEqual([
         pk("Species", "PX"),
         pk("Reaction", "Reaction1"),
         pk("Reaction", "Reaction10"),
       ]);
+      expect(refs.get(10)?.every(({ role }) => role === undefined)).toBe(true);
     });
   }
 });
@@ -149,6 +181,9 @@ it("binds only verified main-module Antimony symbols, excluding strings, comment
   ];
   const bound = bindCode(lines, "antimony", model);
   expect(bound.lines.has(1)).toBe(false);
+  expect(bound.lines.get(4)?.[0]?.role).toBeUndefined();
+  expect(bound.lines.get(5)?.map(({ role }) => role)).toEqual(["initial", "initial"]);
+  expect(bound.lines.get(6)?.map(({ role }) => role)).toEqual([undefined, "initial"]);
   expect(bound.lines.get(5)?.map((ref) => lines[5]!.slice(ref.start, ref.end))).toEqual([
     "PX",
     "t",

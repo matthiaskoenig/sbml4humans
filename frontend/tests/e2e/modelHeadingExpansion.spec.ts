@@ -14,6 +14,8 @@ test("puts defining equations last and shares expansion settings across Tables, 
   await page.goto(`${EXAMPLE}?pk=${encodeURIComponent(PX)}`);
   await expectReport(page);
   const table = page.getByTestId("workspace-tables");
+  // The automatic inspection adds the input columns. Open an anchored menu after that reflow.
+  await expect(table.getByTestId("simulation-input")).toHaveCount(6);
   const header = table.locator("thead th").last();
   await expect(header).toContainText("defining equations");
   const formula = table.locator(`tr[data-pk="${PX}"]`).getByTestId("element-equations");
