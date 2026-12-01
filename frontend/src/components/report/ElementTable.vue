@@ -18,6 +18,8 @@ import { rowWindow } from "@/report/rowWindow";
 import { sortRows, type SortState } from "@/report/sort";
 import { useReportView } from "@/report/view";
 import { useReadability } from "@/readability";
+import { useSimulation } from "@/report/simulation";
+import TableSimulationInput from "@/components/simulation/TableSimulationInput.vue";
 
 /** A table with more rows renders only the rows in view. */
 const VIRTUAL_ROWS = 200;
@@ -52,6 +54,26 @@ const view = useReportView();
 const { textScale } = useReadability();
 const narrow = useNarrow();
 const index = useReportIndex();
+const simulation = useSimulation();
+const simulationColumns = computed<ColumnDef[]>(() => {
+  if (!simulation?.opened.value) return [];
+  const rows = props.allRows ?? props.rows;
+  return [
+    ...(rows.some((row) => simulation.seriesByPk.value.has(row.pk))
+      ? [{ field: "$plot", kind: "text" as const, header: "Plot", width: "3rem" }]
+      : []),
+    ...(rows.some((row) => simulation.controlsByPk.value.has(row.pk))
+      ? [
+          {
+            field: "$simulation",
+            kind: "text" as const,
+            header: "Simulation input",
+            width: "14rem",
+          },
+        ]
+      : []),
+  ];
+});
 const validation = useValidationIndex();
 const formulaSections = computed(() => {
   const sections = new Set<OdeSection>();
@@ -70,7 +92,13 @@ const formulaSections = computed(() => {
 const columns = computed(() => {
   const all = props.allRows ?? props.rows;
   const base = visibleColumns(props.type, all);
-  if (!index.value || !all.some((row) => elementFormulas(index.value!, row.pk).length)) return base;
+  const withSimulation = (items: readonly ColumnDef[]) => {
+    const first = items.findIndex((column) => column.field !== "id" && column.field !== "name");
+    const position = first < 0 ? items.length : first;
+    return [...items.slice(0, position), ...simulationColumns.value, ...items.slice(position)];
+  };
+  if (!index.value || !all.some((row) => elementFormulas(index.value!, row.pk).length))
+    return withSimulation(base);
   const formulas: ColumnDef = {
     field: "$equations",
     kind: "formulas",
@@ -78,7 +106,9 @@ const columns = computed(() => {
     width: "22rem",
   };
   return [
-    ...base.filter((column) => column.field !== "math" && column.field !== "kineticLaw.math"),
+    ...withSimulation(
+      base.filter((column) => column.field !== "math" && column.field !== "kineticLaw.math"),
+    ),
     formulas,
   ];
 });
@@ -201,6 +231,7 @@ const visible = computed(() => sorted.value.slice(range.value.start, range.value
  * have none, and a list of assignments would be compared as a list of objects, which leaves
  * every row equal and a sort that changes nothing under a header that promises one. */
 function sortable(column: ColumnDef): boolean {
+  if (column.field === "$plot" || column.field === "$simulation") return false;
   return (
     column.kind !== "math" &&
     column.kind !== "formulas" &&
@@ -508,8 +539,23 @@ const pinnedHeader = computed(
                 : undefined
             "
           >
+            <input
+              v-if="column.field === '$plot' && simulation?.seriesByPk.value.has(row.pk)"
+              type="checkbox"
+              class="accent-link"
+              :aria-label="`Plot ${row.id ?? row.pk}`"
+              :checked="simulation.visibleKeys.value.has(simulation.seriesByPk.value.get(row.pk)!)"
+              data-testid="simulation-table-plot"
+              @change="
+                simulation.toggleSeries(
+                  simulation.seriesByPk.value.get(row.pk)!,
+                  ($event.target as HTMLInputElement).checked,
+                )
+              "
+            />
+            <TableSimulationInput v-else-if="column.field === '$simulation'" :pk="row.pk" />
             <div
-              v-if="virtual || compact"
+              v-else-if="virtual || compact"
               class="flex items-center"
               :class="[virtual ? 'overflow-hidden' : '', compact ? compactCellWidth(column) : '']"
               :style="

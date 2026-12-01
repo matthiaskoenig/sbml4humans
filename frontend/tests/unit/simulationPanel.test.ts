@@ -1,0 +1,135 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+
+import SimulationPanel from "@/components/simulation/SimulationPanel.vue";
+import {
+  fraction,
+  interpolate,
+  logTicks,
+  nearestSample,
+  plotBounds,
+  tickLabels,
+  visitTraceSamples,
+} from "@/components/simulation/timecourse";
+
+const times = new Float64Array([0, 0.1, 10, 20]);
+const series = {
+  key: "substrate",
+  label: "Substrate",
+  unit: "mM",
+  values: new Float64Array([0, -0.5, 0.25, 4]),
+};
+const result = {
+  times,
+  series: [series],
+  elapsedMs: 1250,
+  compileMs: 400,
+  simulationMs: 850,
+  timeUnit: "s",
+};
+
+function panelProps() {
+  return {
+    start: 0,
+    end: 20,
+    points: 4,
+    status: "idle" as const,
+    result: null,
+    visibleKeys: new Set(["substrate"]),
+    currentIndex: 0,
+    playing: false,
+    loop: true,
+    speed: 1,
+  };
+}
+
+describe("time course", () => {
+  it("uses physical output times even when intervals are uneven", () => {
+    expect(nearestSample(times, 0.06)).toBe(1);
+    expect(nearestSample(times, 5)).toBe(1);
+    expect(nearestSample(times, 5.2)).toBe(2);
+    expect(nearestSample(times, 18)).toBe(3);
+    const domain = [-Number.MAX_VALUE, Number.MAX_VALUE] as const;
+    expect(fraction(0, domain)).toBe(0.5);
+    expect(interpolate(domain, 0.5)).toBe(0);
+  });
+
+  it("uses base-10 values and breaks lines at invalid logarithmic samples", () => {
+    const bounds = plotBounds([{ index: 0, series }], "log");
+    expect(bounds.nonPositive).toBe(2);
+    expect(bounds.y[0]).toBeLessThan(Math.log10(0.25));
+    expect(bounds.y[1]).toBeGreaterThan(Math.log10(4));
+    expect(tickLabels(logTicks([-3, 0], 4), "log")).toEqual(["1e-3", "1e-2", "1e-1", "1e0"]);
+    const indices: [number, boolean][] = [];
+    visitTraceSamples([10, 0, -1, 100, NaN, 1000], 6, 6, "log", (...point) => indices.push(point));
+    expect(indices).toEqual([
+      [0, true],
+      [3, true],
+      [5, true],
+    ]);
+  });
+
+  it("keeps extrema and a bounded draw budget for dense traces", () => {
+    const values = new Float64Array(1000).fill(1);
+    values[37] = 100;
+    values[427] = -100;
+    const indices: number[] = [];
+    visitTraceSamples(values, values.length, 20, "linear", (index) => indices.push(index));
+    expect(indices).toContain(37);
+    expect(indices).toContain(427);
+    expect(indices.at(0)).toBe(0);
+    expect(indices.at(-1)).toBe(999);
+    expect(indices.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("SimulationPanel", () => {
+  it("validates the run window and lets the user cancel a pending run", async () => {
+    const wrapper = mount(SimulationPanel, { props: panelProps() });
+    await wrapper.get('[data-testid="simulation-end"]').setValue("0");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("run")).toBeUndefined();
+    expect(wrapper.text()).toContain("Enter an end time after the start.");
+    await wrapper.get('[data-testid="simulation-end"]').setValue("5.5");
+    await wrapper.get('[data-testid="simulation-points"]').setValue("21");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("run")).toEqual([[{ start: 0, end: 5.5, points: 21 }]]);
+    await wrapper.setProps({ status: "running" });
+    expect(wrapper.get('[data-testid="simulation-status"]').text()).toContain("Integrating");
+    await wrapper.get('[data-testid="simulation-cancel"]').trigger("click");
+    expect(wrapper.emitted("cancel")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("shares visible series and playback, and keeps logarithmic exclusions explicit", async () => {
+    const wrapper = mount(SimulationPanel, {
+      props: { ...panelProps(), result, status: "complete", mapNodeSizes: false },
+    });
+    expect(wrapper.get('[data-testid="simulation-model-time"]').text()).toContain("0 to 20 s");
+    expect(wrapper.get('[data-testid="simulation-wall-time"]').text()).toContain("1.25 s");
+    expect(wrapper.find('[data-testid="simulation-map-edge-widths"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="simulation-map-node-sizes"]').setValue(true);
+    expect(wrapper.emitted("update:mapNodeSizes")).toEqual([[true]]);
+    await wrapper.get('[data-testid="simulation-scale-log"]').trigger("click");
+    expect(wrapper.get('[data-testid="simulation-scale-note"]').text()).toContain(
+      "2 non-positive samples",
+    );
+    await wrapper.get('[data-testid="simulation-series-toggle"]').setValue(false);
+    expect(wrapper.emitted("toggle-series")).toEqual([["substrate", false]]);
+    await wrapper.setProps({ visibleKeys: new Set() });
+    expect(wrapper.text()).toContain("Select variables to display their time courses.");
+    expect(wrapper.find('[data-testid="simulation-scale-note"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="simulation-play"]').trigger("click");
+    expect(wrapper.emitted("update:playing")).toEqual([[true]]);
+    await wrapper.get('[data-testid="simulation-speed"]').setValue("2");
+    expect(wrapper.emitted("update:speed")).toEqual([[2]]);
+    await wrapper.setProps({ playing: true });
+    await wrapper.get('[data-testid="simulation-time-slider"]').setValue("2");
+    expect(wrapper.emitted("seek")).toEqual([[2]]);
+    expect(wrapper.emitted("update:playing")).toEqual([[true], [false]]);
+    await wrapper.setProps({ currentIndex: 2 });
+    expect(wrapper.get('[data-testid="simulation-current-time"]').text()).toContain("t = 10 s");
+    expect(wrapper.text()).toContain("0.25 mM");
+    wrapper.unmount();
+  });
+});

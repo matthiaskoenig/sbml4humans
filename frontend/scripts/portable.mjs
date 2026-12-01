@@ -35,7 +35,7 @@ const loader = (await readFile(new URL("./portable-loader.mjs", import.meta.url)
   .replaceAll("ENTRY_FILE", JSON.stringify(entry));
 // Preserve distribution notices when an HTML report is copied without its Python package.
 const notices = {};
-const licenses = path.join(root, "public/licenses");
+const licenses = path.join(directory, "licenses");
 for (const name of (await readdir(licenses)).sort())
   notices[name] = await readFile(path.join(licenses, name), "utf8");
 const lock = JSON.parse(await readFile(path.join(root, "package-lock.json"), "utf8"));

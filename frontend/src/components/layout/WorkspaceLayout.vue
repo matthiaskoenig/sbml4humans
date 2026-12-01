@@ -2,7 +2,10 @@
 import SplitPane from "@/components/layout/SplitPane.vue";
 
 type Panel = "network" | "details" | "tables" | "equations";
-defineProps<{ collapsed: Record<Panel, boolean> }>();
+defineProps<{
+  collapsed: Record<Panel, boolean> & { simulation?: boolean };
+  simulation?: boolean;
+}>();
 
 const height = Math.max(300, window.innerHeight - 76);
 const lowerHeight = Math.round(height * 0.42);
@@ -52,7 +55,24 @@ const equationsWidth = Math.min(520, Math.max(280, Math.round(window.innerWidth 
               <template #second><slot name="tables" /></template>
             </SplitPane>
           </template>
-          <template #second><slot name="equations" /></template>
+          <template #second>
+            <SplitPane
+              v-if="simulation"
+              direction="vertical"
+              storage-key="workspace-simulation-height"
+                :initial="Math.round(height * 0.6)"
+              :min="180"
+              sized-pane="second"
+              :collapsed="collapsed.equations || collapsed.simulation"
+              :collapsed-size="28"
+              handle-name="simulationHeight"
+              handle-label="Resize Equations and Simulation heights"
+            >
+              <template #first><slot name="equations" /></template>
+              <template #second><slot name="simulation" /></template>
+            </SplitPane>
+            <slot v-else name="equations" />
+          </template>
         </SplitPane>
       </template>
     </SplitPane>

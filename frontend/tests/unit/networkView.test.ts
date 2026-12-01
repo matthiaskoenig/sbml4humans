@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import * as GraphViewer from "@graphvis/viewer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { computed, shallowRef } from "vue";
+import { computed, ref, shallowRef } from "vue";
 
 import NetworkView from "@/components/network/NetworkView.vue";
 import { ReportIndex } from "@/report/index";
@@ -12,7 +12,9 @@ import {
 } from "@/report/network-pipeline";
 import { ReportFilterKey, type ReportFilter } from "@/report/search-state";
 import { createNetworkWorkspace, NetworkWorkspaceKey } from "@/report/network-workspace";
+import { SimulationKey } from "@/report/simulation";
 import { router } from "@/router";
+import type { SimulationResult } from "@/simulation/types";
 import { loadReport } from "./fixtures";
 
 const viewer = vi.hoisted(() => ({
@@ -32,7 +34,10 @@ const viewer = vi.hoisted(() => ({
 vi.mock("@graphvis/viewer", async (original) => ({
   ...(await original<typeof GraphViewer>()),
   CosmosViewer: vi.fn(function (_container: HTMLElement, options: GraphViewer.ViewerOptions) {
-    viewer.setScene.mockImplementation(async () => options.onStatus?.("ready"));
+    viewer.setScene.mockImplementation(async (scene: GraphViewer.Scene) => {
+      viewer.updateStyles.mockImplementation((styles) => Object.assign(scene, styles));
+      options.onStatus?.("ready");
+    });
     return viewer;
   }),
 }));
@@ -119,6 +124,128 @@ it("applies mappings chosen while the graph is initializing after the first GPU 
   expect(viewer.updatePalette).toHaveBeenCalledTimes(1);
   expect(workspace.legends.value[0]?.column).toBe("type");
 });
+
+it.each(["base", "all"] as const)(
+  "renders simulation sizing in place in the %s graph",
+  async (network) => {
+    await router.replace({ query: { view: "network", network } });
+    const species = model.listOfSpecies![0]!;
+    const zeroSpecies = model.listOfSpecies![1]!;
+    const unmappedSpecies = model.listOfSpecies![2]!;
+    const reaction = model.listOfReactions!.find((item) =>
+      item.listOfProducts?.some((reference) => reference.species === species.id),
+    )!;
+    const product = reaction.listOfProducts![0]!;
+    const modifier = reaction.listOfModifiers![0]!;
+    const result = shallowRef<SimulationResult | null>(null);
+    const simulation = {
+      index: computed(() => index),
+      result,
+      frameIndex: ref(0),
+      mapNodeSizes: ref(false),
+      mapEdgeWidths: ref(false),
+    };
+    const workspace = createNetworkWorkspace();
+    workspace.mappings.value.nodeSize = { column: "initialAmount", min: 12, max: 40 };
+    workspace.mappings.value.edgeWidth = { column: "stoichiometry", min: 1, max: 4 };
+    mount(NetworkView, {
+      props: { index, model },
+      global: {
+        plugins: [router],
+        provide: { [NetworkWorkspaceKey]: workspace, [SimulationKey]: simulation },
+      },
+    });
+    await flushPromises();
+    const packet = viewer.setScene.mock.calls[0]![0] as GraphViewer.Scene;
+    const { sizes, linkWidths, positions } = packet;
+    const node = packet.ids.indexOf(species.pk);
+    const zero = packet.ids.indexOf(zeroSpecies.pk);
+    const unmapped = packet.ids.indexOf(unmappedSpecies.pk);
+    const edges = workspace.projection.value!.edges;
+    const productLinks = edges.flatMap((edge, ordinal) =>
+      edge.kind === "product" && [edge.id, edge.source, edge.target].includes(product.pk)
+        ? [ordinal]
+        : [],
+    );
+    const modifierLink = edges.findIndex((edge) => [edge.id, edge.target].includes(modifier.pk));
+    expect(productLinks).toHaveLength(network === "base" ? 1 : 2);
+    expect(modifierLink).toBeGreaterThanOrEqual(0);
+    positions.set([1000, 500], node * 2);
+
+    simulation.mapNodeSizes.value = true;
+    simulation.mapEdgeWidths.value = true;
+    result.value = {
+      time: Float64Array.of(0, 1, 2),
+      series: [
+        {
+          id: species.id!,
+          pk: species.pk,
+          label: "State",
+          kind: "state",
+          values: Float64Array.of(0, -4, Infinity),
+        },
+        {
+          id: zeroSpecies.id!,
+          pk: zeroSpecies.pk,
+          label: "Zero state",
+          kind: "state",
+          values: Float64Array.of(0, 0, 0),
+        },
+        {
+          id: unmappedSpecies.id!,
+          label: "Unlinked state",
+          kind: "state",
+          values: Float64Array.of(1, 2, 3),
+        },
+        {
+          id: reaction.id!,
+          pk: reaction.pk,
+          label: "Rate",
+          kind: "reaction",
+          values: Float64Array.of(0, -4, NaN),
+        },
+      ],
+      compileMs: 1,
+      simulationMs: 1,
+    };
+    await flushPromises();
+    expect(packet.sizes[node]).toBeCloseTo(sizes[node]! * 0.65);
+    for (const link of productLinks)
+      expect(packet.linkWidths[link]).toBeCloseTo(linkWidths[link]! * 0.65);
+    expect(packet.sizes[zero]).toBe(sizes[zero]);
+    expect(packet.sizes[unmapped]).toBe(sizes[unmapped]);
+    expect(packet.linkWidths[modifierLink]).toBe(linkWidths[modifierLink]);
+
+    simulation.frameIndex.value = 1;
+    await flushPromises();
+    expect(packet.sizes[node]).toBeCloseTo(sizes[node]! * 1.6);
+    for (const link of productLinks)
+      expect(packet.linkWidths[link]).toBeCloseTo(linkWidths[link]! * 1.6);
+    expect(viewer.updateStyles).toHaveBeenLastCalledWith({
+      sizes: packet.sizes,
+      linkWidths: packet.linkWidths,
+    });
+    expect(packet.positions).toBe(positions);
+    expect(workspace.positions.value?.().get(species.pk)).toEqual([1000, 500]);
+
+    simulation.frameIndex.value = 2;
+    await flushPromises();
+    expect(packet.sizes).toBe(sizes);
+    expect(packet.linkWidths).toBe(linkWidths);
+
+    simulation.frameIndex.value = 1;
+    simulation.mapNodeSizes.value = false;
+    await flushPromises();
+    expect(packet.sizes).toBe(sizes);
+    for (const link of productLinks)
+      expect(packet.linkWidths[link]).toBeCloseTo(linkWidths[link]! * 1.6);
+    result.value = null;
+    await flushPromises();
+    expect(packet.linkWidths).toBe(linkWidths);
+    expect(viewer.setScene).toHaveBeenCalledTimes(1);
+    expect(viewer.updatePalette).not.toHaveBeenCalled();
+  },
+);
 
 it("switches a mounted reaction graph to the complete document and back", async () => {
   const wrapper = mount(NetworkView, { props: { index, model }, global: { plugins: [router] } });

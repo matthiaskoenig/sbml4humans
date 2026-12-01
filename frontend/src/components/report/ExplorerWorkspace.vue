@@ -15,6 +15,9 @@ import { useReportView } from "@/report/view";
 import type { SearchHit } from "@/report/global-search";
 import type { ValidationState } from "@/stores/report";
 import { useTheme } from "@/theme";
+import { PlayIcon, XIcon } from "@lucide/vue";
+import { useSimulation } from "@/report/simulation";
+import SimulationWorkspace from "@/components/simulation/SimulationWorkspace.vue";
 
 const props = defineProps<{
   index: ReportIndex;
@@ -31,12 +34,14 @@ const view = useReportView();
 const { theme } = useTheme();
 const NetworkView = defineAsyncComponent(() => import("@/components/network/NetworkView.vue"));
 const workspace = ref<HTMLElement | null>(null);
-type Panel = "network" | "tables" | "equations" | "details";
+const simulation = useSimulation();
+type Panel = "network" | "tables" | "equations" | "details" | "simulation";
 const collapsed = reactive<Record<Panel, boolean>>({
   network: false,
   tables: false,
   equations: false,
   details: false,
+  simulation: false,
 });
 const maximized = ref<Panel | null>(null);
 const selected = computed(() => {
@@ -109,7 +114,11 @@ function maximize(name: Panel): void {
     data-testid="explorer-workspace"
     @keydown.esc="maximized = null"
   >
-    <WorkspaceLayout :collapsed="collapsed" :inert="maximized !== null || undefined">
+    <WorkspaceLayout
+      :collapsed="collapsed"
+      :simulation="simulation?.opened.value"
+      :inert="maximized !== null || undefined"
+    >
       <template #network>
         <WorkspacePanel
           name="network"
@@ -185,6 +194,22 @@ function maximize(name: Panel): void {
           @collapse="toggle('equations')"
           @maximize="maximize('equations')"
         >
+          <template #tools>
+            <button
+              v-if="simulation?.available.value"
+              type="button"
+              class="inline-flex shrink-0 items-center gap-1 rounded border border-gray-300 px-1 text-[11px] text-link"
+              aria-label="Open simulation"
+              title="Simulate this ODE model"
+              data-testid="simulation-open"
+              @click="
+                simulation.open();
+                collapsed.simulation = false;
+              "
+            >
+              <PlayIcon class="size-3" /><span class="sr-only">Simulate</span>
+            </button>
+          </template>
           <ModelMathPanel
             :index="index"
             :model="model"
@@ -193,6 +218,34 @@ function maximize(name: Panel): void {
             @inspect="inspect"
             @symbol-select="inspect"
           />
+        </WorkspacePanel>
+      </template>
+      <template #simulation>
+        <WorkspacePanel
+          v-if="simulation?.opened.value"
+          name="simulation"
+          title="Simulation"
+          :target="workspace"
+          :collapsed="collapsed.simulation"
+          :maximized="maximized === 'simulation'"
+          :inactive="maximized !== null && maximized !== 'simulation'"
+          @collapse="toggle('simulation')"
+          @maximize="maximize('simulation')"
+        >
+          <template #tools
+            ><span class="min-w-0 flex-1 truncate text-[11px] text-gray-500">ODE time course</span
+            ><button
+              type="button"
+              class="workspace-icon-button"
+              aria-label="Close simulation"
+              @click="
+                simulation.opened.value = false;
+                maximized = null;
+              "
+            >
+              <XIcon class="size-3.5" /></button
+          ></template>
+          <SimulationWorkspace />
         </WorkspacePanel>
       </template>
     </WorkspaceLayout>

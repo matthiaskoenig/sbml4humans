@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
@@ -11,6 +12,7 @@ import { glossaryBudget } from "./glossaryBudget.ts";
 import { CHUNK_SIZE_LIMIT, PORTABLE_CHUNK_SIZE_LIMIT, chunkSizeLimit } from "./chunkSizeLimit.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
+const require = createRequire(import.meta.url);
 /** Evaluate an unreleased parser without changing its reviewed pin or generated artifacts. */
 const previewCore = process.env.SBML4HUMANS_CORE_PREVIEW;
 const coreRoot = previewCore
@@ -48,6 +50,30 @@ export default defineConfig(({ mode, command }) => ({
     tailwindcss(),
     chunkSizeLimit(mode === "portable" ? PORTABLE_CHUNK_SIZE_LIMIT : CHUNK_SIZE_LIMIT),
     glossaryBudget(mode === "portable"),
+    {
+      name: "sbml4humans:simulation-notices",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "licenses/sbmlsim-core-LICENSE.txt",
+          source: readFileSync(resolve(require.resolve("sbmlsim-core/package.json"), "../LICENSE")),
+        });
+        this.emitFile({
+          type: "asset",
+          fileName: "licenses/sbmlsim-core-THIRD_PARTY.md",
+          source: readFileSync(
+            resolve(require.resolve("sbmlsim-core/runtime/engine.wasm"), "../THIRD_PARTY.md"),
+          ),
+        });
+        this.emitFile({
+          type: "asset",
+          fileName: "licenses/xmldom-LICENSE.txt",
+          source: readFileSync(
+            resolve(require.resolve("@xmldom/xmldom/package.json"), "../LICENSE"),
+          ),
+        });
+      },
+    },
     {
       name: "sbml4humans:static-policy",
       transformIndexHtml() {

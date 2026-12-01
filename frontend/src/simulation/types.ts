@@ -1,0 +1,56 @@
+export interface SimulationObject {
+  id: string;
+  pk: string;
+  name?: string | null;
+  type: "species" | "reaction" | "parameter" | "compartment" | "localParameter";
+  reactionId?: string;
+}
+
+export interface SimulationScope {
+  entry: string | null;
+  model: string;
+  modelId?: string | null;
+  modelKind?: "model" | "modelDefinition";
+  objects: readonly SimulationObject[];
+}
+
+export interface SimulationControl {
+  id: string;
+  pk?: string;
+  label: string;
+  kind: "parameter" | "initial";
+  value: number | null;
+  editable: boolean;
+  unit?: string;
+  reason?: string;
+}
+
+export interface SimulationSeries {
+  id: string;
+  pk?: string;
+  label: string;
+  kind: "state" | "reaction";
+  unit?: string;
+}
+
+export interface SimulationModel {
+  controls: SimulationControl[];
+  series: SimulationSeries[];
+  timeUnit?: string;
+  compileMs: number;
+  omittedControls: number;
+  omittedSeries: number;
+}
+
+export interface SimulationSettings {
+  start: number;
+  end: number;
+  points: number;
+}
+
+export interface SimulationResult {
+  time: Float64Array<ArrayBuffer>;
+  series: (SimulationSeries & { values: Float64Array<ArrayBuffer> })[];
+  compileMs: number;
+  simulationMs: number;
+}

@@ -32,6 +32,11 @@ import {
 } from "@/report/network-cofactors";
 import { graphData } from "@/report/network-data";
 import { mappedNetworkStyle } from "@/report/network-mappings";
+import {
+  bindSimulationSizing,
+  simulationFrameSizing,
+  type NetworkSizing,
+} from "@/report/network-simulation";
 import { useNetworkWorkspace } from "@/report/network-workspace";
 import type { NeighborhoodMode, NetworkGroup, NetworkNeighborhood } from "@/report/network-scope";
 import { GLYPH_OUTLINES, nodeColors, participationStyle } from "@/report/network-style";
@@ -51,6 +56,7 @@ import {
 } from "@/report/network-metadata";
 import { matches as matchesReport, normalizeQuery } from "@/report/search";
 import { useReportFilter } from "@/report/search-state";
+import { useSimulation } from "@/report/simulation";
 import { useReportView } from "@/report/view";
 import { useTheme } from "@/theme";
 
@@ -65,6 +71,7 @@ const view = useReportView(),
   router = useRouter();
 const navigation = usePanelNavigation();
 const workspace = useNetworkWorkspace();
+const simulation = useSimulation();
 const headerTarget = computed(() => (props.embedded ? (navigation?.target.value ?? null) : null));
 const container = ref<HTMLElement | null>(null);
 const settings = ref<HTMLElement | null>(null);
@@ -136,6 +143,25 @@ const projection = shallowRef<NetworkProjection>({
   nodes: [],
   edges: [],
   unresolved: [],
+});
+const mappedSizing = shallowRef<NetworkSizing | null>(null);
+const simulationBindings = computed(() => {
+  if (!simulation || simulation.index.value !== props.index || !props.model) return null;
+  const nodeSizes = simulation.mapNodeSizes.value;
+  const edgeWidths = simulation.mapEdgeWidths.value;
+  const result = simulation.result.value;
+  if (!result || (!nodeSizes && !edgeWidths)) return null;
+  return bindSimulationSizing(projection.value, props.index, props.model.pk, result.series, {
+    nodeSizes,
+    edgeWidths,
+  });
+});
+const renderedSizing = computed(() => {
+  const base = mappedSizing.value;
+  const bindings = simulationBindings.value;
+  return base && bindings && simulation
+    ? simulationFrameSizing(base, bindings, simulation.frameIndex.value)
+    : base;
 });
 const nodes = computed(() => projection.value.nodes);
 const legendGlyphs = computed(() => {
@@ -325,7 +351,7 @@ let sceneReady = false;
 let pendingStyles = false;
 let palettes: { light: Palette; dark: Palette } | null = null;
 let basePrepared: PreparedNetwork | null = null;
-let baseline: Pick<Scene, "sizes" | "linkWidths"> | null = null;
+let baseline: NetworkSizing | null = null;
 let locateAfterBuild: string | null = null;
 let positionKey: string | null = null;
 let originalPositions: Float32Array | null = null;
@@ -530,6 +556,25 @@ function publishGraph(): void {
   if (edge && !byEdge.value.has(edge)) workspace.selectedEdge.value = null;
 }
 
+function setMappedSizing({ sizes, linkWidths }: NetworkSizing): void {
+  const previous = mappedSizing.value;
+  if (previous?.sizes !== sizes || previous.linkWidths !== linkWidths)
+    mappedSizing.value = { sizes, linkWidths };
+}
+
+function applySizing(): void {
+  const styles = renderedSizing.value;
+  if (!viewer || !scene.value || !styles) return;
+  const sizes = styles.sizes !== scene.value.sizes ? styles.sizes : undefined;
+  const widths = styles.linkWidths !== scene.value.linkWidths ? styles.linkWidths : undefined;
+  if (!sizes && !widths) return;
+  if (!sceneReady) {
+    pendingStyles = true;
+    return;
+  }
+  viewer.updateStyles({ ...(sizes ? { sizes } : {}), ...(widths ? { linkWidths: widths } : {}) });
+}
+
 function applyMapping(): void {
   if (!viewer || !scene.value || !palettes || !baseline) return;
   if (!sceneReady) {
@@ -550,10 +595,7 @@ function applyMapping(): void {
     palette.background !== scene.value.background
   )
     viewer.updatePalette({ ...palette, colors: styles.colors, linkColors: styles.linkColors });
-  const sizes = styles.sizes !== scene.value.sizes ? styles.sizes : undefined;
-  const widths = styles.linkWidths !== scene.value.linkWidths ? styles.linkWidths : undefined;
-  if (sizes || widths)
-    viewer.updateStyles({ ...(sizes ? { sizes } : {}), ...(widths ? { linkWidths: widths } : {}) });
+  setMappedSizing(styles);
   if (workspace) workspace.legends.value = mapped?.legends ?? [];
 }
 
@@ -583,6 +625,7 @@ function drawGraph(fit: boolean): void {
   if (!packet.ids.length) {
     viewer.clear();
     scene.value = null;
+    mappedSizing.value = null;
     status.value = "empty";
     if (workspace) workspace.loading.value = false;
     return;
@@ -625,6 +668,8 @@ function drawGraph(fit: boolean): void {
     Object.assign(packet, mapped.styles);
     workspace.legends.value = mapped.legends;
   }
+  setMappedSizing(packet);
+  Object.assign(packet, renderedSizing.value);
   packet.labels = graphLabels.value;
   if (adjusted.size)
     packet.ids.forEach((id, i) => {
@@ -688,6 +733,7 @@ function rebuild(): void {
   basePrepared = null;
   palettes = null;
   baseline = null;
+  mappedSizing.value = null;
   clearPublishedGraph();
   if (workspace) workspace.loading.value = true;
   error.value = "";
@@ -804,7 +850,10 @@ onMounted(async () => {
     onStatus: (next, cause) => {
       status.value = next;
       sceneReady = next === "ready";
-      if (sceneReady && pendingStyles) applyMapping();
+      if (sceneReady && pendingStyles) {
+        applyMapping();
+        applySizing();
+      }
       if (workspace) workspace.loading.value = next === "loading";
       if (next === "failed") {
         error.value = cause instanceof Error ? cause.message : "WebGL2 could not start.";
@@ -871,6 +920,7 @@ watch([graphLabels, labels], () => {
   }
 });
 watch([theme, () => workspace?.mappings.value], applyMapping, { deep: true });
+watch(renderedSizing, applySizing);
 onBeforeUnmount(() => {
   clearTimeout(workerTimer);
   pendingNetwork = null;

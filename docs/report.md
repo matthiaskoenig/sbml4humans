@@ -101,6 +101,20 @@ Use the funnel beside search, **Filter all views**, to also hide unrelated equat
 
 In **Explore**, Tables temporarily switches to a type with matches when its chosen type has none, then restores the choice when search is cleared. Already resolved annotation text and available validation findings can match too; a filter updates as annotation details finish loading. The code tab shows the full original export and offers **Filter Math** to return to filtered equations.
 
+## Simulation
+
+For an ODE model, use the play button in the Equations heading or **Simulate** in the layout navigation. The Simulation window opens below Equations and can be resized, collapsed or maximized. Models and results stay in the browser; the solver does not contact an application API.
+
+Choose the start and end model times and the number of output samples, then **Run simulation**. Integration begins at Start with the model’s initialized values and any overrides; choosing a positive Start skips the earlier interval rather than integrating through it. Events at Start may change the first displayed sample. The first design uses the `sbmlsim-core` CVODE integrator. Model time and units appear on the horizontal axis; elapsed wall time, compilation time and integration time are displayed separately. Cancellation stops the current operation, and changing the model clears the old experiment.
+
+Tables add experimental input sliders and exact numeric fields beside the identifiers. Parameters, compartment sizes, supported local parameters and initial state values can be adjusted when the simulator marks them as settable. Source attributes remain unchanged. After editing, run again; the window marks retained results as stale until a successful rerun. **Reset inputs** restores the original inputs for the next run.
+
+State-variable checkboxes in Tables and the plot legend share one selection. The chart supports linear and log₁₀ vertical axes; logarithmic plots leave gaps for zero and negative values. The legend shows each variable's value at the selected sample. Larger outputs start with a bounded set of visible traces and offer variable filtering.
+
+Play, pause or scrub the sampled result, choose playback speed and enable looping. At 1×, a complete trajectory plays in ten seconds. Optional network mappings scale state-node sizes and reaction-link widths by the magnitude of their values relative to each trajectory's own peak. These visual scales preserve the graph layout, camera and selected objects; they do not compare quantities with different units.
+
+This first design supports ordinary differential systems and internally composed models. Models requiring external comp documents or algebraic constraints show an unavailable explanation. Browser limits bound source size, model size, output samples, series, memory and operation time; omitted controls or outputs are reported explicitly. Standalone reports include the same solver assets and work offline.
+
 ## The equations
 
 For a dynamical SBML model, the math panel and the focused **Equations** view show the generated differential and algebraic system, retaining mathematical delay expressions. Sections cover the [function definitions](reference/concepts.md#function-definitions), the [assignment rules](reference/concepts.md#assignment-rules) in dependency order, the [reaction rates](reference/concepts.md#reaction-rates), the [ODE system](reference/concepts.md#ode-system), the [algebraic rules](reference/concepts.md#algebraic-rules), the [initial values and assignments](reference/concepts.md#initial-values-and-assignments) and the [events](reference/concepts.md#events). **Explore** puts the ODE system and its initial conditions first. Jump to a section from the **Equations** heading or use a section heading to collapse or expand its equations. All sections start open in one continuous scroll area. Large sections render only the rows near the viewport, keeping every equation accessible without changing pages. Section headings stay visible while scrolling their equations. Selecting an element or an equation result in search can bring the relevant equation into view.
