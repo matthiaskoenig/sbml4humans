@@ -33,6 +33,7 @@ import { initialValueFor } from "@/report/initial-values";
 import { equationSymbol } from "@/report/equation-symbols";
 import { useReportFilter } from "@/report/search-state";
 import { useReportView } from "@/report/view";
+import { readStorage, writeStorage } from "@/storage";
 
 /** The differential equations of the model of the document, the view next to the tables. The
  * tabs of its header show the math or the code of a format of sbmlsim-core (`code` of the query). The
@@ -173,6 +174,9 @@ const ranges = ref<Partial<Record<OdeSection, { start: number; end: number }>>>(
 const lists = new Map<OdeSection, InstanceType<typeof EquationList>>();
 const collapsed = ref<Partial<Record<OdeSection, boolean>>>({});
 const showInitialHints = ref(true);
+const valuesKey = "sbml4humans.equation-values";
+const showValues = ref(readStorage(valuesKey) !== "false");
+watch(showValues, (value) => writeStorage(valuesKey, String(value)));
 const { choices: expansion, plan: expansionPlan } = useEquationExpansion(() => props.index);
 const expandedPages = ref<Partial<Record<ExpandableSection, ExpansionPage>>>({});
 const groupChoice = ref("");
@@ -591,13 +595,13 @@ watch(
           @update:model-value="jumpToGroup"
         />
         <EquationOptions
-          v-if="!code"
+          v-model:show-values="showValues"
           :index="index"
-          :sections="optionSections"
+          :sections="code ? [] : optionSections"
           :icon-only="embedded"
         />
         <button
-          v-if="!code && system?.odes?.length"
+          v-if="showValues && !code && system?.odes?.length"
           type="button"
           class="inline-flex min-h-5 shrink-0 items-center gap-1 rounded border border-gray-300 px-1.5 text-xs hover:bg-gray-100"
           :class="showInitialHints ? 'bg-gray-100 text-gray-900' : 'bg-white text-gray-500'"
@@ -659,7 +663,12 @@ watch(
               Filter Math
             </button>
           </div>
-          <EquationCode :index="index" :format="code" :location="location" />
+          <EquationCode
+            :index="index"
+            :format="code"
+            :location="location"
+            :show-values="showValues"
+          />
         </template>
         <div v-else class="shrink-0" data-equation-sections>
           <p
@@ -731,12 +740,14 @@ watch(
                   "
                   :show-origin="section.mixed"
                   :show-live-value="
-                    section.field === 'odes' ||
-                    section.field === 'assignments' ||
-                    section.field === 'reactions' ||
-                    section.field === 'initial'
+                    showValues &&
+                    (section.field === 'odes' ||
+                      section.field === 'assignments' ||
+                      section.field === 'reactions' ||
+                      section.field === 'initial')
                   "
                   :initial-value="
+                    showValues &&
                     showInitialHints &&
                     section.field === 'odes' &&
                     row.variable &&

@@ -192,7 +192,7 @@ test("reports an expansion limit and keeps the reaction formula usable", async (
     page.getByTestId("workspace-panel-equations").locator(":scope > header"),
   );
   const toggle = menu.getByRole("checkbox", { name: "Expand assignment rules" });
-  await expect(menu.getByRole("checkbox")).toHaveCount(2);
+  await expect(menu.getByRole("checkbox", { name: /^Expand / })).toHaveCount(2);
   await expect(defaults).toBeVisible();
   await toggle.check();
   await expect(reactions.getByRole("status")).toContainText(

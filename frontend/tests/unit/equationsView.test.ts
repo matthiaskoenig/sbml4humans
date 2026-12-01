@@ -62,7 +62,10 @@ describe("EquationsView", () => {
     expect(wrapper.find("[data-testid=equations-unsupported]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=equations-tabs]").exists()).toBe(true);
     expect(wrapper.find('[data-testid="equations-group"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(true);
+    expect(
+      wrapper.get<HTMLInputElement>('[data-testid="equation-show-values"]').element.checked,
+    ).toBe(true);
     wrapper.unmount();
   });
 
@@ -111,7 +114,7 @@ describe("EquationsView", () => {
     ];
     const odeSystem = { ...report.odeSystem!, initial };
     const wrapper = mountView(new ReportIndex({ ...report, odeSystem }), true);
-    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="equation-options"]').exists()).toBe(true);
     const sections = wrapper.findAll("section[data-testid^=equations-]");
     expect(sections.slice(0, 2).map((section) => section.attributes("data-testid"))).toEqual([
       "equations-odeSystem",
@@ -448,7 +451,8 @@ describe("EquationsView", () => {
     const wrapper = mountView(new ReportIndex({ ...report, odeSystem }));
     const options = wrapper.get('[data-testid="equation-options-popover"]');
     expect(options.text()).toContain("This model exceeds the expansion limit.");
-    expect(options.find("input").exists()).toBe(false);
+    expect(options.find('[data-testid="equation-show-values"]').exists()).toBe(true);
+    expect(options.find('[data-testid^="equation-expand-"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

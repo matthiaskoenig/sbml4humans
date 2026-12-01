@@ -9,12 +9,17 @@ import {
 } from "@/report/equation-expansion";
 import type { OdeSection, ReportIndex } from "@/report/index";
 
-const props = defineProps<{
-  index: ReportIndex | null;
-  sections: readonly OdeSection[];
-  iconOnly?: boolean;
-  row?: ExpansionPosition;
-}>();
+const props = withDefaults(
+  defineProps<{
+    index: ReportIndex | null;
+    sections: readonly OdeSection[];
+    iconOnly?: boolean;
+    row?: ExpansionPosition;
+    showValues?: boolean;
+  }>(),
+  { showValues: undefined, row: undefined },
+);
+const emit = defineEmits<{ "update:showValues": [value: boolean] }>();
 const id = `equation-options-${useId()}`;
 const menu = useTemplateRef<HTMLElement>("menu");
 const { choices, plan, available, set, override, reset } = useEquationExpansion(() => props.index);
@@ -47,7 +52,7 @@ function dismiss(event: KeyboardEvent): void {
 
 <template>
   <div
-    v-if="plan !== undefined && fields.length"
+    v-if="(plan !== undefined && fields.length) || showValues !== undefined"
     class="inline-flex shrink-0 items-center"
     :style="{ '--equation-options-anchor': `--${id}` }"
     @keydown.esc="dismiss"
@@ -74,11 +79,26 @@ function dismiss(event: KeyboardEvent): void {
       ref="menu"
       popover="auto"
       role="group"
-      aria-label="Equation expansion"
+      :aria-label="label"
       class="equation-options-menu max-w-[calc(100vw-1rem)] rounded border border-gray-300 p-2 text-xs text-gray-900 shadow-lg"
       :data-testid="`${testId}-options-popover`"
     >
-      <p v-if="plan === null" class="px-1 py-0.5">This model exceeds the expansion limit.</p>
+      <label
+        v-if="showValues !== undefined"
+        class="flex min-h-6 items-center gap-2 px-1 whitespace-nowrap"
+      >
+        <input
+          type="checkbox"
+          :checked="showValues"
+          aria-label="Show values"
+          data-testid="equation-show-values"
+          @change="emit('update:showValues', ($event.currentTarget as HTMLInputElement).checked)"
+        />
+        Show values
+      </label>
+      <p v-if="plan === null && fields.length" class="px-1 py-0.5">
+        This model exceeds the expansion limit.
+      </p>
       <label
         v-for="field in plan === null ? [] : fields"
         :key="field"

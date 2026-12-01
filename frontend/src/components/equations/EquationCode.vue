@@ -18,7 +18,10 @@ import { useReportView } from "@/report/view";
 import { type OdeCode, useReportStore } from "@/stores/report";
 
 /** Display original exports from retained source bytes; highlighting never changes downloads. */
-const props = defineProps<{ format: OdeFormat; location: string; index: ReportIndex }>();
+const props = withDefaults(
+  defineProps<{ format: OdeFormat; location: string; index: ReportIndex; showValues?: boolean }>(),
+  { showValues: true },
+);
 const store = useReportStore();
 const view = useReportView();
 const simulation = useSimulation();
@@ -147,7 +150,11 @@ const fixedSymbols = computed(() => {
 });
 const liveRows = computed(() => {
   const readouts = new Map<number, Readout[]>();
-  if (!simulation?.opened.value || toRaw(simulation.index.value) !== toRaw(props.index))
+  if (
+    !props.showValues ||
+    !simulation?.opened.value ||
+    toRaw(simulation.index.value) !== toRaw(props.index)
+  )
     return readouts;
   const samples = simulation.valuesByPk.value;
   const initialValues = simulation.initialEquationValuesByPk.value;
