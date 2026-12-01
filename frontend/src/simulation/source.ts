@@ -1,5 +1,5 @@
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
-import type { LocalValue } from "./protocol";
+import { MAX_SIMULATION_SOURCE_BYTES, type LocalValue } from "./protocol";
 import type { SimulationScope } from "./types";
 
 const COMP_NS = "http://www.sbml.org/sbml/level3/version1/comp/version1";
@@ -55,6 +55,8 @@ export function selectedSource(
   const bundle = JSON.parse(bundleText) as SourceBundle;
   const selected = bundle.documents.find((document) => document.location === bundle.location);
   if (!selected) throw new Error("The selected SBML entry is unavailable.");
+  if (new TextEncoder().encode(selected.xml).byteLength > MAX_SIMULATION_SOURCE_BYTES)
+    throw new Error("The selected SBML document exceeds the 32 MiB browser simulation limit.");
   const document = parse(selected.xml);
   const root = document.documentElement!;
   const levelOne = root.getAttribute("level") === "1";

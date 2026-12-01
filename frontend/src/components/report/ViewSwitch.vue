@@ -80,10 +80,12 @@ async function onKeydown(event: KeyboardEvent, index: number): Promise<void> {
       </button>
     </div>
     <button
-      v-if="simulation?.available.value"
+      v-if="simulation"
       type="button"
-      class="inline-flex shrink-0 items-center gap-1 rounded border border-gray-300 px-1.5 py-1 text-xs text-link hover:bg-gray-100"
+      class="inline-flex shrink-0 items-center gap-1 rounded border border-gray-300 px-1.5 py-1 text-xs text-link enabled:hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
       aria-label="Open simulation"
+      :disabled="!simulation.available.value"
+      :title="simulation.unavailable.value || 'Simulate this ODE model'"
       data-testid="simulation-open-view"
       @click="
         view.setView('dashboard');

@@ -168,11 +168,12 @@ function toggle(name: Panel): void {
         >
           <template #tools>
             <button
-              v-if="simulation?.available.value"
+              v-if="simulation"
               type="button"
-              class="inline-flex shrink-0 items-center gap-1 rounded border border-gray-300 px-1 text-[11px] text-link"
+              class="inline-flex shrink-0 items-center gap-1 rounded border border-gray-300 px-1 text-[11px] text-link disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Open simulation"
-              title="Simulate this ODE model"
+              :disabled="!simulation.available.value"
+              :title="simulation.unavailable.value || 'Simulate this ODE model'"
               data-testid="simulation-open"
               @click="
                 simulation.open();

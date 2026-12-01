@@ -10,7 +10,8 @@ export const MAX_SIMULATION_ROWS = 20_001;
 export const MAX_SIMULATION_VALUES = 4_000_000;
 export const MAX_SIMULATION_SERIES = 200;
 export const MAX_SIMULATION_CONTROLS = 500;
-export const MAX_SIMULATION_SOURCE_BYTES = 12 * 1024 * 1024;
+/** UTF-8 bytes of the selected SBML document, independent of its archive's total size. */
+export const MAX_SIMULATION_SOURCE_BYTES = 32 * 1024 * 1024;
 export const MAX_SIMULATION_ELEMENTS = 10_000;
 export const MAX_SIMULATION_MODEL_BYTES = 8 * 1024 * 1024;
 export const SIMULATION_TIMEOUT_MS = 45_000;

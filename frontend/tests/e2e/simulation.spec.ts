@@ -1,5 +1,5 @@
 import { expect, test } from "./test";
-import { paste } from "./helpers";
+import { expectReport, paste, REPOSITORY } from "./helpers";
 
 const decay = `<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2"><model id="decay" timeUnits="second"><listOfCompartments><compartment id="V" size="1" constant="true"/></listOfCompartments><listOfSpecies><species id="S" compartment="V" initialAmount="10" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/></listOfSpecies><listOfParameters><parameter id="k" value="0.1" constant="true"/></listOfParameters><listOfReactions><reaction id="R" reversible="false"><listOfReactants><speciesReference species="S" stoichiometry="1" constant="true"/></listOfReactants><kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><ci>k</ci><ci>S</ci></apply></math></kineticLaw></reaction></listOfReactions></model></sbml>`;
 
@@ -7,6 +7,38 @@ test.use({
   launchOptions: {
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   },
+});
+
+test("simulates the released Apixaban archive with more than 12 MiB of expanded content", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page
+    .getByTestId("file-input")
+    .setInputFiles(
+      `${REPOSITORY}frontend/public/data/models/repositories/apixaban-model/0.8.0/apixaban_model.omex`,
+    );
+  await expectReport(page, 60_000);
+  await expect(
+    page.getByTestId("simulation-error").or(page.getByTestId("simulation-plot")),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("simulation-error")).toHaveCount(0);
+  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 1");
+  await expect(page.getByTestId("simulation-plot")).toBeVisible();
+});
+
+test("disables simulation controls for models without ODEs", async ({ page }) => {
+  await paste(
+    page,
+    '<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2"><model id="static"><listOfParameters><parameter id="p" value="1" constant="true"/></listOfParameters></model></sbml>',
+  );
+  await expect(page.getByTestId("workspace-panel-simulation")).toHaveCount(0);
+  await expect(page.getByTestId("simulation-open")).toBeDisabled();
+  await expect(page.getByTestId("simulation-open")).toHaveAttribute("title", /differential/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("simulation-open-view")).toBeDisabled();
+  await expect(page.getByTestId("simulation-open-view")).toHaveAttribute("title", /differential/);
 });
 
 test("runs a real time course, shares plot checkboxes and reruns edited parameters", async ({

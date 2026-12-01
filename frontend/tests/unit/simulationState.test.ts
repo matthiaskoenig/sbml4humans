@@ -81,6 +81,34 @@ describe("simulation experiment state", () => {
     expect(state.focused.value).toBe(false);
   });
 
+  it("closes and cannot reopen simulation when the selected model has no ODEs", async () => {
+    const { index, state } = setup();
+    await state.open();
+    expect(state.completedRuns.value).toBe(1);
+    const base = index.value!;
+    index.value = base.withModelMath(base.equationModel!, () => ({
+      result: {
+        modelPk: base.equationModel!.pk,
+        odeSystem: { ...base.odeSystem!, odes: [] },
+        odeError: null,
+      },
+      loading: false,
+      error: null,
+    }));
+    expect(state.available.value).toBe(false);
+    expect(state.opened.value).toBe(false);
+    expect(state.result.value).toBeNull();
+    await state.open();
+    expect(state.opened.value).toBe(false);
+    expect(state.focused.value).toBe(false);
+    expect(fake.inspectSimulation).toHaveBeenCalledOnce();
+    expect(fake.runSimulation).toHaveBeenCalledOnce();
+    index.value = base;
+    await vi.waitFor(() => expect(state.completedRuns.value).toBe(1));
+    expect(state.opened.value).toBe(true);
+    expect(fake.runSimulation).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects a late trajectory after the active model changes", async () => {
     const { index, state } = setup();
     await state.open();

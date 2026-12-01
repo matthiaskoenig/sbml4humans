@@ -1,12 +1,12 @@
 import { toRaw } from "vue";
 import { exportSource } from "@/parsing/reader";
+import { MAX_SOURCE_BYTES } from "@/parsing/limits";
 import { wasmBytes } from "@/parsing/wasm";
 import { withCompilerMemoryLimit } from "./compilerMemory";
 import CompilerWorker from "./worker?worker";
 import {
   MAX_SIMULATION_CONTROLS,
   MAX_SIMULATION_ELEMENTS,
-  MAX_SIMULATION_SOURCE_BYTES,
   SIMULATION_TIMEOUT_MS,
   checkSettings,
   type Inspection,
@@ -122,7 +122,7 @@ export async function inspectSimulation(
         scope.modelKind === "model" && scope.modelId === null ? undefined : scope.model,
         active,
         {
-          maxContentSize: MAX_SIMULATION_SOURCE_BYTES,
+          maxContentSize: MAX_SOURCE_BYTES,
           maxExpandedElements: MAX_SIMULATION_ELEMENTS,
         },
       ),

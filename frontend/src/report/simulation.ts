@@ -235,6 +235,7 @@ export function createSimulation(
     };
   }
   async function open(): Promise<void> {
+    if (!available.value) return;
     opened.value = true;
     focused.value = true;
     if (!defaultCancelled && !model.value && !request && status.value !== "error")
