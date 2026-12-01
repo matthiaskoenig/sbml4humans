@@ -2,6 +2,18 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.16.2
+
+### Help and specification accuracy
+
+- Fix required-ID help for 13 Core, comp, fbc and qual element types. Add scoped identifier datatype explanations, direct validation-rule links and an independent coverage check. Model IDs remain optional. Fixes #62.
+- Split the glossary build tool into focused model, validation, rendering, key, anchor and CLI modules. Remove legacy exports and duplicate key parsing while preserving `python -m tools.glossary`. Fixes #63.
+- Fail builds when glossary details become JavaScript or an inline data URL, or when Markdown rendering crosses its single async help boundary. Enforce UTF-8 byte budgets and test that header help adds no table width. Fixes #64.
+- Validate loaded help data, keep sort-arrow targets separate from help, expose package and specification context, improve datatype explanations and concept navigation, and offer explicit recovery for stale application files. A failed Markdown chunk keeps the source explanation readable without reflecting its error into the DOM. Fixes #65.
+- Adopt the merged libSBML coefficient-of-variation fix and a checksum-pinned Antimony enum mapping. Both authored spellings remain visible, validate correctly and export as `p.coefficientOfVariation`; unknown uncertainty types still produce diagnostics linked to the measure. Fixes #66.
+
+Python runtime dependencies remain empty. Native libraries and help data are generated from recorded source inputs and verified in CI.
+
 ## 0.16.1
 
 ### Static application cleanup
