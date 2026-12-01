@@ -29,7 +29,7 @@ export interface SimulationSeries {
   id: string;
   pk?: string;
   label: string;
-  kind: "state" | "reaction";
+  kind: "state" | "reaction" | "computed";
   unit?: string;
 }
 
@@ -50,6 +50,8 @@ export interface SimulationSettings {
 export interface SimulationResult {
   time: Float64Array<ArrayBuffer>;
   series: (SimulationSeries & { values: Float64Array<ArrayBuffer> })[];
+  /** Finite time-zero values in the controls’ units, keyed by exact control ID. */
+  initialValues?: [controlId: string, value: number][];
   compileMs: number;
   simulationMs: number;
 }

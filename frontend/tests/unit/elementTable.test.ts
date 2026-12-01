@@ -111,7 +111,7 @@ describe("ElementTable", () => {
     expect(table.findAll("thead th").map((th) => th.text())).toContain("compartment");
   });
 
-  it("replaces editable source values and keeps authored values on read-only rows", async () => {
+  it("keeps authored defaults separate from experimental inputs and calculated values", async () => {
     await router.push("/examples/BIOMD0000000012");
     const model = index.mainModel!.id!;
     const parameters = index.byType(model).get("Parameter") as Parameter[];
@@ -139,6 +139,9 @@ describe("ElementTable", () => {
       seriesByPk: ref(new Map()),
       overrides: ref({}),
       scanProgress: ref(null),
+      valuesByPk: ref(new Map([[rows[1]!.pk, { value: 21, time: 0 }]])),
+      initialValuesByPk: ref(new Map()),
+      defaultValuesByPk: ref(new Map()),
     };
     const table = (wrapper = mount(ElementTable, {
       props: { type: "Parameter", model, rows, compact: true },
@@ -159,8 +162,10 @@ describe("ElementTable", () => {
     expect(body[0]!.get<HTMLInputElement>('[data-testid="simulation-input"]').element.value).toBe(
       "12",
     );
-    expect(body[0]!.findAll("td")[valueColumn]!.text()).toBe("");
+    expect(body[0]!.findAll("td")[valueColumn]!.text()).toBe("12");
     expect(body[1]!.findAll("td")[valueColumn]!.text()).toBe("42");
+    expect(body[1]!.get('[data-testid="simulation-computed-value"]').text()).toBe("21");
+    expect(body[1]!.find('[data-testid="simulation-scan-open"]').exists()).toBe(false);
 
     controlsByPk.value.set(rows[1]!.pk, {
       ...controlsByPk.value.get(rows[1]!.pk)!,
@@ -168,7 +173,7 @@ describe("ElementTable", () => {
       value: 42,
     });
     await table.vm.$nextTick();
-    expect(table.find('th[aria-label="value"]').exists()).toBe(false);
+    expect(table.find('th[aria-label="value"]').exists()).toBe(true);
     expect(table.findAll('[data-testid="simulation-input"]')).toHaveLength(2);
 
     const inputHeader = table.get('th[aria-label="Simulation input"]');

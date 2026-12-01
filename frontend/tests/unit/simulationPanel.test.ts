@@ -133,8 +133,39 @@ describe("SimulationPanel", () => {
     expect(wrapper.emitted("seek")).toEqual([[2]]);
     expect(wrapper.emitted("update:playing")).toEqual([[true], [false]]);
     await wrapper.setProps({ currentIndex: 2 });
-    expect(wrapper.get('[data-testid="simulation-current-time"]').text()).toContain("t = 10 s");
+    expect(wrapper.get('[data-testid="simulation-current-time"]').text()).toContain("t = 10.00 s");
     expect(wrapper.text()).toContain("0.25 mM");
+    wrapper.unmount();
+  });
+
+  it("rounds playback readouts in stable slots and keeps exact values available", async () => {
+    const wrapper = mount(SimulationPanel, {
+      props: {
+        ...panelProps(),
+        result: {
+          ...result,
+          times: new Float64Array([0.123456789, 123.987654321]),
+          series: [{ ...series, values: new Float64Array([1.23456789e-12, -1234.56789]) }],
+        },
+      },
+    });
+    const time = wrapper.get('[data-testid="simulation-current-time"]');
+    const timeSlot = time.get(".sample-value");
+    const legendSlot = wrapper.get(".legend-value .sample-value");
+    expect(timeSlot.text()).toBe("0.12");
+    expect(legendSlot.text()).toBe("1.23e-12");
+    expect(time.attributes("title")).toBe("t = 0.123456789 s");
+    expect(wrapper.get(".legend-row").attributes("title")).toBe("Substrate · 1.23456789e-12 mM");
+
+    await wrapper.setProps({ currentIndex: 1 });
+    expect(time.get(".sample-value").element).toBe(timeSlot.element);
+    expect(wrapper.get(".legend-value .sample-value").element).toBe(legendSlot.element);
+    expect(timeSlot.text()).toBe("123.99");
+    expect(legendSlot.text()).toBe("-1234.57");
+    expect(wrapper.get('[data-testid="simulation-time-slider"]').attributes("aria-valuetext")).toBe(
+      "123.987654321 s",
+    );
+    expect(wrapper.get(".legend-row").attributes("title")).toBe("Substrate · -1234.56789 mM");
     wrapper.unmount();
   });
 

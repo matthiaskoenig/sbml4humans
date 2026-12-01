@@ -58,7 +58,7 @@ describe("simulation experiment state", () => {
     expect(state.opened.value).toBe(true);
     expect(state.focused.value).toBe(false);
     await vi.waitFor(() => expect(state.completedRuns.value).toBe(1));
-    expect(fake.runSimulation.mock.calls[0]?.[1]).toEqual({ start: 0, end: 1000 });
+    expect(fake.runSimulation.mock.calls[0]?.[1]).toEqual({ start: 0, end: 10 });
     await state.open();
     expect(state.result.value).toBe(output);
     expect(fake.runSimulation).toHaveBeenCalledOnce();
@@ -95,7 +95,7 @@ describe("simulation experiment state", () => {
     expect(state.model.value).toBeNull();
     expect(fake.runSimulation.mock.calls[1]?.[3].aborted).toBe(true);
     await vi.waitFor(() => expect(state.completedRuns.value).toBe(1));
-    expect(state.settings.value.end).toBe(1000);
+    expect(state.settings.value.end).toBe(10);
   });
 
   it("coalesces slider edits, cancels stale runs and preserves plot and mapping switches", async () => {
@@ -176,6 +176,52 @@ describe("simulation experiment state", () => {
     expect(state.visibleKeys.value.size).toBe(0);
     state.setAllSeriesVisible(true);
     expect([...state.visibleKeys.value]).toEqual(["S"]);
+  });
+
+  it("keeps default initialized values while publishing calculated cursor values", async () => {
+    const { state } = setup();
+    const control = {
+      id: "[B]",
+      pk: "b",
+      label: "B",
+      kind: "initial" as const,
+      value: null,
+      editable: true,
+    };
+    fake.inspectSimulation.mockResolvedValue({
+      ...prepared,
+      controls: [...prepared.controls, control],
+    });
+    const calculated = {
+      id: "a",
+      pk: "a",
+      label: "a",
+      kind: "computed" as const,
+      values: new Float64Array([3, 9]),
+    };
+    fake.runSimulation.mockResolvedValue({
+      ...output,
+      initialValues: [["[B]", 4]],
+      series: [...output.series, calculated],
+    });
+    await state.open();
+    expect(state.initialValuesByPk.value.get("b")).toBe(4);
+    expect(state.defaultValuesByPk.value.get("b")).toBe(4);
+    state.seek(1);
+    expect(state.valuesByPk.value.get("a")).toEqual({ value: 9, time: 10 });
+    expect(state.plotResult.value?.series).toHaveLength(1);
+    fake.runSimulation.mockResolvedValue({
+      ...output,
+      initialValues: [["[B]", 6]],
+      series: [...output.series, calculated],
+    });
+    state.setOverride("__proto__", 3);
+    await vi.waitFor(() => expect(state.completedRuns.value).toBe(2));
+    expect(state.initialValuesByPk.value.get("b")).toBe(6);
+    expect(state.defaultValuesByPk.value.get("b")).toBe(4);
+    await state.scanParameter("[B]", [3, 5]);
+    expect(state.scanControl.value?.value).toBe(4);
+    expect(state.scanResults.value).toHaveLength(2);
   });
 
   it("plays adaptive steps at physical model time and uses the last event row", async () => {

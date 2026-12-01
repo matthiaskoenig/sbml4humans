@@ -96,6 +96,7 @@ test("a missing Markdown chunk keeps the explanation readable without leaking it
 test("compact dashboard headers keep sorting separate from help", async ({ page }) => {
   await page.goto(`/examples/${ID}`);
   const table = page.getByTestId("table-Species");
+  await expect(table.getByTestId("simulation-input")).toHaveCount(6);
   const header = table.locator('thead th[aria-label="compartment"]');
   await header.hover();
   const arrow = await header.getByTestId("sort-button").locator("svg").boundingBox();

@@ -15,6 +15,7 @@ import TimecoursePlot from "@/components/simulation/TimecoursePlot.vue";
 import {
   nearestSample,
   numberLabel,
+  sampleLabel,
   type Scale,
   type SimulationResult,
   type SimulationStatus,
@@ -134,6 +135,11 @@ const elapsedFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigit
 function timeLabel(value: number | undefined): string {
   return `${numberLabel(value)}${timeUnitLabel.value ? ` ${timeUnitLabel.value}` : ""}`;
 }
+function exactSampleLabel(value: number | undefined, unit?: string | null): string {
+  if (value === undefined || !Number.isFinite(value)) return "n/a";
+  return `${value}${unit ? ` ${unit}` : ""}`;
+}
+
 function elapsedLabel(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms)) return "n/a";
   return ms >= 1000 ? `${elapsedFormat.format(ms / 1000)} s` : `${elapsedFormat.format(ms)} ms`;
@@ -466,7 +472,7 @@ const visibleCount = computed(
             :value="sampleTime ?? result.times[0] ?? 0"
             :disabled="!canPlay"
             aria-label="Simulation time"
-            :aria-valuetext="timeLabel(sampleTime)"
+            :aria-valuetext="exactSampleLabel(sampleTime, timeUnitLabel)"
             data-testid="simulation-time-slider"
             @input="
               seek(nearestSample(result.times, ($event.target as HTMLInputElement).valueAsNumber))
@@ -474,9 +480,12 @@ const visibleCount = computed(
           />
           <span
             class="time-value shrink-0 font-mono tabular-nums"
+            :title="`t = ${exactSampleLabel(sampleTime, timeUnitLabel)}`"
             data-testid="simulation-current-time"
           >
-            t = {{ timeLabel(sampleTime) }}
+            t = <span class="sample-value">{{ sampleLabel(sampleTime) }}</span>{{
+              timeUnitLabel ? ` ${timeUnitLabel}` : ""
+            }}
           </span>
         </div>
         <fieldset
@@ -556,7 +565,7 @@ const visibleCount = computed(
                 <label
                   class="legend-row flex min-w-0 items-center gap-1.5"
                   :class="{ 'selection-row': series.key === selectedKey }"
-                  :title="`${series.label} · ${numberLabel(series.values[currentIndex])}${series.unit ? ` ${series.unit}` : ''}`"
+                  :title="`${series.label} · ${exactSampleLabel(series.values[currentIndex], series.unit)}`"
                 >
                   <input
                     type="checkbox"
@@ -579,8 +588,9 @@ const visibleCount = computed(
                   />
                   <span class="min-w-0 flex-1 truncate font-mono">{{ series.label }}</span>
                   <span class="legend-value shrink-0 truncate font-mono text-gray-600 tabular-nums">
-                    {{ numberLabel(series.values[currentIndex])
-                    }}{{ series.unit ? ` ${series.unit}` : "" }}
+                    <span class="sample-value">{{
+                      sampleLabel(series.values[currentIndex])
+                    }}</span>{{ series.unit ? ` ${series.unit}` : "" }}
                   </span>
                 </label>
               </li>
@@ -824,6 +834,13 @@ button.run-button:not(:disabled):hover {
 
 .time-value {
   color: var(--color-gray-800);
+  white-space: nowrap;
+}
+
+.sample-value {
+  display: inline-block;
+  inline-size: 10ch;
+  text-align: end;
 }
 
 .network-map-options {
@@ -881,7 +898,8 @@ button.run-button:not(:disabled):hover {
 }
 
 .legend-value {
-  max-width: 47%;
+  min-width: 10ch;
+  max-width: 55%;
 }
 
 .more-variables {

@@ -10,7 +10,9 @@ test.use({
 });
 
 test("shows declared ODE initial values and debugger-style hints", async ({ page }) => {
-  await page.goto("/examples/BIOMD0000000012?view=equations");
+  await page.goto("/examples/BIOMD0000000012");
+  await page.getByRole("button", { name: "Close simulation", exact: true }).click();
+  await focusView(page, "equations");
   const view = page.getByTestId("equations-view");
   const initial = view.getByTestId("equations-odeInitial");
   await expect(initial).toBeVisible();
@@ -31,6 +33,7 @@ test("keeps initialization expressions, overrides and unspecified values honest"
     page,
     readFileSync(new URL("../fixtures/initial_values.xml", import.meta.url), "utf8"),
   );
+  await page.getByRole("button", { name: "Close simulation", exact: true }).click();
   await focusView(page, "equations");
   const view = page.getByTestId("equations-view");
   const initial = view.getByTestId("equations-odeInitial");

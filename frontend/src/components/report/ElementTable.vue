@@ -59,7 +59,7 @@ const index = useReportIndex();
 const simulation = useSimulation();
 /** Match each control to its authored field, including the amount or concentration its slider sets. */
 const simulationSources = computed(() => {
-  const sources = new Map<string, { field: string; value?: number; replaced: boolean }>();
+  const sources = new Map<string, { field: string; value?: number }>();
   const type = props.type;
   if (!simulation?.opened.value || !["Species", "Parameter", "Compartment"].includes(type))
     return sources;
@@ -78,16 +78,11 @@ const simulationSources = computed(() => {
     sources.set(row.pk, {
       field,
       value: typeof value === "number" ? value : undefined,
-      replaced: control.editable && (value == null || value === control.value),
     });
   }
   return sources;
 });
 
-function isReplacedSource(pk: string, field: string): boolean {
-  const source = simulationSources.value.get(pk);
-  return source?.field === field && source.replaced;
-}
 const simulationSourceField = computed(() => {
   const fields = new Set([...simulationSources.value.values()].map(({ field }) => field));
   return fields.size === 1 ? fields.values().next().value : undefined;
@@ -106,7 +101,7 @@ const simulationColumns = computed<ColumnDef[]>(() => {
             field: "$simulation",
             kind: "text" as const,
             header: "Simulation input",
-            width: "12rem",
+            width: "10rem",
           },
         ]
       : []),
@@ -129,17 +124,7 @@ const formulaSections = computed(() => {
 
 const columns = computed(() => {
   const all = props.allRows ?? props.rows;
-  const replacedFields = new Set<string>();
-  for (const source of simulationSources.value.values()) {
-    if (source.replaced) replacedFields.add(source.field);
-  }
-  const base = visibleColumns(props.type, all).filter(
-    (column) =>
-      !replacedFields.has(column.field) ||
-      all.some(
-        (row) => !isReplacedSource(row.pk, column.field) && fieldValue(row, column.field) != null,
-      ),
-  );
+  const base = visibleColumns(props.type, all);
   const withSimulation = (items: readonly ColumnDef[]) => {
     const first = items.findIndex((column) => column.field !== "id" && column.field !== "name");
     const position = first < 0 ? items.length : first;
@@ -174,7 +159,12 @@ const sort = ref<SortState | null>(null);
 function sortValue(row: SbmlElement, field: string): unknown {
   if (field === "$simulation") {
     const control = simulation?.controlsByPk.value.get(row.pk);
-    return control ? (simulation?.overrides.value[control.id] ?? control.value) : undefined;
+    if (!control) return undefined;
+    return control.editable
+      ? (simulation?.overrides.value[control.id] ??
+          control.value ??
+          simulation?.initialValuesByPk.value.get(row.pk))
+      : simulation?.valuesByPk.value.get(row.pk)?.value;
   }
   const column = columns.value.find((c) => c.field === field);
   if (column?.kind === "id" && !row.id) return elementLabel(index.value, row.pk);
@@ -623,7 +613,6 @@ const pinnedHeader = computed(
               :pk="row.pk"
               :source="simulationSources.get(row.pk)"
             />
-            <template v-else-if="isReplacedSource(row.pk, column.field)" />
             <div
               v-else-if="virtual || compact"
               class="flex items-center"

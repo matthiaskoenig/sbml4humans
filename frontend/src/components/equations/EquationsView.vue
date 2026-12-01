@@ -730,6 +730,11 @@ watch(
                     selectionKey === locationKey(section.field, position)
                   "
                   :show-origin="section.mixed"
+                  :show-live-value="
+                    section.field === 'odes' ||
+                    section.field === 'assignments' ||
+                    section.field === 'reactions'
+                  "
                   :initial-value="
                     showInitialHints &&
                     section.field === 'odes' &&

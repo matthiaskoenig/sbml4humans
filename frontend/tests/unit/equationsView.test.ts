@@ -12,6 +12,7 @@ import * as reader from "@/parsing/reader";
 import { ReportIndexKey, ValidationIndexKey } from "@/report/context";
 import { ReportIndex } from "@/report/index";
 import { ReportFilterKey, type ReportFilter } from "@/report/search-state";
+import { SimulationKey } from "@/report/simulation";
 import { router } from "@/router";
 
 import { loadReport } from "./fixtures";
@@ -24,7 +25,12 @@ vi.mock("@/parsing/reader", async (importOriginal) => ({
 const report = loadReport("repressilator");
 const repressilator = new ReportIndex(report);
 
-function mountView(index: ReportIndex, embedded = false, filter?: Ref<ReportFilter | null>) {
+function mountView(
+  index: ReportIndex,
+  embedded = false,
+  filter?: Ref<ReportFilter | null>,
+  valuesByPk?: Ref<Map<string, { time: number; value: number }>>,
+) {
   return mount(EquationsView, {
     props: { index, location: "./model.xml", embedded },
     global: {
@@ -32,6 +38,7 @@ function mountView(index: ReportIndex, embedded = false, filter?: Ref<ReportFilt
       provide: {
         [ReportIndexKey as symbol]: ref(index),
         [ReportFilterKey as symbol]: computed(() => filter?.value ?? null),
+        ...(valuesByPk ? { [SimulationKey as symbol]: { valuesByPk } } : {}),
       },
     },
   });
@@ -126,6 +133,62 @@ describe("EquationsView", () => {
     await toggle.trigger("click");
     expect(toggle.attributes("aria-pressed")).toBe("true");
     expect(hint(px)).toContain(":=");
+    wrapper.unmount();
+  });
+
+  it("updates verified equation values at the playback cursor", async () => {
+    await router.push({ path: "/examples/BIOMD0000000012", query: { view: "equations" } });
+    const px = "BIOMD0000000012/Species:PX";
+    const beta = "BIOMD0000000012/Parameter:beta";
+    const reaction = "BIOMD0000000012/Reaction:Reaction1";
+    const unknown = "BIOMD0000000012/Species:unknown";
+    const system = report.odeSystem!;
+    const index = new ReportIndex({
+      ...report,
+      odeSystem: {
+        ...system,
+        odes: [
+          ...(system.odes ?? []).map((row) =>
+            row.variable === px ? { ...row, origin: "rate_rule" as const } : row,
+          ),
+          { variable: unknown, lhs: "unknown", lines: ["0"], origin: "reactions" },
+        ],
+        initial: [{ variable: px, lhs: "PX", lines: ["25"], origin: "initial_value" }],
+      },
+    });
+    const valuesByPk = ref(
+      new Map([
+        [px, { time: 0.123456789, value: 1.23456789 }],
+        [beta, { time: 0.123456789, value: 0.000123456789 }],
+        [reaction, { time: 0.123456789, value: -7.654321 }],
+        [unknown, { time: 0.123456789, value: 5 }],
+      ]),
+    );
+    const wrapper = mountView(index, false, undefined, valuesByPk);
+    const liveValue = (section: string, pk: string) =>
+      wrapper
+        .get(`[data-testid="equations-${section}"] [data-equation-of="${pk}"]`)
+        .find('[data-testid="equation-live-value"]');
+    expect(liveValue("odeSystem", px).text()).toMatch(/PX\s*=\s*1.23/);
+    expect(liveValue("odeAssignments", beta).text()).toMatch(/beta\s*=\s*1.23e-4/);
+    expect(liveValue("reactionRates", reaction).text()).toMatch(/Reaction1\s*=\s*-7.65/);
+    expect(liveValue("odeSystem", unknown).exists()).toBe(false);
+    expect(liveValue("odeInitial", px).exists()).toBe(false);
+    expect(liveValue("odeSystem", px).attributes("title")).toBe(
+      "PX = 1.23456789 at t = 0.123456789",
+    );
+
+    valuesByPk.value.set(px, { time: 2.3456789, value: 98.7654321 });
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeSystem", px).text()).toMatch(/PX\s*=\s*98.77/);
+    expect(liveValue("odeSystem", px).attributes("title")).toBe("PX = 98.7654321 at t = 2.3456789");
+    const odeRow = wrapper.get(`[data-testid="equations-odeSystem"] [data-equation-of="${px}"]`);
+    expect(odeRow.find('[data-testid="equation-initial-hint"]').exists()).toBe(false);
+
+    valuesByPk.value.set(px, { time: 3, value: NaN });
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeSystem", px).exists()).toBe(false);
+    expect(odeRow.find('[data-testid="equation-initial-hint"]').text()).toMatch(/t₀\s*=\s*25/);
     wrapper.unmount();
   });
 

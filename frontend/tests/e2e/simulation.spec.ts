@@ -32,9 +32,10 @@ test("runs a real time course, shares plot checkboxes and reruns edited paramete
   await expect(info).toBeHidden();
   await page.getByTestId("simulation-time-slider").press("End");
   const legend = page.getByTestId("simulation-series-toggle").locator("..");
-  await expect
-    .poll(async () => Number.parseFloat(await legend.locator(".legend-value").innerText()))
-    .toBeCloseTo(10 * Math.exp(-1), 4);
+  const exactLegendValue = async () =>
+    Number.parseFloat((await legend.getAttribute("title"))!.split(" · ")[1]!);
+  await expect(legend.locator(".legend-value")).toContainText("3.68");
+  await expect.poll(exactLegendValue).toBeCloseTo(10 * Math.exp(-1), 4);
   await page.getByTestId("simulation-table-plot").uncheck();
   await expect(page.getByTestId("simulation-series-toggle")).not.toBeChecked();
   await page.getByTestId("simulation-select-all").click();
@@ -50,18 +51,14 @@ test("runs a real time course, shares plot checkboxes and reruns edited paramete
   await input.press("Tab");
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 3", { timeout: 60_000 });
   await page.getByTestId("simulation-time-slider").press("End");
-  await expect
-    .poll(async () => Number.parseFloat(await legend.locator(".legend-value").innerText()))
-    .toBeCloseTo(10 * Math.exp(-2), 4);
+  await expect.poll(exactLegendValue).toBeCloseTo(10 * Math.exp(-2), 4);
   await page.getByTestId("workspace-table-type").selectOption("Species");
   const initial = page.locator('tr[data-pk="decay/Species:S"]').getByTestId("simulation-input");
   await initial.fill("20");
   await initial.press("Tab");
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 4", { timeout: 60_000 });
   await page.getByTestId("simulation-time-slider").press("End");
-  await expect
-    .poll(async () => Number.parseFloat(await legend.locator(".legend-value").innerText()))
-    .toBeCloseTo(20 * Math.exp(-2), 4);
+  await expect.poll(exactLegendValue).toBeCloseTo(20 * Math.exp(-2), 4);
   await page.getByTestId("simulation-map-node-sizes").check();
   await page.getByTestId("simulation-map-edge-widths").check();
   const slider = page.getByTestId("simulation-time-slider");
@@ -182,7 +179,7 @@ test("scans a slider range and compares curves against its default", async ({ pa
   await expect(row.getByTestId("simulation-input")).toHaveCount(1);
   await expect(
     page.getByTestId("table-Parameter").locator('thead th[aria-label="value"]'),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   await row.getByTestId("simulation-slider").press("End");
   await expect(row.locator('[data-direction="above"]')).toBeVisible();
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 3");

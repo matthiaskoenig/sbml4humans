@@ -36,7 +36,7 @@ export function bindSimulationSizing(
   const states = new Map<string, SampledSeries | null>();
   const reactions = new Map<string, SampledSeries | null>();
   for (const item of series) {
-    if (!item.pk) continue;
+    if (!item.pk || item.kind === "computed") continue;
     const byPk = item.kind === "state" ? states : reactions;
     byPk.set(item.pk, byPk.has(item.pk) ? null : item);
   }

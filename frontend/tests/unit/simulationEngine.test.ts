@@ -112,6 +112,7 @@ describe("browser simulation engine", () => {
         settings: { start: 0, end: 2 },
       });
     const baseline = await run([]);
+    expect(new Map(baseline.initialValues).get("[B]")).toBe(2);
     expect(baseline.time.length).toBeGreaterThan(3);
     expect(baseline.time[0]).toBe(0);
     expect(baseline.time.at(-1)).toBe(2);
@@ -130,12 +131,103 @@ describe("browser simulation engine", () => {
       ["[B]", 3],
       ["k", 2],
     ]);
+    expect(new Map(overridden.initialValues).get("[B]")).toBe(3);
+    expect(new Map(overridden.initialValues).get("local:R1:k")).toBe(1);
     expect(overridden.series[0]!.values.at(-1)).toBeCloseTo(4 * Math.exp(-2), 6);
     expect(overridden.series[2]!.values[0]).toBe(4);
     expect(overridden.series[3]!.values[0]).toBeCloseTo(0.6, 12);
     expect((await run([])).series[0]!.values).toEqual(baseline.series[0]!.values);
     await expect(run([["[A]", -1]])).rejects.toThrow("nonnegative");
     await expect(run([["local:R1:k", -1]])).rejects.toThrow("nonnegative");
+  });
+
+  it("reads scoped assignment rules and resolves the effective initial values at time zero", async () => {
+    const source = `<sbml xmlns="${core}" level="3" version="2"><model id="decay">
+      <listOfCompartments>
+        <compartment id="c" size="2" constant="true"/>
+        <compartment id="v" constant="false"/>
+      </listOfCompartments>
+      <listOfSpecies>
+        ${species("S", 'initialAmount="4"')}
+        <species id="D" compartment="c" hasOnlySubstanceUnits="false" boundaryCondition="true" constant="false"/>
+      </listOfSpecies>
+      <listOfParameters>
+        <parameter id="k" value="3" constant="true"/>
+        <parameter id="I" constant="true"/>
+        <parameter id="a" constant="false"/>
+        <parameter id="b" constant="false"/>
+      </listOfParameters>
+      <listOfInitialAssignments><initialAssignment symbol="I">
+        <math xmlns="${math}"><apply><plus/><ci>k</ci><cn>1</cn></apply></math>
+      </initialAssignment></listOfInitialAssignments>
+      <listOfRules>
+        <assignmentRule variable="b"><math xmlns="${math}"><apply><times/><ci>k</ci><ci>S</ci></apply></math></assignmentRule>
+        <assignmentRule variable="a"><math xmlns="${math}"><apply><plus/><ci>b</ci><cn>2</cn></apply></math></assignmentRule>
+        <assignmentRule variable="D"><math xmlns="${math}"><ci>a</ci></math></assignmentRule>
+        <assignmentRule variable="v"><math xmlns="${math}"><ci>D</ci></math></assignmentRule>
+      </listOfRules>
+      <listOfReactions>${reaction("R", "S", 0.5)}</listOfReactions>
+    </model></sbml>`;
+    const inspected = await inspectModel({
+      kind: "inspect",
+      source: bundle(source),
+      objects: [
+        { id: "S", pk: "model:S", type: "species" },
+        { id: "D", pk: "model:D", type: "species" },
+        { id: "v", pk: "model:v", type: "compartment" },
+        { id: "a", pk: "model:a", type: "parameter" },
+        { id: "b", pk: "model:b", type: "parameter" },
+        { id: "I", pk: "model:I", type: "parameter" },
+      ],
+      compiler,
+    });
+    expect(inspected.model.series.slice(0, 2).map(({ id, kind }) => [id, kind])).toEqual([
+      ["[S]", "state"],
+      ["R", "reaction"],
+    ]);
+    for (const [id, pk] of [
+      ["a", "model:a"],
+      ["b", "model:b"],
+      ["[D]", "model:D"],
+      ["v", "model:v"],
+    ])
+      expect(inspected.model.series).toContainEqual(
+        expect.objectContaining({ id, pk, kind: "computed" }),
+      );
+    expect(inspected.model.controls).toContainEqual(
+      expect.objectContaining({ id: "I", value: null, editable: true }),
+    );
+    expect(inspected.model.controls).toContainEqual(
+      expect.objectContaining({ id: "a", value: null, editable: false }),
+    );
+
+    const run = (k: number) =>
+      simulateModel({
+        kind: "run",
+        ...inspected,
+        overrides: [["k", k]],
+        engine,
+        mathlib,
+        settings: { start: 0.25, end: 2 },
+      });
+    const check = (result: Awaited<ReturnType<typeof run>>, k: number) => {
+      expect(result.time[0]).toBe(0.25);
+      const initial = new Map(result.initialValues);
+      expect(initial.get("S")).toBe(4);
+      expect(initial.get("I")).toBe(k + 1);
+      expect(initial.get("b")).toBe(2 * k);
+      expect(initial.get("a")).toBe(2 * k + 2);
+      const values = new Map(result.series.map(({ id, values }) => [id, values]));
+      const b = values.get("b")!;
+      const a = values.get("a")!;
+      expect(b.at(-1)).toBeCloseTo(k * values.get("[S]")!.at(-1)!, 12);
+      expect(a.at(-1)).toBeCloseTo(b.at(-1)! + 2, 12);
+      expect(a.at(-1)).toBeLessThan(a[0]!);
+      expect(values.get("[D]")!.at(-1)).toBeCloseTo(a.at(-1)!, 12);
+      expect(values.get("v")!.at(-1)).toBeCloseTo(a.at(-1)!, 12);
+      return a.at(-1)!;
+    };
+    expect(check(await run(5), 5)).toBeGreaterThan(check(await run(3), 3));
   });
 
   it.each([
@@ -166,8 +258,18 @@ describe("browser simulation engine", () => {
     };
     const columns = ["time", ...inspected.series.map(({ id }) => id)];
     const simulate = vi.fn();
+    const simulateWithInitial = ({
+      selections,
+      output,
+    }: {
+      selections: string[];
+      output: unknown;
+    }) =>
+      output === "integrator_steps"
+        ? simulate()
+        : { columns: selections, nRows: 1, values: new Float64Array(selections.length) };
     const runtime = vi.mocked(solver.createRuntime).mockResolvedValue({
-      instantiate: async () => ({ simulate }),
+      instantiate: async () => ({ simulate: simulateWithInitial }),
     });
     const rows = (times: number[]) => ({
       columns,

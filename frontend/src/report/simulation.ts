@@ -24,7 +24,7 @@ import type {
 
 export const MAX_SCAN_SAMPLES = 9;
 const LIVE_RUN_DELAY_MS = 120;
-const DEFAULT_SETTINGS: SimulationSettings = { start: 0, end: 1000 };
+const DEFAULT_SETTINGS: SimulationSettings = { start: 0, end: 10 };
 
 /** Simulation is a private experiment over the retained source, never an edit to the report. */
 export function createSimulation(
@@ -42,6 +42,7 @@ export function createSimulation(
   const dirty = ref(false);
   const completedRuns = ref(0);
   const wallMs = ref(0);
+  const defaultValuesByPk = shallowRef<ReadonlyMap<string, number>>(new Map());
   const frameIndex = ref(0);
   const playing = ref(false);
   const loop = ref(true);
@@ -71,6 +72,36 @@ export function createSimulation(
     const map = new Map<string, string>();
     for (const series of model.value?.series ?? [])
       if (series.pk && series.kind === "state") map.set(series.pk, series.id);
+    return map;
+  });
+  function initialValues(output: SimulationResult): Map<string, number> {
+    const values = new Map(output.initialValues ?? []);
+    const map = new Map<string, number>();
+    for (const control of model.value?.controls ?? []) {
+      if (!control.pk) continue;
+      const value =
+        values.get(control.id) ??
+        output.series.find((series) => series.pk === control.pk && series.id === control.id)
+          ?.values[0];
+      if (value !== undefined && Number.isFinite(value)) map.set(control.pk, value);
+    }
+    return map;
+  }
+  const initialValuesByPk = computed(() =>
+    result.value ? initialValues(result.value) : new Map<string, number>(),
+  );
+  const valuesByPk = computed(() => {
+    const output = result.value;
+    const map = new Map<string, { value: number; time: number }>();
+    if (!output) return map;
+    const frame = Math.max(0, Math.min(output.time.length - 1, frameIndex.value));
+    const time = output.time[frame];
+    if (time === undefined) return map;
+    for (const series of output.series) {
+      if (!series.pk) continue;
+      const value = series.values[frame];
+      if (value !== undefined) map.set(series.pk, { value, time });
+    }
     return map;
   });
   const plotResult = computed(() =>
@@ -125,6 +156,7 @@ export function createSimulation(
     dirty.value = false;
     completedRuns.value = 0;
     wallMs.value = 0;
+    defaultValuesByPk.value = new Map();
     status.value = "idle";
     error.value = null;
     visibleKeys.value = new Set();
@@ -256,6 +288,8 @@ export function createSimulation(
         controller.signal,
       );
       if (!isCurrent(controller, scope)) return;
+      if (!defaultValuesByPk.value.size && !Object.keys(inputOverrides).length)
+        defaultValuesByPk.value = initialValues(output);
       result.value = output;
       wallMs.value = performance.now() - started;
       completedRuns.value++;
@@ -275,14 +309,9 @@ export function createSimulation(
     const scope = runScope();
     const prepared = model.value;
     const control = prepared?.controls.find((c) => c.id === id && c.editable);
-    if (
-      !scope ||
-      !prepared ||
-      !control ||
-      control.value === null ||
-      !Number.isFinite(control.value)
-    )
-      return;
+    const baseline =
+      control?.value ?? (control?.pk ? defaultValuesByPk.value.get(control.pk) : undefined);
+    if (!scope || !prepared || !control || baseline == null || !Number.isFinite(baseline)) return;
     const samples = values.length <= MAX_SCAN_SAMPLES ? [...values] : [];
     if (
       samples.length < 2 ||
@@ -298,7 +327,7 @@ export function createSimulation(
     const next = { ...settings.value };
     const inputOverrides = overrides.value;
     const runs: SimulationScanRun[] = [];
-    scanControl.value = control;
+    scanControl.value = { ...control, value: baseline };
     scanProgress.value = { done: 0, total: samples.length };
     status.value = "running";
     error.value = null;
@@ -447,6 +476,9 @@ export function createSimulation(
     unavailable,
     controlsByPk,
     seriesByPk,
+    valuesByPk,
+    initialValuesByPk,
+    defaultValuesByPk,
     plotResult,
     scanControl,
     scanResults,

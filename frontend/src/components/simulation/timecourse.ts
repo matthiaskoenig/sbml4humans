@@ -39,6 +39,14 @@ export function numberLabel(value: number | undefined): string {
     : numericLabel.format(value === 0 ? 0 : value);
 }
 
+export function sampleLabel(value: number | undefined): string {
+  if (value === undefined || !Number.isFinite(value)) return "n/a";
+  const magnitude = Math.abs(value);
+  return magnitude >= 1e5 || (magnitude > 0 && magnitude < 0.005)
+    ? value.toExponential(2)
+    : value.toFixed(2);
+}
+
 type IndexedSeries = { series: SimulationSeries; index: number };
 
 export interface PlotBounds {

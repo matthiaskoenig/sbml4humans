@@ -99,6 +99,7 @@ function metadata(
   const compiledAssignments = new Set(description.initial_assignments);
   const controls: SimulationControl[] = [];
   const series: SimulationSeries[] = [];
+  const computed: SimulationSeries[] = [];
   const localTargets: Inspection["artifact"]["localTargets"] = [];
   const selections = new Set(description.selections.map(({ id }) => id));
   const states = new Set(description.states.map(({ id }) => id));
@@ -123,12 +124,12 @@ function metadata(
     const state = states.has(entity.id);
     const selected = selectionId(entity);
 
-    if (state && selections.has(selected))
-      series.push({
+    if ((state || !entity.settable) && selections.has(selected))
+      (state ? series : computed).push({
         id: selected,
         pk: object?.pk,
         label,
-        kind: "state",
+        kind: state ? "state" : "computed",
         unit: unit(description, selected),
       });
 
@@ -159,7 +160,7 @@ function metadata(
       editable: entity.settable,
       unit: unit(description, target),
       reason: !entity.settable
-        ? "An assignment rule determines this value."
+        ? undefined
         : assigned
           ? "The model computes this initial value. You can override it for this run."
           : value === null
@@ -198,7 +199,7 @@ function metadata(
       localTargets.push([control, id, parameterId]);
     }
   }
-  return { controls, series, localTargets };
+  return { controls, series: [...series, ...computed], localTargets };
 }
 
 export async function inspectModel({
@@ -214,7 +215,9 @@ export async function inspectModel({
     throw new Error("The compiled model does not match the selected SBML model.");
   const { controls, series, localTargets } = metadata(description, authored, objects);
   if (series.length === 0)
-    throw new Error("This model has no state variables or reaction rates to simulate.");
+    throw new Error(
+      "This model has no state variables, reaction rates, or calculated quantities to simulate.",
+    );
   return {
     model: {
       controls: controls.slice(0, MAX_SIMULATION_CONTROLS),
@@ -274,8 +277,7 @@ export async function simulateModel({
   const instance = await runtime.instantiate(wasm, description);
   const { start, end } = settings;
   const selections = ["time", ...model.series.map(({ id }) => id)];
-  const started = performance.now();
-  const result = instance.simulate({
+  const request = {
     contract: "simulation/1",
     start,
     end,
@@ -294,8 +296,10 @@ export async function simulateModel({
       linear_solver: "auto",
       jacobian: "auto",
     },
-  });
-  const simulationMs = performance.now() - started;
+  };
+  const started = performance.now();
+  const result = instance.simulate(request);
+  let simulationMs = performance.now() - started;
   const width = selections.length;
   const { nRows, columns, values } = result;
   if (nRows > MAX_SIMULATION_ROWS || nRows * width > MAX_SIMULATION_VALUES)
@@ -323,5 +327,43 @@ export async function simulateModel({
     for (let column = 0; column < series.length; column += 1)
       series[column]!.values[row] = values[offset + column + 1]!;
   }
-  return { time, series, compileMs, simulationMs };
+  const available = new Set(description.selections.map(({ id }) => id));
+  const controls = model.controls.slice(0, MAX_SIMULATION_CONTROLS);
+  const initialSelections = [
+    "time",
+    ...controls.filter(({ id }) => available.has(id)).map(({ id }) => id),
+  ];
+  const initialValues: NonNullable<SimulationResult["initialValues"]> = [];
+  if (initialSelections.length > 1) {
+    // Read the initialized values in the controls' units, even if the plot starts later.
+    const initialStarted = performance.now();
+    const initial = instance.simulate({
+      ...request,
+      start: 0,
+      end: 0,
+      output: { times: [0] },
+      selections: initialSelections,
+    });
+    simulationMs += performance.now() - initialStarted;
+    if (
+      initial.nRows !== 1 ||
+      initial.columns.length !== initialSelections.length ||
+      initial.values.length !== initialSelections.length ||
+      initial.values[0] !== 0 ||
+      initial.columns.some((column, i) => column !== initialSelections[i])
+    ) {
+      throw new Error("The simulator returned unexpected initial values.");
+    }
+    for (let column = 1; column < initialSelections.length; column += 1) {
+      const value = initial.values[column]!;
+      if (Number.isFinite(value)) initialValues.push([initialSelections[column]!, value]);
+    }
+  }
+  const overridden = new Map(overrides);
+  for (const { id, value } of controls) {
+    if (!local.has(id)) continue;
+    const initial = overridden.get(id) ?? value;
+    if (initial !== null) initialValues.push([id, initial]);
+  }
+  return { time, series, initialValues, compileMs, simulationMs };
 }

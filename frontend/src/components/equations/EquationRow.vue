@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 
 import type { OdeEquation } from "@/api/types";
 import EquationOptions from "@/components/equations/EquationOptions.vue";
+import { sampleLabel } from "@/components/simulation/timecourse";
 import type { ExpandedEquation } from "@/parsing/reader";
 import { type ExpansionPosition, useEquationExpansion } from "@/report/equation-expansion";
 import { vEquationSymbols } from "@/report/equation-symbols";
@@ -10,6 +11,7 @@ import type { ReportIndex } from "@/report/index";
 import { equationLhs, initialExpressionLatex, type InitialValue } from "@/report/initial-values";
 import { elementLabel } from "@/report/label";
 import { renderLatex } from "@/report/latex";
+import { useSimulation } from "@/report/simulation";
 
 /** An equation of the differential equations: its left hand side, `=` and its right hand side,
  * the lines of a long sum one below the other. The symbols are the links of KaTeX the model reader
@@ -28,7 +30,9 @@ const props = defineProps<{
   expansionTarget?: ExpansionPosition;
   original?: OdeEquation;
   initialValue?: InitialValue;
+  showLiveValue?: boolean;
 }>();
+const simulation = useSimulation();
 const { choices, override, expandOne } = useEquationExpansion(() => props.symbolIndex ?? null);
 const customization = computed(() => override(props.expansionTarget));
 const effective = computed(() => ({ ...choices.value, ...customization.value }));
@@ -135,6 +139,20 @@ const rendered = computed(() => lhsHtml.value !== null && rhsHtml.value !== null
 const hintLabel = computed(() =>
   elementLabel(props.symbolIndex ?? null, props.equation.variable ?? ""),
 );
+const liveSample = computed(() => {
+  const variable = props.equation.variable;
+  if (
+    simulation?.opened?.value === false ||
+    !props.showLiveValue ||
+    !variable ||
+    !props.symbolIndex?.has(variable)
+  )
+    return undefined;
+  const sample = simulation?.valuesByPk.value.get(variable);
+  return sample && Number.isFinite(sample.value) && Number.isFinite(sample.time)
+    ? sample
+    : undefined;
+});
 const hintHtml = computed(() => {
   if (!near.value || props.initialValue?.kind !== "expression") return null;
   const latex = initialExpressionLatex(props.initialValue.equation, 280);
@@ -195,11 +213,20 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
       </span>
     </template>
     <div
-      v-if="showOrigin || expansionTarget || initialValue"
+      v-if="showOrigin || expansionTarget || initialValue || liveSample"
       class="flex min-w-0 items-center justify-end gap-1"
     >
+      <span
+        v-if="liveSample"
+        class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.6875rem] text-gray-700 tabular-nums"
+        :title="`${hintLabel} = ${liveSample.value} at t = ${liveSample.time}`"
+        data-testid="equation-live-value"
+      >
+        <span class="max-w-[12ch] truncate">{{ hintLabel }}</span> =
+        <span class="w-[10ch] text-right">{{ sampleLabel(liveSample.value) }}</span>
+      </span>
       <button
-        v-if="initialValue"
+        v-else-if="initialValue"
         type="button"
         class="inline-flex min-w-0 max-w-[min(8rem,33cqw)] items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-[0.6875rem] text-gray-600 hover:bg-gray-200 hover:text-gray-900"
         :aria-label="`Inspect initial ${initialValue.kind === 'expression' ? 'expression' : 'value'} of ${hintLabel ?? equation.variable}`"

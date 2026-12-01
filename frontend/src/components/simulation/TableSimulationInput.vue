@@ -8,14 +8,48 @@ import { interpolate } from "./timecourse";
 const props = defineProps<{ pk: string; source?: { field: string; value?: number } }>();
 const simulation = useSimulation();
 const control = computed(() => simulation?.controlsByPk.value.get(props.pk));
-const baseline = computed(() => {
+const declaredDefault = computed(() => {
   const declared = control.value?.value;
   return typeof declared === "number" && Number.isFinite(declared) ? declared : null;
+});
+const baseline = computed(
+  () => declaredDefault.value ?? simulation?.defaultValuesByPk.value.get(props.pk) ?? null,
+);
+const sampled = computed(() => {
+  const sample = simulation?.valuesByPk.value.get(props.pk);
+  return sample && Number.isFinite(sample.value) && Number.isFinite(sample.time)
+    ? sample
+    : undefined;
 });
 const override = computed(() =>
   control.value ? simulation?.overrides.value[control.value.id] : undefined,
 );
-const value = computed(() => override.value ?? baseline.value);
+const value = computed(
+  () =>
+    override.value ??
+    declaredDefault.value ??
+    simulation?.initialValuesByPk.value.get(props.pk) ??
+    null,
+);
+const focused = ref(false);
+
+function compact(value: number): string {
+  const magnitude = Math.abs(value);
+  const display =
+    magnitude >= 1e4 || (magnitude > 0 && magnitude < 1e-3)
+      ? value.toExponential(3)
+      : value.toPrecision(4);
+  // A rounded mantissa at the upper limit can overflow when parsed by a number input.
+  if (!Number.isFinite(Number(display))) return value < 0 ? "-1.797e308" : "1.797e308";
+  const [mantissa = "", exponent] = display.split("e");
+  const digits = mantissa.includes(".") ? mantissa.replace(/0+$/, "").replace(/\.$/, "") : mantissa;
+  return exponent === undefined ? digits : `${digits}e${Number(exponent)}`;
+}
+
+const compactValue = computed(() => (value.value === null ? "" : compact(value.value)));
+const exactValue = computed(() => value.value?.toString() ?? "");
+const displayValue = computed(() => (focused.value ? exactValue.value : compactValue.value));
+const fieldWidth = computed(() => Math.max(5, compactValue.value.length));
 const direction = computed(() => {
   if (baseline.value === null || value.value === null) return "unset";
   if (value.value > baseline.value) return "above";
@@ -31,17 +65,26 @@ const id = `simulation-control-${useId()}`;
 const descriptionId = `${id}-description`;
 const description = computed(() => {
   const unit = control.value?.unit ? ` ${control.value.unit}` : "";
+  if (!control.value?.editable) {
+    const reason = control.value?.reason ?? "Defined by the model.";
+    const sample = sampled.value;
+    return sample
+      ? `Simulated value ${sample.value}${unit} at t = ${sample.time}. ${reason}`
+      : `No simulated value available. ${reason}`;
+  }
   const field = props.source ? ` (${props.source.field})` : "";
   if (baseline.value === null) {
     const source = props.source?.value;
     const reason = control.value?.reason ?? "No finite model default.";
     return source === undefined ? reason : `Source value ${source}${unit}${field}. ${reason}`;
   }
-  const limit =
-    baseline.value < 0 && control.value?.editable ? " Experimental values start at 0." : "";
-  const modelDefault = `Model default ${baseline.value}${unit}${field}.${limit}`;
-  if (direction.value === "above") return `Above model default. ${modelDefault}`;
-  if (direction.value === "below") return `Below model default. ${modelDefault}`;
+  const limit = baseline.value < 0 ? " Experimental values start at 0." : "";
+  const defaultField = declaredDefault.value === null ? "" : field;
+  const modelDefault = `Model default ${baseline.value}${unit}${defaultField}.${limit}`;
+  if (direction.value === "above" || direction.value === "below") {
+    const comparison = direction.value === "above" ? "Above" : "Below";
+    return `${comparison} model default. Experimental value ${value.value}${unit}. ${modelDefault}`;
+  }
   return modelDefault;
 });
 const exact = useTemplateRef<HTMLInputElement>("exact");
@@ -49,9 +92,25 @@ const exact = useTemplateRef<HTMLInputElement>("exact");
 function update(event: Event): void {
   if (!control.value) return;
   const input = event.currentTarget as HTMLInputElement;
-  if (Number.isFinite(input.valueAsNumber) && input.valueAsNumber >= 0)
-    simulation?.setOverride(control.value.id, input.valueAsNumber);
-  else if (input.type === "number") input.value = value.value?.toString() ?? "";
+  const next = input.valueAsNumber;
+  if (
+    input.type === "number" &&
+    (input.value === displayValue.value || (next >= 0 && next === value.value))
+  )
+    return;
+  if (Number.isFinite(next) && next >= 0) simulation?.setOverride(control.value.id, next);
+  if (input.type === "number") input.value = displayValue.value;
+}
+
+function focusExact(event: FocusEvent): void {
+  focused.value = true;
+  (event.currentTarget as HTMLInputElement).value = exactValue.value;
+}
+
+function blurExact(event: FocusEvent): void {
+  update(event);
+  focused.value = false;
+  (event.currentTarget as HTMLInputElement).value = compactValue.value;
 }
 
 function reset(): void {
@@ -68,8 +127,6 @@ const scanMax = ref<number | string>("");
 const scanCount = ref<number | string>(5);
 const scanError = ref("");
 const scanUnavailable = computed(() => {
-  if (!control.value?.editable)
-    return control.value?.reason ?? "This value is defined by the model.";
   if (baseline.value === null) return "A range scan needs a finite model default.";
   if (simulation?.scanProgress.value) return "A range scan is running.";
   return "";
@@ -90,7 +147,7 @@ function toggleScan(event: ToggleEvent): void {
 
 function submitScan(): void {
   const [min, max, count] = [scanMin.value, scanMax.value, scanCount.value];
-  if (!control.value || scanUnavailable.value) return;
+  if (!control.value?.editable || scanUnavailable.value) return;
   if (
     typeof min !== "number" ||
     typeof max !== "number" ||
@@ -147,7 +204,7 @@ function submitScan(): void {
     <template v-if="control.editable">
       <input
         type="range"
-        class="simulation-slider h-4 w-[4.25rem] shrink-0"
+        class="simulation-slider h-4 w-[3.5rem] shrink-0"
         :aria-label="`Adjust ${control.label}`"
         :aria-describedby="descriptionId"
         :aria-valuetext="value === null ? 'No experimental value set' : undefined"
@@ -164,13 +221,16 @@ function submitScan(): void {
           type="number"
           min="0"
           step="any"
-          class="simulation-exact h-[1.375rem] w-[4.75rem] rounded border border-gray-300 bg-white px-1 font-mono text-[11px] text-gray-900"
+          class="simulation-exact h-[1.375rem] rounded border border-gray-300 bg-white px-1 font-mono text-[11px] text-gray-900"
           :class="{ 'pr-3.5': direction === 'above' || direction === 'below' }"
+          :style="{ '--simulation-digits': `${fieldWidth}ch` }"
           :aria-label="`Simulation ${control.label}`"
           :aria-describedby="descriptionId"
-          :value="value ?? ''"
+          :value="displayValue"
           placeholder="unset"
           data-testid="simulation-input"
+          @focus="focusExact"
+          @blur="blurExact"
           @change="update"
           @keydown.enter.prevent="update"
         />
@@ -183,10 +243,14 @@ function submitScan(): void {
         />
       </div>
     </template>
-    <span v-else class="max-w-36 truncate text-[11px] text-gray-600">{{
-      control.reason ?? "Defined by the model"
-    }}</span>
+    <span
+      v-else
+      class="font-mono text-[11px] tabular-nums"
+      data-testid="simulation-computed-value"
+      >{{ sampled ? compact(sampled.value) : "–" }}</span
+    >
     <button
+      v-if="control.editable"
       type="button"
       class="simulation-scan-trigger flex size-[1.375rem] shrink-0 items-center justify-center rounded text-gray-600 hover:bg-gray-100 aria-disabled:cursor-not-allowed aria-disabled:text-gray-500"
       :popovertarget="scanUnavailable ? undefined : scanId"
@@ -199,9 +263,12 @@ function submitScan(): void {
     >
       <ChartNoAxesCombinedIcon class="size-3.5" aria-hidden="true" />
     </button>
-    <span v-if="scanUnavailable" :id="`${scanId}-unavailable`" class="sr-only">{{
-      scanUnavailable
-    }}</span>
+    <span
+      v-if="control.editable && scanUnavailable"
+      :id="`${scanId}-unavailable`"
+      class="sr-only"
+      >{{ scanUnavailable }}</span
+    >
     <button
       v-if="control.editable"
       type="button"
@@ -215,6 +282,7 @@ function submitScan(): void {
       <RotateCcwIcon class="size-3.5" aria-hidden="true" />
     </button>
     <div
+      v-if="control.editable"
       :id="scanId"
       ref="scanMenu"
       popover="auto"
@@ -311,9 +379,11 @@ function submitScan(): void {
 
 .simulation-exact {
   appearance: textfield;
+  width: calc(var(--simulation-digits) + 0.5rem + 2px);
 }
 
 .simulation-value:is([data-direction="above"], [data-direction="below"]) .simulation-exact {
+  width: calc(var(--simulation-digits) + 1.125rem + 2px);
   border-color: var(--value-accent);
 }
 
