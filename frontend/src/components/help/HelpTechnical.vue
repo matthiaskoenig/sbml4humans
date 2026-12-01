@@ -14,7 +14,7 @@ defineProps<{ entry: HelpEntry }>();
  * documentation use for the same thing, in the lower case of every label of the report. */
 const LABELS = {
   kind: "entry kind",
-  package: "source",
+  package: "package",
   type: "data type",
   required: "required",
   default: "default",
