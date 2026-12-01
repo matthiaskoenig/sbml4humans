@@ -120,7 +120,7 @@ const codeStyle = computed(() => ({
 
 const navigation = usePanelNavigation();
 watch(
-  [viewport, () => navigation?.document?.value],
+  [viewport, () => navigation?.document?.value, () => navigation?.zoom?.value],
   ([element], _, onCleanup) => {
     scrollTop.value = element?.scrollTop ?? 0;
     viewportHeight.value = element?.clientHeight ?? 0;

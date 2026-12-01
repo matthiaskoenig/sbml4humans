@@ -73,12 +73,24 @@ test("scrolls a large detached table and shares its selected object with Details
   const popup = await opened;
   const table = popup.getByTestId("table-Species");
   await expect(table).toBeVisible();
+  await popup.getByTestId("workspace-zoom-tables").click();
+  for (let i = 0; i < 5; i++)
+    await popup.getByRole("button", { name: "Zoom out Tables", exact: true }).click();
+  await popup.keyboard.press("Escape");
   await table.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   const row = table.locator('tr[data-pk="BIOMD0000000012/Species:extra1499"]');
   await expect(row).toBeVisible();
   expect(await table.locator("tbody tr[data-pk]").count()).toBeLessThan(80);
+  await popup.getByTestId("workspace-zoom-tables").click();
+  for (let i = 0; i < 15; i++)
+    await popup.getByRole("button", { name: "Zoom in Tables", exact: true }).click();
+  await popup.keyboard.press("Escape");
+  await table.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(row).toBeVisible();
   await row.click();
   await expect(page.getByTestId("inspector-id")).toHaveText("extra1499");
   await popup.close();

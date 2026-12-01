@@ -219,7 +219,7 @@ function updateScroll(): void {
 }
 
 watch(
-  [scroller, () => navigation?.document?.value],
+  [scroller, () => navigation?.document?.value, () => navigation?.zoom?.value],
   ([element], _, onCleanup) => {
     if (!element) return;
     const header = element.querySelector("thead");

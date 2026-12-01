@@ -2,6 +2,7 @@
 import { ArrowDownRightIcon, ChevronRightIcon, XIcon } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 
+import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import TypeMark from "@/components/misc/TypeMark.vue";
 import UnitsView from "@/components/misc/UnitsView.vue";
 import { equationDependencies, equationSymbol, symbolFacts } from "@/report/equation-symbols";
@@ -14,6 +15,9 @@ import { renderLatex } from "@/report/latex";
 const props = defineProps<{ host: HTMLElement | null; index: ReportIndex | null }>();
 const emit = defineEmits<{ select: [pk: string] }>();
 const navigate = useInspectionNavigation();
+const navigation = usePanelNavigation();
+const zoom = computed(() => navigation?.zoom?.value ?? 1);
+const gap = 5;
 const id = `equation-symbol-${useId()}`;
 const card = ref<HTMLElement | null>(null);
 const anchor = shallowRef<HTMLElement | null>(null);
@@ -113,20 +117,14 @@ function place(): void {
     return;
   }
   const box = target.getBoundingClientRect();
-  const gap = 5;
-  const width = popup.offsetWidth;
-  const height = popup.offsetHeight;
-  const x = Math.max(
-    gap,
-    Math.min(box.left, (activeDocument().defaultView ?? window).innerWidth - width - gap),
-  );
+  const { width, height } = popup.getBoundingClientRect();
+  const { innerWidth, innerHeight } = activeDocument().defaultView ?? window;
+  const x = Math.max(gap, Math.min(box.left, innerWidth - width - gap));
   const below = box.bottom + gap;
-  const y =
-    below + height < (activeDocument().defaultView ?? window).innerHeight
-      ? below
-      : Math.max(gap, box.top - height - gap);
-  popup.style.left = `${x}px`;
-  popup.style.top = `${y}px`;
+  const y = below + height <= innerHeight - gap ? below : Math.max(gap, box.top - height - gap);
+  // A fixed top-layer popover inherits the panel zoom, including its position.
+  popup.style.left = `${x / zoom.value}px`;
+  popup.style.top = `${y / zoom.value}px`;
 }
 
 function over(event: PointerEvent): void {
@@ -272,6 +270,7 @@ watch(
   { flush: "post" },
 );
 
+watch(zoom, place, { flush: "post" });
 watch(
   () => props.index,
   () => close(),
@@ -286,7 +285,11 @@ onBeforeUnmount(() => close());
     popover="manual"
     role="region"
     aria-label="Equation symbol"
-    class="symbol-card fixed m-0 max-h-[min(24rem,calc(100dvh-1rem))] w-max max-w-[min(22rem,calc(100vw-1rem))] overflow-auto rounded border border-gray-300 p-2 text-xs text-gray-900 shadow-lg"
+    class="symbol-card fixed m-0 w-max overflow-auto rounded border border-gray-300 p-2 text-xs text-gray-900 shadow-lg"
+    :style="{
+      maxWidth: `min(22rem, calc((100vw - ${2 * gap}px) / ${zoom}))`,
+      maxHeight: `min(24rem, calc((100dvh - ${2 * gap}px) / ${zoom}))`,
+    }"
     data-testid="equation-symbol-inspector"
     @pointerenter="
       pointerInside = true;

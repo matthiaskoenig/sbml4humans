@@ -92,6 +92,7 @@ const cursor = computed(() => {
 
 let observer: ResizeObserver | undefined;
 const navigation = usePanelNavigation();
+const zoom = computed(() => navigation?.zoom?.value ?? 1);
 function observeSize(): void {
   observer?.disconnect();
   if (!canvas.value) return;
@@ -108,7 +109,7 @@ function observeSize(): void {
   }
 }
 onMounted(observeSize);
-watch(() => navigation?.document?.value, observeSize, { flush: "post" });
+watch([() => navigation?.document?.value, zoom], observeSize, { flush: "post" });
 onUnmounted(() => observer?.disconnect());
 
 watchPostEffect(() => {
@@ -118,7 +119,7 @@ watchPostEffect(() => {
   if (!element || width <= 0 || height <= 0) return;
   const context = element.getContext("2d");
   if (!context) return;
-  const ratio = Math.min(element.ownerDocument.defaultView?.devicePixelRatio || 1, 2);
+  const ratio = Math.min(element.ownerDocument.defaultView?.devicePixelRatio || 1, 2) * zoom.value;
   element.width = Math.round(width * ratio);
   element.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -202,7 +203,7 @@ watchPostEffect(() => {
   const sampleBudget = Math.max(
     4,
     Math.min(
-      Math.floor(plotWidth * 2),
+      Math.floor(plotWidth * zoom.value * 2),
       Math.floor(MAX_TRACE_SAMPLES / Math.max(1, series.value.length)),
     ),
   );
@@ -257,8 +258,9 @@ function seek(event: PointerEvent, initial: boolean): void {
     return;
   const { left, top, width, height } = frame.value;
   const rect = canvas.value.getBoundingClientRect();
-  const x = event.clientX - rect.left - left;
-  const y = event.clientY - rect.top - top;
+  if (!rect.width || !rect.height) return;
+  const x = ((event.clientX - rect.left) * size.value.width) / rect.width - left;
+  const y = ((event.clientY - rect.top) * size.value.height) / rect.height - top;
   if (initial) {
     if (event.button !== 0 || x < 0 || x > width || y < 0 || y > height) return;
     dragPointer = event.pointerId;

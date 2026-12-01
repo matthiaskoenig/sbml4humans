@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ range: [range: { start: number; end: number }] }>();
 const root = ref<HTMLElement | null>(null);
 const navigation = usePanelNavigation();
+const zoom = computed(() => navigation?.zoom?.value ?? 1);
 function initialRange() {
   const length = props.rows.length;
   return { start: 0, end: length > 80 ? 24 : length };
@@ -76,12 +77,16 @@ function updateWindow(): void {
   if (!props.scroller?.clientHeight || !root.value) return;
   const viewport = props.scroller.getBoundingClientRect();
   const bounds = root.value.getBoundingClientRect();
-  if (bounds.top > viewport.bottom + 400 || bounds.bottom < viewport.top - 400) {
+  // Rectangles include CSS zoom, while row offsets are measured in layout pixels.
+  const visibleTop = (viewport.top - bounds.top) / zoom.value;
+  const visibleBottom = (viewport.bottom - bounds.top) / zoom.value;
+  const listBottom = (bounds.bottom - bounds.top) / zoom.value;
+  if (visibleBottom < -400 || listBottom < visibleTop - 400) {
     if (range.value.start !== 0 || range.value.end !== 0) range.value = { start: 0, end: 0 };
     return;
   }
-  const start = positionAt(Math.max(0, viewport.top - bounds.top - 400));
-  const end = Math.min(props.rows.length, positionAt(viewport.bottom - bounds.top + 400) + 1);
+  const start = positionAt(Math.max(0, visibleTop - 400));
+  const end = Math.min(props.rows.length, positionAt(visibleBottom + 400) + 1);
   const next = end <= start ? { start: 0, end: 0 } : { start, end };
   if (next.start !== range.value.start || next.end !== range.value.end) range.value = next;
 }
@@ -156,7 +161,8 @@ function observeSize(): void {
           continue;
         }
         const height =
-          entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+          entry.borderBoxSize?.[0]?.blockSize ??
+          entry.target.getBoundingClientRect().height / zoom.value;
         if (
           height > 0 &&
           Math.abs((measurements.get(position) ?? estimate(props.rows[position]!)) - height) > 0.25
@@ -182,11 +188,15 @@ function observeSize(): void {
 }
 onMounted(observeSize);
 watch(
-  () => navigation?.document?.value,
+  [() => navigation?.document?.value, zoom],
   () => {
     frameView.cancelAnimationFrame(frame);
-    measurementView.cancelAnimationFrame(measurementFrame);
-    frame = measurementFrame = 0;
+    frame = 0;
+    if (measurementFrame) {
+      measurementView.cancelAnimationFrame(measurementFrame);
+      measurementFrame = 0;
+      revision.value += 1;
+    }
     observeSize();
   },
   { flush: "post" },
@@ -209,8 +219,8 @@ async function reveal(position: number): Promise<void> {
     const scroller = props.scroller;
     if (scroller && root.value && scroller.clientHeight) {
       const top =
-        root.value.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top +
+        (root.value.getBoundingClientRect().top - scroller.getBoundingClientRect().top) /
+          zoom.value +
         scroller.scrollTop;
       scroller.scrollTop = Math.max(0, top + offsets.value[position]! - scroller.clientHeight / 2);
       updateWindow();

@@ -858,6 +858,10 @@ test("scrolls continuously through large equation sections and refreshes after c
   await page.getByTestId("workspace-popout-equations").click();
   const popup = await opened;
   await expect(popup.getByTestId("workspace-panel-equations")).toBeVisible();
+  await popup.getByTestId("workspace-zoom-equations").click();
+  for (let i = 0; i < 5; i++)
+    await popup.getByRole("button", { name: "Zoom out Equations", exact: true }).click();
+  await popup.keyboard.press("Escape");
   const equations = popup.getByTestId("equations-view");
   const odes = equations.getByTestId("equations-odeSystem");
   const rates = equations.getByTestId("equations-reactionRates");
@@ -866,21 +870,21 @@ test("scrolls continuously through large equation sections and refreshes after c
   await expect(toggles).toHaveCount(6);
   for (const toggle of await toggles.all())
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(await odes.getByTestId("equation-row").count()).toBeLessThan(100);
+  expect(await odes.getByTestId("equation-row").count()).toBeLessThan(160);
 
   await equations.evaluate((element) => {
     element.scrollTop = element.clientHeight * 3;
   });
   await expect(odes.locator('[data-equation-location="odes:0"]')).toHaveCount(0);
   await expect.poll(() => odes.getByTestId("equation-row").count()).toBeGreaterThan(10);
-  expect(await odes.getByTestId("equation-row").count()).toBeLessThan(100);
+  expect(await odes.getByTestId("equation-row").count()).toBeLessThan(160);
 
   await popup.getByTestId("equations-group").selectOption("functions");
   await expect(equations.locator('[data-equation-location="functions:0"]')).toBeInViewport();
   await popup.getByTestId("equations-group").selectOption("events");
   await expect(equations.getByTestId("equations-odeEvents")).toBeInViewport();
   await expect(equations.locator('[data-equation-location="functions:999"]')).toBeAttached();
-  expect(await equations.getByTestId("equation-row").count()).toBeLessThan(120);
+  expect(await equations.getByTestId("equation-row").count()).toBeLessThan(160);
   await popup.getByTestId("equations-group").selectOption("initial");
   await expect(equations.getByTestId("equations-odeInitial")).toBeInViewport();
 
@@ -893,7 +897,7 @@ test("scrolls continuously through large equation sections and refreshes after c
   await equations.getByTestId("equations-odeInitial").getByTestId("equation-group-toggle").click();
   await expect(rates.locator('[data-equation-location="reactions:0"]')).toBeInViewport();
   await expect.poll(() => rates.getByTestId("equation-row").count()).toBeGreaterThan(10);
-  expect(await rates.getByTestId("equation-row").count()).toBeLessThan(100);
+  expect(await rates.getByTestId("equation-row").count()).toBeLessThan(160);
   await expectNoPageOverflow(popup);
   await popup.close();
 });

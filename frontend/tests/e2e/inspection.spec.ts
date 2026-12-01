@@ -39,6 +39,53 @@ test("inspects a math symbol by hover and keyboard, then follows its real depend
     .toBe("BIOMD0000000012/Species:PX");
 });
 
+test("keeps the equation symbol inspector beside its symbol when panel zoom changes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("sbml4humans.panel-zoom.equations", "200"));
+  await page.goto("/examples/BIOMD0000000012");
+  const zoom = page.getByTestId("workspace-zoom-equations");
+  await expect(zoom).toHaveAccessibleName("Equations zoom, 200%");
+  const symbol = page
+    .getByTestId("workspace-panel-equations")
+    .getByTestId("equations-odeSystem")
+    .locator('[data-equation-of$="/Species:PX"]')
+    .getByTestId("equation-lhs")
+    .getByRole("button", { name: "Select PX", exact: true });
+  await symbol.focus();
+  const card = page.getByTestId("equation-symbol-inspector");
+  await expect(card).toBeVisible();
+
+  async function expectAligned(): Promise<void> {
+    await expect
+      .poll(() =>
+        symbol.evaluate((target) => {
+          const popup = document.getElementById(target.getAttribute("aria-controls") ?? "");
+          if (!popup) return false;
+          const anchor = target.getBoundingClientRect();
+          const rect = popup.getBoundingClientRect();
+          const expectedLeft = Math.max(5, Math.min(anchor.left, innerWidth - rect.width - 5));
+          const expectedTop =
+            anchor.bottom + rect.height + 10 <= innerHeight
+              ? anchor.bottom + 5
+              : Math.max(5, anchor.top - rect.height - 5);
+          return (
+            Math.abs(rect.left - expectedLeft) < 1 &&
+            Math.abs(rect.top - expectedTop) < 1 &&
+            rect.right <= innerWidth &&
+            rect.bottom <= innerHeight
+          );
+        }),
+      )
+      .toBe(true);
+  }
+
+  await expectAligned();
+  await page.keyboard.press("Control+-");
+  await expect(zoom).toHaveAccessibleName("Equations zoom, 190%");
+  await expectAligned();
+});
+
 test("shows validation evidence and opens the exact associated formula and XML", async ({
   page,
 }) => {

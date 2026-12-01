@@ -3,6 +3,8 @@ import { inject, type InjectionKey, type Ref } from "vue";
 export interface PanelNavigation {
   target: Ref<HTMLElement | null>;
   document?: Readonly<Ref<Document>>;
+  /** Content scale relative to the surrounding document. */
+  zoom?: Readonly<Ref<number>>;
   open: () => void;
 }
 

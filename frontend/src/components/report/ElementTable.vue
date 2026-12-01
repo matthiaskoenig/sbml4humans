@@ -216,7 +216,12 @@ function updateScroll(): void {
 }
 
 watch(
-  [scroller, () => props.fillHeight, () => navigation?.document?.value],
+  [
+    scroller,
+    () => props.fillHeight,
+    () => navigation?.document?.value,
+    () => navigation?.zoom?.value,
+  ],
   ([element, fillHeight], _previous, onCleanup) => {
     measuredHeight.value = 0;
     headerHeight.value = 0;
