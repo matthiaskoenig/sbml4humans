@@ -16,6 +16,8 @@ export interface SimulationScope {
 
 export interface SimulationControl {
   id: string;
+  /** Native selection in the quantity used by SBML expressions, if different from the input. */
+  symbolId?: string;
   pk?: string;
   label: string;
   kind: "parameter" | "initial";
@@ -50,7 +52,7 @@ export interface SimulationSettings {
 export interface SimulationResult {
   time: Float64Array<ArrayBuffer>;
   series: (SimulationSeries & { values: Float64Array<ArrayBuffer> })[];
-  /** Finite time-zero values in the controls’ units, keyed by exact control ID. */
+  /** Finite time-zero values keyed by exact native selection or local control ID. */
   initialValues?: [controlId: string, value: number][];
   compileMs: number;
   simulationMs: number;

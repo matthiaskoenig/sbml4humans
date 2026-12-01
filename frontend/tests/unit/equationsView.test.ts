@@ -30,6 +30,7 @@ function mountView(
   embedded = false,
   filter?: Ref<ReportFilter | null>,
   valuesByPk?: Ref<Map<string, { time: number; value: number }>>,
+  initialEquationValuesByPk = ref(new Map<string, number>()),
 ) {
   return mount(EquationsView, {
     props: { index, location: "./model.xml", embedded },
@@ -38,7 +39,9 @@ function mountView(
       provide: {
         [ReportIndexKey as symbol]: ref(index),
         [ReportFilterKey as symbol]: computed(() => filter?.value ?? null),
-        ...(valuesByPk ? { [SimulationKey as symbol]: { valuesByPk } } : {}),
+        ...(valuesByPk
+          ? { [SimulationKey as symbol]: { valuesByPk, initialEquationValuesByPk } }
+          : {}),
       },
     },
   });
@@ -164,7 +167,8 @@ describe("EquationsView", () => {
         [unknown, { time: 0.123456789, value: 5 }],
       ]),
     );
-    const wrapper = mountView(index, false, undefined, valuesByPk);
+    const initialValues = ref(new Map([[px, 12.3456]]));
+    const wrapper = mountView(index, false, undefined, valuesByPk, initialValues);
     const liveValue = (section: string, pk: string) =>
       wrapper
         .get(`[data-testid="equations-${section}"] [data-equation-of="${pk}"]`)
@@ -173,7 +177,7 @@ describe("EquationsView", () => {
     expect(liveValue("odeAssignments", beta).text()).toMatch(/beta\s*=\s*1.23e-4/);
     expect(liveValue("reactionRates", reaction).text()).toMatch(/Reaction1\s*=\s*-7.65/);
     expect(liveValue("odeSystem", unknown).exists()).toBe(false);
-    expect(liveValue("odeInitial", px).exists()).toBe(false);
+    expect(liveValue("odeInitial", px).text()).toMatch(/PX\(0\)\s*=\s*12.35/);
     expect(liveValue("odeSystem", px).attributes("title")).toBe(
       "PX = 1.23456789 at t = 0.123456789",
     );
@@ -181,6 +185,10 @@ describe("EquationsView", () => {
     valuesByPk.value.set(px, { time: 2.3456789, value: 98.7654321 });
     await wrapper.vm.$nextTick();
     expect(liveValue("odeSystem", px).text()).toMatch(/PX\s*=\s*98.77/);
+    expect(liveValue("odeInitial", px).text()).toMatch(/12.35/);
+    initialValues.value.set(px, 90);
+    await wrapper.vm.$nextTick();
+    expect(liveValue("odeInitial", px).text()).toMatch(/90.00/);
     expect(liveValue("odeSystem", px).attributes("title")).toBe("PX = 98.7654321 at t = 2.3456789");
     const odeRow = wrapper.get(`[data-testid="equations-odeSystem"] [data-equation-of="${px}"]`);
     expect(odeRow.find('[data-testid="equation-initial-hint"]').exists()).toBe(false);

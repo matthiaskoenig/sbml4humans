@@ -90,6 +90,21 @@ export function createSimulation(
   const initialValuesByPk = computed(() =>
     result.value ? initialValues(result.value) : new Map<string, number>(),
   );
+  const initialEquationValuesByPk = computed(() => {
+    const output = result.value;
+    const map = new Map<string, number>();
+    if (!output) return map;
+    const values = new Map(output.initialValues);
+    for (const control of model.value?.controls ?? []) {
+      const value = values.get(control.symbolId ?? control.id);
+      if (control.pk && value !== undefined && Number.isFinite(value)) map.set(control.pk, value);
+    }
+    for (const series of output.series) {
+      const value = values.get(series.id) ?? (output.time[0] === 0 ? series.values[0] : undefined);
+      if (series.pk && value !== undefined && Number.isFinite(value)) map.set(series.pk, value);
+    }
+    return map;
+  });
   const valuesByPk = computed(() => {
     const output = result.value;
     const map = new Map<string, { value: number; time: number }>();
@@ -479,6 +494,7 @@ export function createSimulation(
     seriesByPk,
     valuesByPk,
     initialValuesByPk,
+    initialEquationValuesByPk,
     defaultValuesByPk,
     plotResult,
     scanControl,

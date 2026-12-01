@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 
 import type { OdeEquation } from "@/api/types";
 import EquationOptions from "@/components/equations/EquationOptions.vue";
-import { sampleLabel } from "@/components/simulation/timecourse";
+import EquationLiveValue from "@/components/equations/EquationLiveValue.vue";
 import type { ExpandedEquation } from "@/parsing/reader";
 import { type ExpansionPosition, useEquationExpansion } from "@/report/equation-expansion";
 import { vEquationSymbols } from "@/report/equation-symbols";
@@ -139,6 +139,9 @@ const rendered = computed(() => lhsHtml.value !== null && rhsHtml.value !== null
 const hintLabel = computed(() =>
   elementLabel(props.symbolIndex ?? null, props.equation.variable ?? ""),
 );
+const initialized = computed(() =>
+  ["initial_value", "initial_assignment"].includes(props.equation.origin),
+);
 const liveSample = computed(() => {
   const variable = props.equation.variable;
   if (
@@ -148,7 +151,12 @@ const liveSample = computed(() => {
     !props.symbolIndex?.has(variable)
   )
     return undefined;
-  const sample = simulation?.valuesByPk.value.get(variable);
+  const initial = simulation?.initialEquationValuesByPk?.value.get(variable);
+  const sample = initialized.value
+    ? initial === undefined
+      ? undefined
+      : { value: initial, time: 0 }
+    : simulation?.valuesByPk.value.get(variable);
   return sample && Number.isFinite(sample.value) && Number.isFinite(sample.time)
     ? sample
     : undefined;
@@ -216,15 +224,13 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
       v-if="showOrigin || expansionTarget || initialValue || liveSample"
       class="flex min-w-0 items-center justify-end gap-1"
     >
-      <span
+      <EquationLiveValue
         v-if="liveSample"
-        class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.6875rem] text-gray-700 tabular-nums"
-        :title="`${hintLabel} = ${liveSample.value} at t = ${liveSample.time}`"
-        data-testid="equation-live-value"
-      >
-        <span class="max-w-[12ch] truncate">{{ hintLabel }}</span> =
-        <span class="w-[10ch] text-right">{{ sampleLabel(liveSample.value) }}</span>
-      </span>
+        :label="hintLabel ?? equation.variable ?? ''"
+        :value="liveSample.value"
+        :time="liveSample.time"
+        :initial="initialized"
+      />
       <button
         v-else-if="initialValue"
         type="button"

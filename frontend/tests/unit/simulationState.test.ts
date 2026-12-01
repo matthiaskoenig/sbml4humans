@@ -210,6 +210,7 @@ describe("simulation experiment state", () => {
     const { state } = setup();
     const control = {
       id: "[B]",
+      symbolId: "B",
       pk: "b",
       label: "B",
       kind: "initial" as const,
@@ -229,23 +230,33 @@ describe("simulation experiment state", () => {
     };
     fake.runSimulation.mockResolvedValue({
       ...output,
-      initialValues: [["[B]", 4]],
+      initialValues: [
+        ["[B]", 4],
+        ["B", 8],
+      ],
       series: [...output.series, calculated],
     });
     await state.open();
     expect(state.initialValuesByPk.value.get("b")).toBe(4);
+    expect(state.initialEquationValuesByPk.value.get("b")).toBe(8);
+    expect(state.initialEquationValuesByPk.value.get("a")).toBe(3);
     expect(state.defaultValuesByPk.value.get("b")).toBe(4);
     state.seek(1);
     expect(state.valuesByPk.value.get("a")).toEqual({ value: 9, time: 10 });
+    expect(state.initialEquationValuesByPk.value.get("a")).toBe(3);
     expect(state.plotResult.value?.series).toHaveLength(1);
     fake.runSimulation.mockResolvedValue({
       ...output,
-      initialValues: [["[B]", 6]],
+      initialValues: [
+        ["[B]", 6],
+        ["B", 12],
+      ],
       series: [...output.series, calculated],
     });
     state.setOverride("__proto__", 3);
     await vi.waitFor(() => expect(state.completedRuns.value).toBe(2));
     expect(state.initialValuesByPk.value.get("b")).toBe(6);
+    expect(state.initialEquationValuesByPk.value.get("b")).toBe(12);
     expect(state.defaultValuesByPk.value.get("b")).toBe(4);
     await state.scanParameter("[B]", [3, 5]);
     expect(state.scanControl.value?.value).toBe(4);

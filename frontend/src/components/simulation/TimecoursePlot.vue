@@ -403,7 +403,21 @@ const excluded = computed(() => (props.scale === "log" ? bounds.value.nonPositiv
 }
 
 .plot-cursor {
-  border-inline-start: 1px dashed var(--color-gray-400);
+  border-inline-start: 2px solid var(--color-gray-950);
+  box-shadow: 0 0 0 1px var(--workspace-chrome);
+  transform: translateX(-1px);
+}
+
+.plot-cursor::before {
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--workspace-chrome);
+  border-radius: 50%;
+  background: var(--color-gray-950);
+  content: "";
 }
 
 .plot-note {

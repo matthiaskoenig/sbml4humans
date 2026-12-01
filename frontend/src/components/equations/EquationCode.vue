@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { usePanelNavigation } from "@/components/layout/panelNavigation";
 import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon } from "@lucide/vue";
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, toRaw, watch } from "vue";
 
 import { type OdeFormat } from "@/api/client";
 import { type AppError, toAppError } from "@/errors";
+import EquationLiveValue from "./EquationLiveValue.vue";
 import HelpButton from "@/components/help/HelpButton.vue";
 import ErrorState from "@/components/layout/ErrorState.vue";
 import { useReadability } from "@/readability";
@@ -12,6 +13,7 @@ import { bindCode, type CodeReference } from "@/report/codeBindings";
 import { conceptEntry, conceptKey } from "@/report/glossary";
 import { highlight } from "@/report/highlight";
 import type { ReportIndex } from "@/report/index";
+import { useSimulation } from "@/report/simulation";
 import { useReportView } from "@/report/view";
 import { type OdeCode, useReportStore } from "@/stores/report";
 
@@ -19,6 +21,7 @@ import { type OdeCode, useReportStore } from "@/stores/report";
 const props = defineProps<{ format: OdeFormat; location: string; index: ReportIndex }>();
 const store = useReportStore();
 const view = useReportView();
+const simulation = useSimulation();
 const concept = computed(() => (props.format === "antimony" ? "antimonyReport" : "odeDownload"));
 const entry = computed(() => conceptEntry(concept.value));
 const helpKey = computed(() => conceptKey(concept.value));
@@ -104,12 +107,65 @@ function sourceParts(
 const rows = computed(() =>
   lines.value.slice(range.value.start, range.value.end).map((text, offset) => {
     const position = range.value.start + offset;
+    const references = bound.value.lines.get(position) ?? [];
+    const symbols = new Map<string, { pk: string; label: string; initial: boolean }>();
+    for (const { pk, role } of references) {
+      if (role === "derivative") continue;
+      const label = props.index.get(pk)?.id;
+      if (!label) continue;
+      const initial = role === "initial";
+      symbols.set(`${pk}:${initial}`, { pk, label, initial });
+    }
     return {
       number: position + 1,
-      parts: sourceParts(text, syntax.value?.[position], bound.value.lines.get(position) ?? []),
+      parts: sourceParts(text, syntax.value?.[position], references),
+      symbols,
     };
   }),
 );
+interface Readout {
+  pk: string;
+  label: string;
+  value: number;
+  time?: number;
+  initial?: boolean;
+}
+const fixedSymbols = computed(() => {
+  const keys = new Set<string>();
+  for (const [pk, control] of simulation?.controlsByPk.value ?? []) {
+    if (
+      control.editable &&
+      !props.index
+        .equationsOf(pk)
+        .some(
+          ({ section }) => section === "odes" || section === "assignments" || section === "events",
+        )
+    )
+      keys.add(pk);
+  }
+  return keys;
+});
+const liveRows = computed(() => {
+  const readouts = new Map<number, Readout[]>();
+  if (!simulation?.opened.value || toRaw(simulation.index.value) !== toRaw(props.index))
+    return readouts;
+  const samples = simulation.valuesByPk.value;
+  const initialValues = simulation.initialEquationValuesByPk.value;
+  for (const { number, symbols } of rows.value) {
+    const values: Readout[] = [];
+    for (const symbol of symbols.values()) {
+      const sample = symbol.initial ? undefined : samples.get(symbol.pk);
+      if (sample) {
+        if (Number.isFinite(sample.value)) values.push({ ...symbol, ...sample });
+      } else if (symbol.initial || fixedSymbols.value.has(symbol.pk)) {
+        const value = initialValues.get(symbol.pk);
+        if (value !== undefined) values.push({ ...symbol, value });
+      }
+    }
+    if (values.length) readouts.set(number, values);
+  }
+  return readouts;
+});
 const codeStyle = computed(() => ({
   "--code-row-height": `${rowHeight.value}px`,
   "--code-line-digits": String(lines.value.length).length,
@@ -300,9 +356,9 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
       @scroll.passive="onScroll"
     >
       <pre
-        class="min-w-max font-mono text-[.625rem]"
+        class="w-max min-w-full font-mono text-[.625rem]"
         :style="codeStyle"
-      ><code class="block font-inherit"><span
+      ><code class="equation-code-body block font-inherit"><span
           v-for="row in rows"
           :key="row.number"
           :data-line="row.number"
@@ -320,12 +376,28 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
                 :class="{ 'cursor-pointer hover:underline': part.pk }"
                 :data-pk="part.pk"
                 :style="part.style"
-              >{{ part.text }}</span></span></span></code></pre>
+              >{{ part.text }}</span></span><span
+            v-if="liveRows.has(row.number)"
+            class="inline-flex shrink-0 items-center gap-1 border-l border-gray-200 px-1.5 select-none"
+          ><EquationLiveValue
+              v-for="readout in liveRows.get(row.number)"
+              :key="`${readout.pk}:${!!readout.initial}`"
+              :data-code-value-for="readout.pk"
+              :label="readout.label"
+              :value="readout.value"
+              :time="readout.time"
+              :initial="readout.initial"
+              compact
+            /></span></span></code></pre>
     </div>
   </div>
 </template>
 
 <style scoped>
+.equation-code-body {
+  min-width: calc(var(--code-source-width) + var(--code-line-digits) * 1ch + 27px);
+}
+
 .equation-code-line {
   display: flex;
   height: var(--code-row-height);
@@ -343,7 +415,6 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
 
 .equation-code-content {
   box-sizing: content-box;
-  min-width: var(--code-source-width);
   padding-inline: 7px;
   white-space: pre;
 }

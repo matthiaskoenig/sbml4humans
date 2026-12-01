@@ -733,7 +733,8 @@ watch(
                   :show-live-value="
                     section.field === 'odes' ||
                     section.field === 'assignments' ||
-                    section.field === 'reactions'
+                    section.field === 'reactions' ||
+                    section.field === 'initial'
                   "
                   :initial-value="
                     showInitialHints &&

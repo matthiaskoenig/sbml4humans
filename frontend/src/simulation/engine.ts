@@ -153,6 +153,7 @@ function metadata(
     const value = entity.settable && !assigned ? declaredNumber(element, attribute) : null;
     controls.push({
       id: target,
+      ...(selected !== target ? { symbolId: selected } : {}),
       pk: object?.pk,
       label,
       kind,
@@ -331,11 +332,16 @@ export async function simulateModel({
   const controls = model.controls.slice(0, MAX_SIMULATION_CONTROLS);
   const initialSelections = [
     "time",
-    ...controls.filter(({ id }) => available.has(id)).map(({ id }) => id),
+    ...new Set(
+      [
+        ...controls.flatMap(({ id, symbolId }) => (symbolId ? [id, symbolId] : [id])),
+        ...model.series.map(({ id }) => id),
+      ].filter((id) => available.has(id)),
+    ),
   ];
   const initialValues: NonNullable<SimulationResult["initialValues"]> = [];
   if (initialSelections.length > 1) {
-    // Read the initialized values in the controls' units, even if the plot starts later.
+    // Keep input and expression quantities distinct, even if the plot starts later.
     const initialStarted = performance.now();
     const initial = instance.simulate({
       ...request,

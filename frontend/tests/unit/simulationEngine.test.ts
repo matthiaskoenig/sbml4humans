@@ -214,6 +214,7 @@ describe("browser simulation engine", () => {
       expect(result.time[0]).toBe(0.25);
       const initial = new Map(result.initialValues);
       expect(initial.get("S")).toBe(4);
+      expect(initial.get("[S]")).toBe(2);
       expect(initial.get("I")).toBe(k + 1);
       expect(initial.get("b")).toBe(2 * k);
       expect(initial.get("a")).toBe(2 * k + 2);
