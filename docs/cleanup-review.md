@@ -34,7 +34,7 @@ Network preparation removes a redundant full structured clone before postMessage
 
 A static browser cannot inspect DNS answers or pin the address connected by Fetch. A public-looking hostname may resolve privately. Browser local-network restrictions and CORS provide additional boundaries; local models should use file selection. Redirecting download links require a direct CORS-compatible URL or a local file.
 
-The 1 GiB ceiling covers each WASM heap, not JavaScript source buffers, graph objects or GPU allocations. Resource limits reduce exhaustion but cannot make arbitrary input inexpensive. Selection styling in the generated graph viewer and equation row measurements remain candidates for targeted profiling on very large graphs. They should change in their upstream source only after measurements show a bottleneck.
+The 4 GiB ceiling covers each WASM heap, not JavaScript source buffers, graph objects or GPU allocations. Resource limits reduce exhaustion but cannot make arbitrary input inexpensive. Selection styling in the generated graph viewer and equation row measurements remain candidates for targeted profiling on very large graphs. They should change in their upstream source only after measurements show a bottleneck.
 
 GitHub Pages does not provide application-controlled HTTP response headers or a server-side URL proxy. The application uses a restrictive meta CSP, with HTTPS connections available for user-chosen public models. Standalone reports restrict connections to named public providers. Cross-origin isolation and arbitrary CORS workarounds would require a different hosting design.
 
