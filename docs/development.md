@@ -53,10 +53,10 @@ cd frontend
 npm run typecheck
 npm run lint
 npm run test:unit -- --maxWorkers=4
-npm run test:e2e -- --workers=4
+npm run test:e2e
 ```
 
-Browser tests build and serve the static application themselves. They reject application API requests. UI fixture tests replace worker results; source, validation, export and portable-file integration tests use the actual WASM. The complete examples walk is tagged `@slow` and runs separately.
+Browser tests build and serve the static application themselves. They run one worker for every two cpus the process may use, four at most: a page with a report keeps several cpus busy at once (validation, simulation, network layout and software WebGL), and more workers than that let their results arrive after the expectations of the tests. There are no retries, on CI either, so a flaky test fails instead of passing on a second attempt. They reject application API requests. UI fixture tests replace worker results; source, validation, export and portable-file integration tests use the actual WASM. The complete examples walk is tagged `@slow` and runs separately.
 
 Generated schemas and TypeScript contracts are checked with:
 

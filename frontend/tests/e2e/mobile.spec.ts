@@ -93,6 +93,10 @@ test.describe("the report page of a phone", () => {
 
   test("shows the inspector in place of the tables and returns to them", async ({ page }) => {
     await openExample(page, REPRESSILATOR);
+    // The marks of the validation widen the ids of a table with an issue by design. A row whose
+    // box changes while it is clicked is not stable to Playwright, which then scrolls it into view
+    // again with another alignment: the reader scrolls once the validation has marked the rows.
+    await expect(page.getByTestId("validation-warnings")).toBeVisible();
     const tables = page.getByTestId("tables");
     const row = page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first();
     await row.scrollIntoViewIfNeeded();
@@ -116,6 +120,41 @@ test.describe("the report page of a phone", () => {
     await expect(inspector).toHaveCount(0);
     expect(await tables.evaluate((element) => element.scrollTop)).toBe(scrolled);
   });
+
+  // The validation and the simulation answer after the report is shown, and a reader may have
+  // scrolled by then. Their counts in the bar and the input fields in the rows used to move the
+  // tables, under the finger of a reader about to tap a row. Each library is held back here until
+  // the reader scrolled, so the test does not depend on how fast the machine is.
+  for (const [late, library] of [
+    ["validation", /sbml4humans_validation-.*\.wasm$/],
+    ["simulation", /compiler-.*\.wasm$/],
+  ] as const) {
+    test(`keeps the rows in place when the ${late} answers after scrolling`, async ({ page }) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(library, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await openExample(page, REPRESSILATOR);
+      const tables = page.getByTestId("tables");
+      const row = page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first();
+      await row.scrollIntoViewIfNeeded();
+      const top = () => row.evaluate((element) => element.getBoundingClientRect().top);
+      const before = { top: await top(), scroll: await tables.evaluate((e) => e.scrollTop) };
+      release();
+      if (late === "validation")
+        await expect(page.getByTestId("validation-warnings")).toBeVisible();
+      else await expect(page.getByTestId("simulation-input").first()).toBeVisible();
+      // the frame which lays out the arrived result
+      await page.evaluate(
+        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
+      );
+      expect({ top: await top(), scroll: await tables.evaluate((e) => e.scrollTop) }).toEqual(
+        before,
+      );
+    });
+  }
 
   test("returns to the tables with the back button of the browser", async ({ page }) => {
     await openExample(page, REPRESSILATOR);
@@ -182,6 +221,47 @@ test.describe("the tables of a phone", () => {
     const box = await table.boundingBox();
     expect((await idCell.boundingBox())!.width).toBeLessThanOrEqual(box!.width / 2);
   });
+});
+
+// The validation shares the first row of the bar with the name of the model. Its spinner, its
+// counts and its absence once a valid model is checked leave the bar as high as it is: a row
+// of its own grew when the counts arrived, and stayed empty for a valid model.
+test("the app bar of a phone keeps its height while a model is validated", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const heights: number[] = [];
+  for (const [example, done] of [
+    [REPRESSILATOR, "validation-warnings"],
+    ["species (species.xml)", null],
+  ] as const) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // a new document, which compiles the validator again: the page keeps a compiled one
+    await page.goto("about:blank");
+    await page.unrouteAll();
+    await page.route(/sbml4humans_validation-.*\.wasm$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openExample(page, example);
+    const bar = page.getByTestId("app-bar");
+    const height = () => bar.evaluate((element) => element.getBoundingClientRect().height);
+    const middle = (testId: string) =>
+      page.getByTestId(testId).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
+    await expect(page.getByTestId("validation-pending")).toBeVisible();
+    expect(await middle("validation-pending")).toBe(await middle("model-name"));
+    heights.push(await height());
+    release();
+    await expect(page.getByTestId("validation-pending")).toHaveCount(0);
+    if (done) {
+      await expect(page.getByTestId(done)).toBeVisible();
+      expect(await middle(done)).toBe(await middle("model-name"));
+    } else await expect(page.getByTestId("validation-summary")).toHaveCount(0);
+    heights.push(await height());
+  }
+  expect(new Set(heights).size).toBe(1);
 });
 
 test.describe("the type bar of a phone", () => {
