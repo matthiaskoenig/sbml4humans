@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { availableParallelism } from "node:os";
 
 /** The port of the production build the tests run against (`vite preview`), apart from the port
  * 3456 of the development server, which may run next to the tests. */
@@ -6,14 +7,20 @@ const PORT = 4173;
 const CHROME = { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } };
 /** The phone of the narrow layout, which `mobile.spec.ts` alone is written for. */
 const PHONE = devices["Pixel 7"];
+/** Two cpus for each test worker, and four workers at most on the shared machine. Once a report
+ * is shown its page keeps several cpus busy at once: libSBML validation, the simulation compiler
+ * and the network layout run in workers of their own, and the graph renders in software WebGL.
+ * On one cpu they take about 4.5 s together, so four workers on the four cpus of a CI runner
+ * left each of them a share of one cpu and their results arrived after the 10 s expectations. The
+ * count follows the cpus the process may run on (`taskset` included). */
+const WORKERS = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)));
 
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  // Browser parsing and rendering are CPU bound. Keep shared-machine concurrency bounded.
-  workers: 4,
+  workers: WORKERS,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
