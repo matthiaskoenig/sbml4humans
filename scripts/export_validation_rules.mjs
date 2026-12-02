@@ -26,8 +26,8 @@ const rules={};
 const decoder = new TextDecoder();
 for (const code of codes) {
   if (runtime._validation_rule(code)) throw new Error(`Unknown validation rule ${code}`);
-  const pointer = runtime._validation_output_ptr();
-  const bytes = runtime.HEAPU8.subarray(pointer, pointer + runtime._validation_output_len());
+  const pointer = runtime._validation_output_ptr() >>> 0;
+  const bytes = runtime.HEAPU8.subarray(pointer, pointer + (runtime._validation_output_len() >>> 0));
   const { id, package: packageName, severity, message, section, ...extra } = JSON.parse(decoder.decode(bytes));
   rules[code] = { id, package: packageName, severity, message, section, ...extra };
 }
