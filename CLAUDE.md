@@ -20,12 +20,12 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run test:unit -- --maxWorkers=4
-npm run test:e2e -- --workers=4
+npm run test:e2e
 npm run build
 npm run build:package
 ```
 
-The dev server runs at `http://localhost:3456` and needs no API. Browser tests build and serve the static app themselves. The complete example walk remains `@slow` and runs separately. Never exceed four browser/unit workers on the shared machine.
+The dev server runs at `http://localhost:3456` and needs no API. Browser tests build and serve the static app themselves. The complete example walk remains `@slow` and runs separately. Never exceed four browser/unit workers on the shared machine. Browser tests run one worker for every two cpus the process may use, four at most (`playwright.config.ts`); do not pass `--workers` above that, a page with a report keeps several cpus busy and more workers make the tests flaky. They run without retries, also on CI: a flaky test fails.
 
 From the repository root:
 

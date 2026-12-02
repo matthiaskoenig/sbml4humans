@@ -21,7 +21,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: true,
   workers: WORKERS,
-  retries: process.env.CI ? 1 : 0,
+  // a flaky test fails, on CI as well, instead of passing on a second attempt
+  retries: 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
