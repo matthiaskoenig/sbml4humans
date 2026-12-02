@@ -445,7 +445,6 @@ test("opens synchronized panel windows and restores the same graph with Escape",
       await popup.getByTestId("network-object").filter({ hasText: "TetR protein" }).click();
       await expect.poll(() => query(page, "pk")).toBe(speciesPk("PY"));
       await expect(page.getByTestId("inspector-id")).toHaveText("PY");
-      await popup.getByTestId("network-options").click();
     } else {
       await expect(popup.getByTestId("equations-view")).toBeVisible();
       const symbol = popup
@@ -454,10 +453,13 @@ test("opens synchronized panel windows and restores the same graph with Escape",
         .first();
       await symbol.click();
       await expect.poll(() => query(page, "pk")).toBe(speciesPk("PY"));
+      await popup.getByRole("button", { name: "Close symbol inspection" }).click();
     }
-    await popup.keyboard.press("Escape");
-    if (!popup.isClosed()) await popup.keyboard.press("Escape");
-    await expect.poll(() => popup.isClosed()).toBe(true);
+    // Escape closes the popup on keydown. Release the key in the parent, so press()
+    // cannot send keyup (or a second Escape) to a window that has already closed.
+    await expect(popup.locator(":popover-open, dialog[open]")).toHaveCount(0);
+    await Promise.all([popup.waitForEvent("close"), popup.keyboard.down("Escape")]);
+    await page.keyboard.up("Escape");
     await expect(page.getByTestId(`workspace-detached-${name}`)).toHaveCount(0);
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute("data-e2e-original-canvas", "true");

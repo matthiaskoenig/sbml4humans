@@ -2,6 +2,19 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.18.1
+
+### Stable mobile reports
+
+- Keep the report header and table rows in place when validation and simulation finish loading. On phones, validation sits beside the model name without changing the header height, and editable simulation fields preserve table row heights. Scrolling and tapping a row no longer competes with these late layout changes.
+- Show "Preparing…" in the network toolbar while a layout is being computed instead of reporting an empty graph.
+
+### Browser test reliability
+
+- Match browser-test concurrency to the available CPUs, with one worker per two CPUs and at most four workers. Disable CI retries so intermittent failures remain visible.
+- Add regression coverage for delayed validation and simulation results, and wait for the narrow layout before checking phone overflow.
+- Dismiss popup controls before testing Escape on a detached panel window, avoiding a second keypress racing a window that is already closing.
+
 ## 0.18.0
 
 ### 4 GiB of browser memory
