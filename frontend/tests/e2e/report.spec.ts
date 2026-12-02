@@ -324,7 +324,8 @@ test("the inspector has a notes section for an element with notes only", async (
   const inspector = page.getByTestId("inspector");
   await expect(inspector.getByTestId("notes-section")).toBeVisible();
   await expect(inspector.getByTestId("notes")).not.toBeEmpty();
-  await page.getByTestId("table-Compartment").locator("tbody tr[data-pk]").first().click();
+  // The row's centre can be a simulation input, which intentionally preserves selection.
+  await page.getByTestId("table-Compartment").locator("tbody tr[data-pk] td").first().click();
   await expect(inspector.getByTestId("inspector-type")).toHaveText("Compartment");
   await expect(inspector.getByTestId("annotations-column")).toBeVisible();
   await expect(inspector.getByTestId("notes-section")).toHaveCount(0);
