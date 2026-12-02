@@ -13,6 +13,7 @@ What changed in every version of SBML4Humans, the newest first. The notes of a v
 
 - Match browser-test concurrency to the available CPUs, with one worker per two CPUs and at most four workers. Disable CI retries so intermittent failures remain visible.
 - Add regression coverage for delayed validation and simulation results, and wait for the narrow layout before checking phone overflow.
+- Dismiss popup controls before testing Escape on a detached panel window, avoiding a second keypress racing a window that is already closing.
 
 ## 0.18.0
 
