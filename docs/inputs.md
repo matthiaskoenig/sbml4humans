@@ -39,7 +39,7 @@ Other tools can open a public, CORS-compatible model URL through `#/report?url=<
 
 ## When a model cannot be read
 
-The application shows admission, parsing and conversion failures directly. A browser never retries a failed local parse by uploading the source. Canceling a load terminates its worker; opening another source cancels the earlier operation. Validation and Antimony conversion run in separate workers with 60-second deadlines and 1 GiB WASM heap ceilings. Completed validation entries remain visible if a later entry exceeds its budget.
+The application shows admission, parsing and conversion failures directly. A browser never retries a failed local parse by uploading the source. Canceling a load terminates its worker; opening another source cancels the earlier operation. Validation and Antimony conversion run in separate workers with 60-second deadlines and 4 GiB WASM heap ceilings. Completed validation entries remain visible if a later entry exceeds its budget.
 
 A CORS failure means the browser could not read the remote response. An invalid XML or archive message concerns the source itself. An analysis warning concerns the affected calculation and does not discard the rest of the report.
 

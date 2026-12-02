@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "frontend/vendor/sbml4humans-core"
-MAX_MEMORY_BYTES = 1024 * 1024 * 1024
+MAX_MEMORY_BYTES = 4 * 1024 * 1024 * 1024
 SDK = [
     "index.mjs",
     "wasm.mjs",

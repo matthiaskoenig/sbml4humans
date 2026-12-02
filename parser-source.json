@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
-  "revision": "4a54f61063233a920193bfcfc42cdb73783e679c",
+  "revision": "4b4fc58058fabef858e9f8ea904658ff8a5337dd",
   "reportContract": "report/1",
   "sourceContract": "source/1",
   "hostContract": "host/1"

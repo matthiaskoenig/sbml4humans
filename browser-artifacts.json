@@ -29,14 +29,14 @@
   },
   "parser": {
     "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
-    "revision": "4a54f61063233a920193bfcfc42cdb73783e679c",
+    "revision": "4b4fc58058fabef858e9f8ea904658ff8a5337dd",
     "reportContract": "report/1",
     "sourceContract": "source/1",
     "hostContract": "host/1"
   },
   "artifacts": {
     "validator.mjs": "9677f00f2ad434eb6dfc5678a3a6c30f5fd156f8940e4cc32f5450937773b172",
-    "sbml4humans_validation.wasm": "3dc37ec336de02f574242a97d688da3c6cf0da476cff629df5cbf12c64c303d5",
+    "sbml4humans_validation.wasm": "52276ab596c63f441e75b7e9bdf2b0f5b23fb305ca1c1d58de192e57222c8bc6",
     "antimony.mjs": "c1781d0df7f10c8dbd489fafe2907ebae97c89a83b64ff99fe88331c37b00c7a",
     "antimony.wasm": "672e07b9108c78ece030567767a1b4e94235bb7191a002fe3058aeb1089dd901"
   }
