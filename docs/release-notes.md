@@ -2,6 +2,13 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.18.0
+
+### 4 GiB of browser memory
+
+- Every browser WASM library of the application may now use the whole 32-bit address space: the report parser, the libSBML validation worker and the complete-model Antimony conversion are linked with a 4 GiB memory maximum instead of 1 GiB, and read their addresses unsigned. The parser is vendored from `sbml4humans-core` 0.2.0, which documents the linking requirement. The 60-second deadlines and the input size limits are unchanged.
+- An Antimony conversion exports the source, loads its worker and compiles the library at the same time instead of one after the other.
+
 ## 0.17.0
 
 ### Browser ODE simulation
