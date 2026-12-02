@@ -63,9 +63,14 @@ export async function antimonySource(
   model?: string,
   signal: AbortSignal = new AbortController().signal,
 ): Promise<{ filename: string; content: string }> {
-  const bundle = await exportSource(input, "browser-source", entry, model, signal);
-  const { default: AntimonyWorker } = await import("./antimony-worker?worker");
-  const module = await nativeModule("antimony");
+  // The three costs of a conversion do not depend on each other: the reader exports the source
+  // while the worker chunk loads and the Antimony library compiles (once per page, see
+  // `nativeModule`). Awaiting them one after the other made them add up.
+  const [bundle, { default: AntimonyWorker }, module] = await Promise.all([
+    exportSource(input, "browser-source", entry, model, signal),
+    import("./antimony-worker?worker"),
+    nativeModule("antimony"),
+  ]);
   const worker = new AntimonyWorker();
   return new Promise((resolve, reject) => {
     const finish = (error?: unknown, content?: string) => {
