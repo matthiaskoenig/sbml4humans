@@ -117,7 +117,7 @@ To regenerate the repressilator demo, install the frontend dependencies with Nod
 SIMULATION_DEMO_BASE_URL=http://localhost:3456 npm --prefix frontend run demo:record
 ```
 
-The recorder uses real browser interactions and solver output: the default preview, a 200-minute interval, a PX initial amount of 10, protein traces and network playback. It writes the documentation GIF to `docs/images/` and the MP4, poster, captions and recording metadata to `frontend/public/media/`. The GIF runs once for 4.8 seconds; the landing video has manual controls and does not preload. Review the generated frames before committing them.
+The recorder uses real browser interactions and solver output: the default preview, a 200-minute interval, a PX initial amount of 10, protein traces and network playback. It writes the documentation GIF to `docs/images/` and the MP4, poster, captions and recording metadata to `frontend/public/media/`. The GIF runs once for 4.8 seconds and links to the full video from the project README. Review the generated frames before committing them.
 
 ## Branches and pull requests
 
