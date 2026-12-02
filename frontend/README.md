@@ -42,7 +42,7 @@ Assets and documentation links follow the document URL, so the same build works 
 - `src/stores/`: report and example state.
 - `vendor/` and `src/parsing/native/`: generated, pinned browser libraries. Never edit generated artifacts manually.
 - `public/data/`: model catalog snapshots, source mirrors, checksums and attribution.
-- `public/media/`: the simulation walkthrough, poster and captions, regenerated with the [demo recorder](../docs/development.md#simulation-demo). The landing video loads on play and is omitted from offline reports.
+- `public/media/`: the simulation walkthrough, poster and captions linked from the project README, regenerated with the [demo recorder](../docs/development.md#simulation-demo).
 - `tests/unit/` and `tests/e2e/`: component tests and actual browser integration tests.
 
 Vue, Pinia, Vue Router and Vite provide the application framework. Tailwind, Lucide and Floating UI provide styling and controls. KaTeX renders mathematics; DOMPurify sanitizes model notes. Keep the lockfile committed and preserve third-party notices.

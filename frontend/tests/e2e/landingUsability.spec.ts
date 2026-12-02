@@ -22,32 +22,3 @@ test("supports keyboard model-source tabs and names the URL input", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByTestId("home-repressilator-link")).toBeVisible();
 });
-
-test("loads the captioned simulation video only on play", async ({ page }) => {
-  const downloads: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.endsWith("repressilator-simulation.mp4"))
-      downloads.push(request.url());
-  });
-  await page.goto("/");
-  const video = page.getByTestId("simulation-demo");
-  await expect(video).toHaveAttribute("preload", "none");
-  await expect(video).not.toHaveAttribute("autoplay");
-  await expect(video).toHaveJSProperty("paused", true);
-  expect(downloads).toEqual([]);
-  await video.evaluate((element) => (element as HTMLVideoElement).play());
-  await expect(video).toHaveJSProperty("paused", false);
-  await expect
-    .poll(() => video.evaluate((element) => (element as HTMLVideoElement).currentTime))
-    .toBeGreaterThan(0);
-  expect(downloads.length).toBeGreaterThan(0);
-  await expect
-    .poll(() =>
-      video.evaluate((element) => (element as HTMLVideoElement).textTracks[0]?.cues?.length ?? 0),
-    )
-    .toBeGreaterThan(0);
-  await video.evaluate((element) => (element as HTMLVideoElement).pause());
-  await expect(video).toHaveJSProperty("paused", true);
-  await page.getByText("Walkthrough steps", { exact: true }).click();
-  await expect(page.getByText("Select LacI protein (PX).", { exact: false })).toBeVisible();
-});

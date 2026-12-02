@@ -1,4 +1,4 @@
-// Record real browser interactions, then encode the landing video and short README preview.
+// Record real browser interactions, then encode the simulation video and short README preview.
 // Requires a running static app, Node 26 and ffmpeg. Never substitutes model or solver results.
 import { chromium, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
