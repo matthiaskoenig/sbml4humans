@@ -228,7 +228,11 @@ const filteredGraph = computed(() => {
   }
   return { ids, matches };
 });
+/** What the toolbar says about the size of the graph. The projection is empty while the worker
+ * prepares a layout, which is not a graph of no objects. */
 const counts = computed(() => {
+  if (status.value === "layout" || (status.value === "loading" && !baseProjection.value))
+    return "Preparing…";
   const matched = filteredGraph.value?.matches.length;
   const total = nodes.value.length;
   const objects = matched === undefined ? total : `${matched} / ${total}`;

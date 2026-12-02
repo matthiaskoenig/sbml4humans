@@ -374,3 +374,27 @@ it("uses the report search and requests details on every object pick without fad
   expect(router.currentRoute.value.query.pk).toBe(species.pk);
   expect(viewer.setScene).toHaveBeenCalledTimes(1);
 });
+
+it("says the graph is being prepared instead of counting the empty projection of a layout", async () => {
+  const held: (() => void)[] = [];
+  class HeldWorker extends TestWorker {
+    override postMessage(payload: Parameters<TestWorker["postMessage"]>[0]) {
+      held.push(() => super.postMessage(payload));
+    }
+  }
+  vi.stubGlobal("Worker", HeldWorker);
+  const wrapper = mount(NetworkView, { props: { index, model }, global: { plugins: [router] } });
+  await flushPromises();
+  const counts = wrapper.get("[data-testid=network-counts]");
+  expect(counts.text()).toBe("Preparing…");
+  held.splice(0).forEach((answer) => answer());
+  await flushPromises();
+  expect(counts.text()).toBe("18 objects · 18 links");
+
+  await wrapper.get("[data-testid=network-layout]").setValue("biological");
+  await flushPromises();
+  expect(counts.text()).toBe("Preparing…");
+  held.splice(0).forEach((answer) => answer());
+  await flushPromises();
+  expect(counts.text()).toBe("18 objects · 18 links");
+});
