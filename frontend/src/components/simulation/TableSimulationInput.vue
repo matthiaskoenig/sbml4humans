@@ -194,12 +194,14 @@ function submitScan(): void {
 <template>
   <div
     v-if="simulation && control"
-    class="simulation-value relative flex w-max items-center gap-1"
+    class="simulation-value relative -my-px flex w-max items-center gap-1"
     :data-direction="direction"
     :style="{ '--parameter-scan-anchor': `--${scanId}` }"
     :title="description"
     @click.stop
   >
+    <!-- the fields are 22 px high, a line of the table 20 px: the margin keeps the row as high
+    as before the simulation arrived, so the rows below do not move when the inputs appear -->
     <span :id="descriptionId" class="sr-only">{{ description }}</span>
     <template v-if="control.editable">
       <input

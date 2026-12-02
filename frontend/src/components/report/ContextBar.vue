@@ -116,11 +116,16 @@ const title = computed(() => props.model?.name?.trim() || props.model?.id || "Mo
         >{{ pkg }}</span
       >
     </span>
-    <ValidationSummary
-      :index="index"
-      :state="validationState"
-      :error="validationError"
-      @validate="emit('validate')"
-    />
+    <!-- as high as the tallest state of the validation, its counts: on a phone the validation
+    has a row of the bar to itself, which kept the height of the spinner while it ran and grew
+    when the counts arrived, moving the page below it -->
+    <div class="flex h-6 shrink-0 items-center">
+      <ValidationSummary
+        :index="index"
+        :state="validationState"
+        :error="validationError"
+        @validate="emit('validate')"
+      />
+    </div>
   </div>
 </template>

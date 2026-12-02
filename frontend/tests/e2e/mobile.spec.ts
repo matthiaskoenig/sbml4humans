@@ -117,6 +117,41 @@ test.describe("the report page of a phone", () => {
     expect(await tables.evaluate((element) => element.scrollTop)).toBe(scrolled);
   });
 
+  // The validation and the simulation answer after the report is shown, and a reader may have
+  // scrolled by then. Their counts in the bar and the input fields in the rows used to move the
+  // tables, under the finger of a reader about to tap a row. Each library is held back here until
+  // the reader scrolled, so the test does not depend on how fast the machine is.
+  for (const [late, library] of [
+    ["validation", /sbml4humans_validation-.*\.wasm$/],
+    ["simulation", /compiler-.*\.wasm$/],
+  ] as const) {
+    test(`keeps the rows in place when the ${late} answers after scrolling`, async ({ page }) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(library, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await openExample(page, REPRESSILATOR);
+      const tables = page.getByTestId("tables");
+      const row = page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first();
+      await row.scrollIntoViewIfNeeded();
+      const top = () => row.evaluate((element) => element.getBoundingClientRect().top);
+      const before = { top: await top(), scroll: await tables.evaluate((e) => e.scrollTop) };
+      release();
+      if (late === "validation")
+        await expect(page.getByTestId("validation-warnings")).toBeVisible();
+      else await expect(page.getByTestId("simulation-input").first()).toBeVisible();
+      // the frame which lays out the arrived result
+      await page.evaluate(
+        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
+      );
+      expect({ top: await top(), scroll: await tables.evaluate((e) => e.scrollTop) }).toEqual(
+        before,
+      );
+    });
+  }
+
   test("returns to the tables with the back button of the browser", async ({ page }) => {
     await openExample(page, REPRESSILATOR);
     await page.getByTestId("table-Species").locator("tbody tr[data-pk]").first().click();
