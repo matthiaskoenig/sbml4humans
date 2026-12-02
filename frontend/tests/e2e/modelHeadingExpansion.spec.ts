@@ -62,6 +62,10 @@ test("makes the model name primary and keeps warnings quiet and accessible", asy
   for (const width of [1100, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(title).toBeVisible();
+    // The narrow layout replaces the dashboard when the report page renders the change of the
+    // media query, after `setViewportSize` has returned: on a loaded machine the dashboard, its
+    // Details panel 448 px wide, was still there at 390 px. Its inspector has a back button.
+    if (width < 768) await expect(page.getByTestId("inspector-back")).toBeVisible();
     expect(
       await page
         .locator("html")
