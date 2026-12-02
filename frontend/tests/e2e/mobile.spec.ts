@@ -93,6 +93,10 @@ test.describe("the report page of a phone", () => {
 
   test("shows the inspector in place of the tables and returns to them", async ({ page }) => {
     await openExample(page, REPRESSILATOR);
+    // The marks of the validation widen the ids of a table with an issue by design. A row whose
+    // box changes while it is clicked is not stable to Playwright, which then scrolls it into view
+    // again with another alignment: the reader scrolls once the validation has marked the rows.
+    await expect(page.getByTestId("validation-warnings")).toBeVisible();
     const tables = page.getByTestId("tables");
     const row = page.getByTestId("table-Reaction").locator("tbody tr[data-pk]").first();
     await row.scrollIntoViewIfNeeded();
