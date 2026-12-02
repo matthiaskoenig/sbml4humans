@@ -1,4 +1,5 @@
 import createValidator from "./native/validator.mjs";
+import { address, outputBytes } from "./validation-memory";
 
 self.onmessage = async ({
   data,
@@ -13,19 +14,12 @@ self.onmessage = async ({
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     function input(bytes: Uint8Array): void {
-      const pointer = runtime._validation_alloc(bytes.length);
+      const pointer = address(runtime._validation_alloc(bytes.length));
       if (!pointer && bytes.length) throw new Error("Validation input exceeds available memory.");
       runtime.HEAPU8.set(bytes, pointer);
     }
     function output(status: number): unknown {
-      const value = JSON.parse(
-        decoder.decode(
-          runtime.HEAPU8.subarray(
-            runtime._validation_output_ptr(),
-            runtime._validation_output_ptr() + runtime._validation_output_len(),
-          ),
-        ),
-      ) as { message?: string };
+      const value = JSON.parse(decoder.decode(outputBytes(runtime))) as { message?: string };
       if (status) throw new Error(value.message ?? "Validation failed.");
       return value;
     }

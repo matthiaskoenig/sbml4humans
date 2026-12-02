@@ -227,7 +227,7 @@ Every validation runs in an isolated browser worker, with limits of time and mem
 
 - **the expanded size is too large**: to check a model of the comp package libsbml instantiates every submodel of its main model and the submodels of those in turn, also across the entries of an archive, so the work grows with the product of the submodels of every level. A document with submodels which expands to more than 10,000 elements, its own and those of every instance, is not checked; the inspector lists only the errors libsbml finds while it reads the file. A document without submodels is never skipped for its size.
 - **the time ran out**: a validation may take 60 seconds, the wait for its turn included, after which it is stopped; the entries of an archive it had checked by then keep their issues.
-- **the memory ran out**: the browser worker of a validation may reserve 1 GiB of memory. Close to that limit libsbml may also end a check early without saying so and report fewer issues than the document has.
+- **the memory ran out**: the browser worker of a validation may reserve 4 GiB of memory. Close to that limit libsbml may also end a check early without saying so and report fewer issues than the document has.
 - **the check crashed**: the process of the validation ended abnormally for another reason than its limits, for instance when the operating system ended it; the entries of an archive it had checked by then keep their issues.
 - **the answer left it out**: the answer of the validation holds no result and no reason for the document, which is then not read as valid either.
 

@@ -35,9 +35,9 @@
     "hostContract": "host/1"
   },
   "artifacts": {
-    "validator.mjs": "f86d1339b64fe4fe5d0461a401bf0a8ebd300396bfe59affa36719859ea5bab9",
-    "sbml4humans_validation.wasm": "3c27c90aaff6055ac81f88a432c3e78cfc9ebaa79bca68e06b05f9598975f2ec",
-    "antimony.mjs": "8bfea06af3e41e7b94428365bc5c36b6aeb941d8d5e2a75e6b716398806d0d72",
-    "antimony.wasm": "7176ed0b4633bf6c0b822ff0bab782a1efa48016aa33174c9bb431822e1f243a"
+    "validator.mjs": "9677f00f2ad434eb6dfc5678a3a6c30f5fd156f8940e4cc32f5450937773b172",
+    "sbml4humans_validation.wasm": "3dc37ec336de02f574242a97d688da3c6cf0da476cff629df5cbf12c64c303d5",
+    "antimony.mjs": "c1781d0df7f10c8dbd489fafe2907ebae97c89a83b64ff99fe88331c37b00c7a",
+    "antimony.wasm": "672e07b9108c78ece030567767a1b4e94235bb7191a002fe3058aeb1089dd901"
   }
 }

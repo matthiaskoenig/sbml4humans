@@ -223,7 +223,7 @@ def build(cache: Path, core: Path | None) -> None:
         "-sEXPORT_ES6=1",
         "-sENVIRONMENT=worker",
         "-sALLOW_MEMORY_GROWTH=1",
-        "-sMAXIMUM_MEMORY=1073741824",
+        "-sMAXIMUM_MEMORY=4GB",
         "-sINVOKE_RUN=0",
         "-sDEFAULT_TO_CXX=1",
         "-sSTACK_SIZE=8388608",
