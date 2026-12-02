@@ -43,7 +43,10 @@ const title = computed(() => props.model?.name?.trim() || props.model?.id || "Mo
 
 <template>
   <div class="flex min-w-0 flex-1 items-center gap-2 text-sm max-sm:flex-wrap max-sm:gap-y-0">
-    <h1 v-if="model" class="min-w-0 flex-[1_1_12rem] max-sm:basis-full">
+    <!-- on a phone the name of the model and the validation share the first row, so that neither
+    the spinner, the counts nor their absence once the validation found nothing change the height
+    of the bar; the selects of an archive or a model take a row of their own -->
+    <h1 v-if="model" class="min-w-0 flex-[1_1_12rem] max-sm:order-1 max-sm:basis-0">
       <component
         :is="workspace ? 'button' : 'span'"
         :type="workspace ? 'button' : undefined"
@@ -71,7 +74,7 @@ const title = computed(() => props.model?.name?.trim() || props.model?.id || "Mo
     file sources use the browser-selected filename and remain private -->
     <div
       v-if="entries.length > 1 || (model && index.models.length > 1)"
-      class="flex min-w-0 items-center gap-2 max-sm:flex-1"
+      class="flex min-w-0 items-center gap-2 max-sm:order-3 max-sm:basis-full"
     >
       <SelectInput
         v-if="entries.length > 1"
@@ -116,10 +119,7 @@ const title = computed(() => props.model?.name?.trim() || props.model?.id || "Mo
         >{{ pkg }}</span
       >
     </span>
-    <!-- as high as the tallest state of the validation, its counts: on a phone the validation
-    has a row of the bar to itself, which kept the height of the spinner while it ran and grew
-    when the counts arrived, moving the page below it -->
-    <div class="flex h-6 shrink-0 items-center">
+    <div class="flex shrink-0 items-center empty:hidden max-sm:order-2">
       <ValidationSummary
         :index="index"
         :state="validationState"

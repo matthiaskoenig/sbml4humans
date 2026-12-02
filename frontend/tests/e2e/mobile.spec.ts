@@ -223,6 +223,47 @@ test.describe("the tables of a phone", () => {
   });
 });
 
+// The validation shares the first row of the bar with the name of the model. Its spinner, its
+// counts and its absence once a valid model is checked leave the bar as high as it is: a row
+// of its own grew when the counts arrived, and stayed empty for a valid model.
+test("the app bar of a phone keeps its height while a model is validated", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const heights: number[] = [];
+  for (const [example, done] of [
+    [REPRESSILATOR, "validation-warnings"],
+    ["species (species.xml)", null],
+  ] as const) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // a new document, which compiles the validator again: the page keeps a compiled one
+    await page.goto("about:blank");
+    await page.unrouteAll();
+    await page.route(/sbml4humans_validation-.*\.wasm$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openExample(page, example);
+    const bar = page.getByTestId("app-bar");
+    const height = () => bar.evaluate((element) => element.getBoundingClientRect().height);
+    const middle = (testId: string) =>
+      page.getByTestId(testId).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
+    await expect(page.getByTestId("validation-pending")).toBeVisible();
+    expect(await middle("validation-pending")).toBe(await middle("model-name"));
+    heights.push(await height());
+    release();
+    await expect(page.getByTestId("validation-pending")).toHaveCount(0);
+    if (done) {
+      await expect(page.getByTestId(done)).toBeVisible();
+      expect(await middle(done)).toBe(await middle("model-name"));
+    } else await expect(page.getByTestId("validation-summary")).toHaveCount(0);
+    heights.push(await height());
+  }
+  expect(new Set(heights).size).toBe(1);
+});
+
 test.describe("the type bar of a phone", () => {
   test("holds the types behind one button which says how many are shown", async ({ page }) => {
     await openExample(page, REPRESSILATOR);
