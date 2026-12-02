@@ -7,16 +7,10 @@ test.use({
   },
 });
 const EXAMPLE = "/examples/BIOMD0000000012";
-/** An Antimony report is converted in a fresh worker which instantiates libSBML and Antimony. On the
- * two cpus of a CI runner, shared with four test workers, one conversion was measured at 13-15 s
- * (the default expectation is 10 s), against the 60 s limit the application itself sets. */
-const ANTIMONY = { timeout: 30_000 };
 
 test("groups Math, executable Code and model Reports and preserves Antimony downloads", async ({
   page,
 }) => {
-  // two conversions of Antimony, one of them after a reload, besides the rest of the page
-  test.slow();
   await page.goto(EXAMPLE);
   await expectReport(page);
   const mode = page.getByTestId("equations-mode");
@@ -30,17 +24,17 @@ test("groups Math, executable Code and model Reports and preserves Antimony down
   await mode.selectOption("reports");
   await expect(format.locator("option")).toHaveText(["Antimony", "Markdown", "Typst", "LaTeX"]);
   const source = page.getByTestId("equations-code-text");
-  await expect(source).toContainText("model *BIOMD0000000012()", ANTIMONY);
-  await expect(source).toContainText("Reaction1:", ANTIMONY);
-  await expect(source).toContainText("t_ave :=", ANTIMONY);
-  await expect(source).toContainText("unit", ANTIMONY);
+  await expect(source).toContainText("model *BIOMD0000000012()");
+  await expect(source).toContainText("Reaction1:");
+  await expect(source).toContainText("t_ave :=");
+  await expect(source).toContainText("unit");
   const downloadEvent = page.waitForEvent("download");
   await page.getByTestId("equations-code-download").click();
   expect((await downloadEvent).suggestedFilename()).toBe("BIOMD0000000012.ant");
   await page.reload();
   await expect(mode).toHaveValue("reports");
   await expect(format).toHaveValue("antimony");
-  await expect(source).toContainText("Reaction1:", ANTIMONY);
+  await expect(source).toContainText("Reaction1:");
   await format.selectOption("markdown");
   await expect(page.getByTestId("equations-code-filename")).toHaveText("BIOMD0000000012.md");
   await mode.selectOption("math");
@@ -80,10 +74,7 @@ test("keeps grouped tabs keyboard accessible and remembers the selected code for
   await page.getByTestId("equations-format").selectOption("julia");
   await page.getByTestId("equations-tab-code").press("ArrowRight");
   await expect(page.getByTestId("equations-tab-reports")).toBeFocused();
-  await expect(page.getByTestId("equations-code-text")).toContainText(
-    "model *BIOMD0000000012()",
-    ANTIMONY,
-  );
+  await expect(page.getByTestId("equations-code-text")).toContainText("model *BIOMD0000000012()");
   await page.getByTestId("equations-tab-reports").press("ArrowLeft");
   await expect(page.getByTestId("equations-format")).toHaveValue("julia");
 });
@@ -97,10 +88,7 @@ for (const focused of [false, true]) {
     await expect(page.getByTestId("model-math-panel")).toBeVisible();
     if (focused) await page.getByTestId("equations-tab-reports").click();
     else await page.getByTestId("equations-mode").selectOption("reports");
-    await expect(page.getByTestId("equations-code-text")).toContainText(
-      "model *fbc_example()",
-      ANTIMONY,
-    );
+    await expect(page.getByTestId("equations-code-text")).toContainText("model *fbc_example()");
     await expect(page.getByTestId("equations-format")).toHaveValue("antimony");
   });
 }
