@@ -1,6 +1,6 @@
 {
   "generator": "scripts/export_validation_rules.mjs",
-  "libsbml": "5.21.2+distrib-cv",
+  "libsbml": "5.22.0",
   "rules": {
     "10216": {
       "id": 10216,

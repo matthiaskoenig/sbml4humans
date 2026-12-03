@@ -8,7 +8,7 @@ Removed the unused analytics integration and its build settings, server-shaped e
 
 Frontend dependencies and immutable workflow action pins are current. Development uses Node 26 LTS, the Node 26 TypeScript configuration uv 0.13.10 and Python 3.15 in CI. The locked Python tools and all 125 helper/tool tests also pass on Python 3.15.2. TypeScript intentionally remains on 6.0.3 because [Vue tooling does not yet support TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/). Dependency lifecycle scripts are disabled. Development and preview servers bind to loopback; obsolete base-path environment overrides are removed. Python runtime dependencies remain empty; pymetadata is unchanged.
 
-Native pins retain the latest reviewed compatible implementations, including libSBML 5.21.2, Antimony 3.3.0 and Emscripten 7.0.1. Expat retains the reviewed security revision beyond its latest release. SBMLNetwork retains the newer reviewed revision needed for complete-model Antimony rather than downgrading to its older release tag. Generated artifacts are verified against source and hashes.
+Native pins retain the latest reviewed compatible implementations, including libSBML 5.22.0, Antimony 3.3.0 and Emscripten 7.0.1. Expat retains the reviewed security revision beyond its latest release. SBMLNetwork retains the newer reviewed revision needed for complete-model Antimony rather than downgrading to its older release tag. Generated artifacts are verified against source and hashes.
 
 ## Security changes
 
