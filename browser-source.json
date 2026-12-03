@@ -11,8 +11,8 @@
   },
   "libsbml": {
     "repository": "https://github.com/sbmlteam/libsbml.git",
-    "revision": "1bc7d6aee5bfc45eb58799f6558b67dc74bd9c4d",
-    "version": "5.21.2+distrib-cv"
+    "revision": "d9314bee6a258ad1d89b4e2592466ef50a21fa43",
+    "version": "5.22.0"
   },
   "antimony": {
     "repository": "https://github.com/sys-bio/antimony.git",

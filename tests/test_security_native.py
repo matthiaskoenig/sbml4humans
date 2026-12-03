@@ -13,15 +13,11 @@ def test_native_prepare_checks_the_libsbml_base_release(
     """Accept browser build metadata while requiring the same base release."""
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    (scripts / "build-libsbml.sh").write_text("VERSION=v5.21.2\n")
+    (scripts / "build-libsbml.sh").write_text("VERSION=v5.22.0\n")
     monkeypatch.setattr(security_native, "checkout", lambda *args: None)
-    monkeypatch.setattr(
-        security_native, "libsbml_pin", lambda: {"version": "5.21.2+distrib-cv"}
-    )
+    monkeypatch.setattr(security_native, "libsbml_pin", lambda: {"version": "5.22.0"})
     security_native.prepare(tmp_path)
 
-    monkeypatch.setattr(
-        security_native, "libsbml_pin", lambda: {"version": "5.21.1+distrib-cv"}
-    )
+    monkeypatch.setattr(security_native, "libsbml_pin", lambda: {"version": "5.21.2"})
     with pytest.raises(ValueError, match="inventory is stale"):
         security_native.prepare(tmp_path)
