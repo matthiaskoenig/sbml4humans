@@ -2,6 +2,19 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.18.2
+
+### libSBML 5.22.0
+
+- Validate models and export complete-model Antimony with [libSBML 5.22.0](https://github.com/sbmlteam/libsbml/releases/tag/v5.22.0), formerly a 5.21.2 development revision with the canonical `coefficientOfVariation` spelling. libSBML 5.22.0 fixes a crash on a recursive function definition in consistency checking, the serialization of a lambda without arguments, the evaluation of logarithm bases, the handling of `id` and `name` attributes in SBML L3V2, and makes consistency checking of comp documents considerably faster.
+- The validation rule texts of the glossary are regenerated from the libSBML 5.22.0 tables; no text changed.
+- The libSBML build no longer force-includes `<new>`, which libSBML 5.22.0 includes itself. The Antimony compatibility patch for the coefficient of variation stays until Antimony maps the canonical enum.
+- The shared native core moves to the revision which links libSBML 5.22.0 for its oracle and validation, so the native security inventory names the same release.
+
+### Landing page
+
+- Remove the simulation video from the app landing page.
+
 ## 0.18.1
 
 ### Stable mobile reports
