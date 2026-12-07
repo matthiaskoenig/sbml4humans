@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
-    "@lucide/vue": "^1.67.0",
+    "@lucide/vue": "^1.87.0",
     "@xmldom/xmldom": "0.9.12",
     "dompurify": "^3.4.17",
     "katex": "^0.19.1",
