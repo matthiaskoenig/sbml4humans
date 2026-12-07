@@ -31,7 +31,7 @@
     "@floating-ui/dom": "^1.8.0",
     "@lucide/vue": "^1.67.0",
     "@xmldom/xmldom": "0.9.12",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "katex": "^0.19.1",
     "markdown-it": "^15.0.3",
     "pinia": "^4.1.0",
