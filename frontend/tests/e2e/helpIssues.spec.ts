@@ -1,7 +1,19 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./test";
 import { openExample, query } from "./helpers";
 
 const ID = "BIOMD0000000012";
+
+/** Click the right-most pixel of the sort arrow of a header, where the enlarged target of the
+ * help beside it reaches closest. The place is named inside the icon, so that the click follows
+ * the header instead of a page coordinate measured before: the simulation columns arrive once
+ * the model compiles and move every later header to the right. */
+async function clickArrowEdge(header: Locator): Promise<void> {
+  const arrow = header.getByTestId("sort-button").locator("svg");
+  const box = await arrow.boundingBox();
+  expect(box).not.toBeNull();
+  await arrow.click({ position: { x: box!.width - 1, y: box!.height / 2 } });
+}
 
 test("species ID help states its required identifier", async ({ page }) => {
   await openExample(page, ID);
@@ -35,11 +47,11 @@ test("foreign valid JSON falls back safely and can be retried", async ({ page })
 
 test("the full sort arrow remains a sort target beside header help", async ({ page }) => {
   await openExample(page, ID);
-  const header = page.getByTestId("table-Species").locator('thead th[aria-label="compartment"]');
+  const table = page.getByTestId("table-Species");
+  await expect(table.getByTestId("simulation-input")).toHaveCount(6);
+  const header = table.locator('thead th[aria-label="compartment"]');
   await header.hover();
-  const arrow = await header.getByTestId("sort-button").locator("svg").boundingBox();
-  expect(arrow).not.toBeNull();
-  await page.mouse.click(arrow!.x + arrow!.width - 1, arrow!.y + arrow!.height / 2);
+  await clickArrowEdge(header);
   await expect(header).toHaveAttribute("aria-sort", "ascending");
   await expect.poll(() => query(page, "help")).toBeNull();
 });
@@ -99,9 +111,7 @@ test("compact dashboard headers keep sorting separate from help", async ({ page 
   await expect(table.getByTestId("simulation-input")).toHaveCount(6);
   const header = table.locator('thead th[aria-label="compartment"]');
   await header.hover();
-  const arrow = await header.getByTestId("sort-button").locator("svg").boundingBox();
-  expect(arrow).not.toBeNull();
-  await page.mouse.click(arrow!.x + arrow!.width - 1, arrow!.y + arrow!.height / 2);
+  await clickArrowEdge(header);
   await expect(header).toHaveAttribute("aria-sort", "ascending");
   await expect.poll(() => query(page, "help")).toBeNull();
   await header.getByTestId("help-button").click();
