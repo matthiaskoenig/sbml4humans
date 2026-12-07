@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/matthiaskoenig/sbml4humans-core.git",
-  "revision": "7051900f7dcbde1395ce2da4abe230dc12c88861",
+  "revision": "6afd348db5e13fdb0234a7bf4f9a408ea29c2e8f",
   "reportContract": "report/1",
   "sourceContract": "source/1",
   "hostContract": "host/1",
@@ -13,7 +13,7 @@
     "index.mjs": "d04a881509cb33a43cd0b15f2704ca30b1c11778d572a02e5057688b47fdad9b",
     "package.json": "5228af3d05734a5b7f8d54fc0e433907c01ee170111d60894d866bd2bebaf942",
     "report.d.ts": "bddd67d94fba5d75d9b794ecfaaf020bc228a131f0b4d803f2868925f8f4c439",
-    "runtime/sbml4humans-core.wasm": "e6f4253a62f76be4cb26f830af3e007000d3890f464c4bc391ff274852abd33a",
+    "runtime/sbml4humans-core.wasm": "8fe19c5545b36751a22d32b5ac350154c1b9544ad138942021bccc771ebd3e22",
     "wasm.d.mts": "fb0e94a301f748589d9c5daf6c0b781a63dc211f5dce4a0c2088bd5c6d750cc5",
     "wasm.mjs": "0fe991887c098ebbe0e5b3a0fcf24255c941ef161ae9c0c3fb8ddb38dc107610",
     "worker.mjs": "af6e12db7e589b968bc55e76d967c1f6ab867884a00750a4eb74d0d81357f004"
