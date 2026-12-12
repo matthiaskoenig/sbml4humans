@@ -23,6 +23,15 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       Browser limits omit {{ simulation.model.value.omittedControls }} inputs and
       {{ simulation.model.value.omittedSeries }} outputs.
     </p>
+    <p
+      v-if="simulation.model.value?.drawSeed !== undefined"
+      class="shrink-0 px-2 py-1 text-[11px] text-gray-600"
+      role="status"
+      data-testid="simulation-draw-seed"
+    >
+      Initial values drawn from distributions are one fixed random draw (seed
+      {{ simulation.model.value.drawSeed }}).
+    </p>
     <SimulationPanel
       :start="simulation.settings.value.start"
       :end="simulation.settings.value.end"

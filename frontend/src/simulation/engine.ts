@@ -1,6 +1,7 @@
 import { createRuntime } from "sbmlsim-core";
 import { createCompiler } from "sbmlsim-core/compile";
 import {
+  DRAW_SEED,
   MAX_SIMULATION_CONTROLS,
   MAX_SIMULATION_ELEMENTS,
   MAX_SIMULATION_MODEL_BYTES,
@@ -35,6 +36,13 @@ type InspectRequest = Extract<WorkerRequest, { kind: "inspect" }>;
 type RunRequest = Extract<WorkerRequest, { kind: "run" }>;
 const ENGINE_MEMORY_PAGES = 4096; // A 256 MiB budget for each isolated engine.
 
+/** The hidden parameters of the draws of distrib, the uniform number and its inverse CDF. */
+function drawParameters(description: Description): Set<string> {
+  return new Set(
+    (description.draws ?? []).flatMap((draw) => [`distrib__u__${draw}`, `distrib__x__${draw}`]),
+  );
+}
+
 async function compile(xml: string, module: WebAssembly.Module) {
   const compiler = await createCompiler({ compiler: module });
   const started = performance.now();
@@ -46,10 +54,6 @@ async function compile(xml: string, module: WebAssembly.Module) {
   if (model.n_algebraic)
     throw new Error(
       "This model contains algebraic constraints. Simulation supports ordinary differential equations.",
-    );
-  if (model.draws?.length)
-    throw new Error(
-      "This model draws initial values from probability distributions. Simulation supports deterministic models.",
     );
   if (
     wasm.byteLength > MAX_SIMULATION_MODEL_BYTES ||
@@ -108,9 +112,11 @@ function metadata(
   const selections = new Set(description.selections.map(({ id }) => id));
   const states = new Set(description.states.map(({ id }) => id));
   const entities = new Set<string>();
+  const draws = drawParameters(description);
 
   for (const entity of [...description.states, ...description.parameters]) {
     entities.add(entity.id);
+    if (draws.has(entity.id)) continue;
     const type = entityType(entity);
     const element =
       type === "species"
@@ -231,6 +237,7 @@ export async function inspectModel({
       timeUnit: description.time_unit || unit(description, "time"),
       omittedControls: Math.max(0, controls.length - MAX_SIMULATION_CONTROLS),
       omittedSeries: Math.max(0, series.length - MAX_SIMULATION_SERIES),
+      ...(description.draws?.length ? { drawSeed: DRAW_SEED } : {}),
     },
     artifact: { wasm, description, xml: localTargets.length ? xml : undefined, localTargets },
   };
@@ -284,6 +291,8 @@ export async function simulateModel({
   const selections = ["time", ...model.series.map(({ id }) => id)];
   const request = {
     contract: "simulation/1",
+    // A model without draws gets no seed: the engine then orders simultaneous events as before.
+    ...(description.draws?.length ? { seed: DRAW_SEED } : {}),
     start,
     end,
     output: "integrator_steps",

@@ -120,6 +120,46 @@ test("supports a simulation and editable tables on a phone", async ({ page }) =>
   await expect(page.getByTestId("table-Species").getByTestId("simulation-input")).toBeVisible();
 });
 
+test("simulates initial values drawn from a distribution as one fixed draw", async ({ page }) => {
+  test.setTimeout(120_000);
+  const normal =
+    '<apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/normal">normal</csymbol><cn>0.1</cn><cn>0.01</cn></apply>';
+  await paste(
+    page,
+    decay
+      .replace(
+        'level="3" version="2">',
+        'xmlns:distrib="http://www.sbml.org/sbml/level3/version1/distrib/version1" level="3" version="2" distrib:required="true">',
+      )
+      .replace(
+        "</listOfParameters>",
+        `</listOfParameters><listOfInitialAssignments><initialAssignment symbol="k"><math xmlns="http://www.w3.org/1998/Math/MathML">${normal}</math></initialAssignment></listOfInitialAssignments>`,
+      ),
+  );
+  await page.getByTestId("simulation-open").click();
+  const run = page.getByTestId("simulation-run");
+  await expect(run).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId("simulation-end").fill("10");
+  await run.click();
+  await expect(page.getByTestId("simulation-plot")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 2");
+  await expect(page.getByTestId("simulation-draw-seed")).toHaveText(
+    "Initial values drawn from distributions are one fixed random draw (seed 0).",
+  );
+  await page.getByTestId("simulation-time-slider").press("End");
+  const legend = page.getByTestId("simulation-series-toggle").locator("..");
+  const exactLegendValue = async () =>
+    Number.parseFloat((await legend.getAttribute("title"))!.split(" · ")[1]!);
+  const drawn = await exactLegendValue();
+  // the decay runs with the drawn rate, not with the mean of its distribution
+  expect(drawn).not.toBeCloseTo(10 * Math.exp(-1), 6);
+  expect(Math.abs(drawn - 10 * Math.exp(-1))).toBeLessThan(1);
+  await run.click();
+  await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 3");
+  await page.getByTestId("simulation-time-slider").press("End");
+  await expect.poll(exactLegendValue).toBe(drawn);
+});
+
 test("keeps the plot height stable during integration", async ({ page }) => {
   test.setTimeout(120_000);
   await paste(page, decay);

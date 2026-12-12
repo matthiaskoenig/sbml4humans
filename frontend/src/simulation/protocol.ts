@@ -15,6 +15,8 @@ export const MAX_SIMULATION_SOURCE_BYTES = 32 * 1024 * 1024;
 export const MAX_SIMULATION_ELEMENTS = 10_000;
 export const MAX_SIMULATION_MODEL_BYTES = 8 * 1024 * 1024;
 export const SIMULATION_TIMEOUT_MS = 45_000;
+/** The seed of the draws of distrib: every run of a model draws the same initial values. */
+export const DRAW_SEED = 0;
 
 export interface CompiledEntity {
   id: string;
