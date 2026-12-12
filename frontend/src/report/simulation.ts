@@ -105,6 +105,9 @@ export function createSimulation(
     }
     return map;
   });
+  /** The seed of the draws of distrib and the elements whose initial values the engine draws. */
+  const drawSeed = computed(() => model.value?.draws?.seed);
+  const drawnPks = computed<ReadonlySet<string>>(() => new Set(model.value?.draws?.pks));
   const valuesByPk = computed(() => {
     const output = result.value;
     const map = new Map<string, { value: number; time: number }>();
@@ -496,6 +499,8 @@ export function createSimulation(
     initialValuesByPk,
     initialEquationValuesByPk,
     defaultValuesByPk,
+    drawSeed,
+    drawnPks,
     plotResult,
     scanControl,
     scanResults,

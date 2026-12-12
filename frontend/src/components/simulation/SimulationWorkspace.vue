@@ -24,13 +24,13 @@ const SimulationPanel = defineAsyncComponent(() => import("./SimulationPanel.vue
       {{ simulation.model.value.omittedSeries }} outputs.
     </p>
     <p
-      v-if="simulation.model.value?.drawSeed !== undefined"
+      v-if="simulation.drawSeed.value !== undefined"
       class="shrink-0 px-2 py-1 text-[11px] text-gray-600"
       role="status"
       data-testid="simulation-draw-seed"
     >
       Initial values drawn from distributions are one fixed random draw (seed
-      {{ simulation.model.value.drawSeed }}).
+      {{ simulation.drawSeed.value }}).
     </p>
     <SimulationPanel
       :start="simulation.settings.value.start"

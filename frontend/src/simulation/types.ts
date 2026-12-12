@@ -42,8 +42,9 @@ export interface SimulationModel {
   compileMs: number;
   omittedControls: number;
   omittedSeries: number;
-  /** The seed of the draws of distrib, present when the model draws initial values. */
-  drawSeed?: number;
+  /** The draws of distrib, present when the model draws initial values: the seed every run
+   * draws with and the authored elements whose initial values are drawn. */
+  draws?: { seed: number; pks: string[] };
 }
 
 export interface SimulationSettings {

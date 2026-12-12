@@ -60,4 +60,18 @@ describe("the scientific model overview", () => {
       unsupported: ["main-only diagnostic"],
     });
   });
+
+  it("lists a draw of distrib as unsupported only where the simulation does not draw it", () => {
+    const report = loadReport("repressilator");
+    const [drawn, refused] = report.models![0]!.listOfParameters!.map(({ pk }) => pk);
+    report.odeSystem!.unsupported = [{ kind: "distrib function", element: drawn }];
+    const index = new ReportIndex(report);
+    expect(modelOverview(index, index.mainModel!).unsupported).toEqual(["distrib function"]);
+    expect(modelOverview(index, index.mainModel!, new Set([drawn!])).unsupported).toEqual([]);
+    report.odeSystem!.unsupported.push({ kind: "distrib function", element: refused });
+    const both = new ReportIndex(report);
+    expect(modelOverview(both, both.mainModel!, new Set([drawn!])).unsupported).toEqual([
+      "distrib function",
+    ]);
+  });
 });

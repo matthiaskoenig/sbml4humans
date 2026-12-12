@@ -31,6 +31,10 @@ function mountView(
   filter?: Ref<ReportFilter | null>,
   valuesByPk?: Ref<Map<string, { time: number; value: number }>>,
   initialEquationValuesByPk = ref(new Map<string, number>()),
+  draws: { drawnPks: Ref<ReadonlySet<string>>; drawSeed: Ref<number | undefined> } = {
+    drawnPks: ref(new Set<string>()),
+    drawSeed: ref(undefined),
+  },
 ) {
   return mount(EquationsView, {
     props: { index, location: "./model.xml", embedded },
@@ -40,7 +44,7 @@ function mountView(
         [ReportIndexKey as symbol]: ref(index),
         [ReportFilterKey as symbol]: computed(() => filter?.value ?? null),
         ...(valuesByPk
-          ? { [SimulationKey as symbol]: { valuesByPk, initialEquationValuesByPk } }
+          ? { [SimulationKey as symbol]: { valuesByPk, initialEquationValuesByPk, ...draws } }
           : {}),
       },
     },
@@ -646,6 +650,44 @@ describe("EquationsView", () => {
     });
     const wrapper = mountView(index);
     expect(wrapper.get("[data-testid=equations-unsupported]").text()).toContain("algebraic rule");
+    wrapper.unmount();
+  });
+
+  it("shows the initial values the simulation draws as drawn, not as unsupported", async () => {
+    await router.push({ path: "/examples/BIOMD0000000012", query: { view: "equations" } });
+    const [drawn, refused] = report.models![0]!.listOfParameters!.map(({ pk }) => pk);
+    const normal = String.raw`\operatorname{normal}\mathopen{}\left(1, 0.1\right)`;
+    const index = new ReportIndex({
+      ...report,
+      odeSystem: {
+        ...report.odeSystem!,
+        initial: [drawn!, refused!].map((variable) => ({
+          variable,
+          lhs: variable,
+          lines: [normal],
+          origin: "initial_assignment" as const,
+        })),
+        unsupported: [
+          { kind: "distrib function", element: drawn },
+          { kind: "distrib function", element: refused },
+          { kind: "algebraic rule", element: null },
+        ],
+      },
+    });
+    const wrapper = mountView(index, false, undefined, ref(new Map()), ref(new Map()), {
+      drawnPks: ref(new Set([drawn!])),
+      drawSeed: ref(0),
+    });
+    await flushPromises();
+    const items = wrapper.findAll("[data-testid=equations-unsupported] li");
+    expect(items.map((item) => item.text().split(" ")[0])).toEqual(["distrib", "algebraic"]);
+    expect(items[0]!.html()).toContain(refused);
+    expect(wrapper.get(`[data-equation-of="${drawn}"] [data-testid=equation-drawn]`).text()).toBe(
+      "drawn (seed 0)",
+    );
+    expect(
+      wrapper.find(`[data-equation-of="${refused}"] [data-testid=equation-drawn]`).exists(),
+    ).toBe(false);
     wrapper.unmount();
   });
 
