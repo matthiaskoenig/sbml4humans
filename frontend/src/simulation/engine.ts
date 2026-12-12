@@ -47,6 +47,10 @@ async function compile(xml: string, module: WebAssembly.Module) {
     throw new Error(
       "This model contains algebraic constraints. Simulation supports ordinary differential equations.",
     );
+  if (model.draws?.length)
+    throw new Error(
+      "This model draws initial values from probability distributions. Simulation supports deterministic models.",
+    );
   if (
     wasm.byteLength > MAX_SIMULATION_MODEL_BYTES ||
     model.states.length + model.parameters.length + model.selections.length >
@@ -299,7 +303,8 @@ export async function simulateModel({
     },
   };
   const started = performance.now();
-  const result = instance.simulate(request);
+  // Borrowed, not copied: the values are read into the series before the next engine call.
+  const result = instance.simulate(request, { borrow: true });
   let simulationMs = performance.now() - started;
   const width = selections.length;
   const { nRows, columns, values } = result;

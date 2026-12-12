@@ -319,6 +319,18 @@ describe("browser simulation engine", () => {
     ]);
   });
 
+  it("refuses a model which draws its initial values from distributions", async () => {
+    const distrib = "http://www.sbml.org/sbml/level3/version1/distrib/version1";
+    const normal = `<csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/normal">normal</csymbol>`;
+    const document = `<sbml xmlns="${core}" xmlns:distrib="${distrib}" level="3" version="2" distrib:required="true"><model id="decay">${body.replace(
+      "<cn>2</cn>",
+      `<apply>${normal}<cn>2</cn><cn>0.1</cn></apply>`,
+    )}</model></sbml>`;
+    await expect(
+      inspectModel({ kind: "inspect", source: bundle(document), objects, compiler }),
+    ).rejects.toThrow("draws initial values from probability distributions");
+  });
+
   it("keeps flattened state and rate identifiers separate from authored object keys", async () => {
     const document = `<sbml xmlns="${core}" xmlns:comp="${comp}" level="3" version="2" comp:required="true">
       <model id="outer"><comp:listOfSubmodels><comp:submodel comp:id="instance" comp:modelRef="decay"/></comp:listOfSubmodels></model>

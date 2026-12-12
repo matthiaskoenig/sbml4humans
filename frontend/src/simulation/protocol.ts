@@ -37,6 +37,8 @@ export interface Description {
   time_unit?: string;
   n_algebraic?: number;
   initial_assignments?: string[];
+  /** The draws of distrib in initial assignments, absent when there are none. */
+  draws?: string[];
 }
 
 export interface LocalValue {

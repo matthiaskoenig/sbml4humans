@@ -9,7 +9,11 @@ declare module "sbmlsim-core" {
       wasm: Uint8Array<ArrayBuffer>,
       description: unknown,
     ): Promise<{
-      simulate(request: unknown): {
+      /** `borrow` gives the values as a view of the engine's memory, valid until its next call. */
+      simulate(
+        request: unknown,
+        options?: { borrow?: boolean },
+      ): {
         columns: string[];
         nRows: number;
         values: Float64Array;
