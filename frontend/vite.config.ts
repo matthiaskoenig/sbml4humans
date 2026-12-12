@@ -18,11 +18,16 @@ const previewCore = process.env.SBML4HUMANS_CORE_PREVIEW;
 const coreRoot = previewCore
   ? resolve(previewCore)
   : fileURLToPath(new URL("./vendor/sbml4humans-core", import.meta.url));
+
+/** The `version` of the `package.json` at `path`. */
+function manifestVersion(path: string): string {
+  return (JSON.parse(readFileSync(path, "utf8")) as { version: string }).version;
+}
+
 /** The version the footer shows, the `version` of `package.json`, which follows the version of
  * the Python package. */
 function version(): string {
-  const manifest = JSON.parse(readFileSync(`${root}package.json`, "utf8")) as { version: string };
-  return manifest.version;
+  return manifestVersion(`${root}package.json`);
 }
 
 /** The commit the footer links: the one the build passes in `VITE_COMMIT`, otherwise the head of the repository. A source build which has
@@ -93,6 +98,12 @@ export default defineConfig(({ mode, command }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(version()),
     __APP_COMMIT__: JSON.stringify(commit()),
+    // the releases of the libraries the footer says the application is built with: sbmlsim-core
+    // as installed from npm, sbml4humans-core as vendored, or as previewed
+    __SBMLSIM_CORE_VERSION__: JSON.stringify(
+      manifestVersion(require.resolve("sbmlsim-core/package.json")),
+    ),
+    __SBML4HUMANS_CORE_VERSION__: JSON.stringify(manifestVersion(`${coreRoot}/package.json`)),
   },
   resolve: {
     alias: [

@@ -5,7 +5,12 @@ import AppFooter from "@/components/layout/AppFooter.vue";
 import { DOCS_URL } from "@/docs";
 
 // the version and the commit are injected at build time, the tests set them instead
-const build = vi.hoisted(() => ({ APP_VERSION: "1.2.3", APP_COMMIT: "" }));
+const build = vi.hoisted(() => ({
+  APP_VERSION: "1.2.3",
+  APP_COMMIT: "",
+  SBML4HUMANS_CORE_VERSION: "4.5.6",
+  SBMLSIM_CORE_VERSION: "7.8.9",
+}));
 vi.mock("@/build", () => build);
 
 const COMMIT = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
@@ -39,6 +44,40 @@ describe("AppFooter", () => {
     expect(wrapper.find("[data-testid=footer-commit]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=footer-privacy]").attributes("href")).toBe(
       "https://github.com/matthiaskoenig/sbml4humans/blob/1.2.3/frontend/privacy_notice.md",
+    );
+  });
+
+  it.each([
+    [
+      "full",
+      {},
+      "SBML4Humans 1.2.3 (0f1e2d3), built with sbml4humans-core 4.5.6 and sbmlsim-core 7.8.9, is developed on GitHub",
+    ],
+    [
+      "compact",
+      { dense: true, compact: true },
+      "SBML4Humans 1.2.3 · 0f1e2d3 · built with sbml4humans-core 4.5.6, sbmlsim-core 7.8.9",
+    ],
+  ])("links the libraries the %s footer is built with and their releases", (_, props, text) => {
+    const wrapper = mount(AppFooter, { props });
+    expect(wrapper.get("[data-testid=app-footer]").text()).toContain(text);
+    // sbml4humans-core has no documentation of its own, so its name links the repository
+    const core = wrapper.get("[data-testid=footer-sbml4humans-core]");
+    expect(core.text()).toBe("sbml4humans-core");
+    expect(core.attributes("href")).toBe("https://github.com/matthiaskoenig/sbml4humans-core");
+    // its releases are tagged without a `v`
+    const coreRelease = wrapper.get("[data-testid=footer-sbml4humans-core-release]");
+    expect(coreRelease.text()).toBe("4.5.6");
+    expect(coreRelease.attributes("href")).toBe(
+      "https://github.com/matthiaskoenig/sbml4humans-core/releases/tag/4.5.6",
+    );
+    const sim = wrapper.get("[data-testid=footer-sbmlsim-core]");
+    expect(sim.text()).toBe("sbmlsim-core");
+    expect(sim.attributes("href")).toBe("https://matthiaskoenig.github.io/sbmlsim-core/");
+    const simRelease = wrapper.get("[data-testid=footer-sbmlsim-core-release]");
+    expect(simRelease.text()).toBe("7.8.9");
+    expect(simRelease.attributes("href")).toBe(
+      "https://github.com/matthiaskoenig/sbmlsim-core/releases/tag/v7.8.9",
     );
   });
 
