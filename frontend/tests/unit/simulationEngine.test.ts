@@ -319,16 +319,48 @@ describe("browser simulation engine", () => {
     ]);
   });
 
-  it("refuses a model which draws its initial values from distributions", async () => {
+  it("runs a model which draws initial values with one fixed seed", async () => {
     const distrib = "http://www.sbml.org/sbml/level3/version1/distrib/version1";
     const normal = `<csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/normal">normal</csymbol>`;
     const document = `<sbml xmlns="${core}" xmlns:distrib="${distrib}" level="3" version="2" distrib:required="true"><model id="decay">${body.replace(
       "<cn>2</cn>",
       `<apply>${normal}<cn>2</cn><cn>0.1</cn></apply>`,
     )}</model></sbml>`;
-    await expect(
-      inspectModel({ kind: "inspect", source: bundle(document), objects, compiler }),
-    ).rejects.toThrow("draws initial values from probability distributions");
+    const inspect = () =>
+      inspectModel({ kind: "inspect", source: bundle(document), objects, compiler });
+    const { model: inspected, artifact } = await inspect();
+    expect(inspected.drawSeed).toBe(0);
+    // the hidden parameters of the draw are no inputs of the model
+    expect(inspected.controls.some(({ id }) => id.startsWith("distrib__"))).toBe(false);
+    const run = (prepared: Awaited<ReturnType<typeof inspect>>) =>
+      simulateModel({
+        kind: "run",
+        model: prepared.model,
+        artifact: prepared.artifact,
+        overrides: [],
+        engine,
+        mathlib,
+        settings: { start: 0, end: 2 },
+      });
+    const first = await run({ model: inspected, artifact });
+    const second = await run(await inspect());
+    const drawn = first.series.find(({ id }) => id === "[B]")!.values[0]!;
+    expect(drawn).not.toBe(2);
+    expect(Math.abs(drawn - 2)).toBeLessThan(1);
+    expect([...second.time]).toEqual([...first.time]);
+    for (const [index, series] of first.series.entries())
+      expect([...second.series[index]!.values]).toEqual([...series.values]);
+    expect(second.initialValues).toEqual(first.initialValues);
+  });
+
+  it("gives a model without draws no seed", async () => {
+    const { model: inspected } = await inspectModel({
+      kind: "inspect",
+      source: bundle(model),
+      objects,
+      compiler,
+    });
+    expect(inspected.drawSeed).toBeUndefined();
   });
 
   it("keeps flattened state and rate identifiers separate from authored object keys", async () => {
