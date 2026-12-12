@@ -120,22 +120,22 @@ test("supports a simulation and editable tables on a phone", async ({ page }) =>
   await expect(page.getByTestId("table-Species").getByTestId("simulation-input")).toBeVisible();
 });
 
+const normal =
+  '<apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/normal">normal</csymbol><cn>0.1</cn><cn>0.01</cn></apply>';
+/** The decay with distrib declared, its rate `k` drawn from a normal distribution. */
+const drawnDecay = decay
+  .replace(
+    'level="3" version="2">',
+    'xmlns:distrib="http://www.sbml.org/sbml/level3/version1/distrib/version1" level="3" version="2" distrib:required="true">',
+  )
+  .replace(
+    "</listOfParameters>",
+    `</listOfParameters><listOfInitialAssignments><initialAssignment symbol="k"><math xmlns="http://www.w3.org/1998/Math/MathML">${normal}</math></initialAssignment></listOfInitialAssignments>`,
+  );
+
 test("simulates initial values drawn from a distribution as one fixed draw", async ({ page }) => {
   test.setTimeout(120_000);
-  const normal =
-    '<apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/normal">normal</csymbol><cn>0.1</cn><cn>0.01</cn></apply>';
-  await paste(
-    page,
-    decay
-      .replace(
-        'level="3" version="2">',
-        'xmlns:distrib="http://www.sbml.org/sbml/level3/version1/distrib/version1" level="3" version="2" distrib:required="true">',
-      )
-      .replace(
-        "</listOfParameters>",
-        `</listOfParameters><listOfInitialAssignments><initialAssignment symbol="k"><math xmlns="http://www.w3.org/1998/Math/MathML">${normal}</math></initialAssignment></listOfInitialAssignments>`,
-      ),
-  );
+  await paste(page, drawnDecay);
   await page.getByTestId("simulation-open").click();
   const run = page.getByTestId("simulation-run");
   await expect(run).toBeEnabled({ timeout: 60_000 });
@@ -158,6 +158,31 @@ test("simulates initial values drawn from a distribution as one fixed draw", asy
   await expect(page.getByTestId("simulation-run-count")).toHaveText("Run 3");
   await page.getByTestId("simulation-time-slider").press("End");
   await expect.poll(exactLegendValue).toBe(drawn);
+  // the draw the simulation runs is drawn in the equations, not an unsupported construct
+  await expect(page.getByTestId("equation-drawn")).toHaveText("drawn (seed 0)");
+  await expect(page.getByTestId("equations-unsupported")).toHaveCount(0);
+  await expect(page.getByTestId("overview-unsupported")).toHaveCount(0);
+});
+
+test("keeps a draw the engine refuses unsupported", async ({ page }) => {
+  test.setTimeout(120_000);
+  // a draw in a kinetic law is no initial value: the engine refuses the model and draws nothing
+  await paste(
+    page,
+    drawnDecay.replace(
+      "<apply><times/><ci>k</ci><ci>S</ci></apply>",
+      `<apply><times/>${normal}<ci>S</ci></apply>`,
+    ),
+  );
+  await page.getByTestId("simulation-open").click();
+  await expect(page.getByTestId("simulation-error")).toContainText(
+    "a draw is compiled only in an initial assignment",
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId("overview-unsupported")).toHaveText("distrib function");
+  await expect(page.getByTestId("equations-unsupported").locator("li")).toHaveCount(2);
+  await expect(page.getByTestId("equation-drawn")).toHaveCount(0);
+  await expect(page.getByTestId("simulation-draw-seed")).toHaveCount(0);
 });
 
 test("keeps the plot height stable during integration", async ({ page }) => {

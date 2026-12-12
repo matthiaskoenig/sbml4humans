@@ -329,7 +329,8 @@ describe("browser simulation engine", () => {
     const inspect = () =>
       inspectModel({ kind: "inspect", source: bundle(document), objects, compiler });
     const { model: inspected, artifact } = await inspect();
-    expect(inspected.drawSeed).toBe(0);
+    // the initial value of B is drawn: its element is the authored species
+    expect(inspected.draws).toEqual({ seed: 0, pks: ["left:B"] });
     // the hidden parameters of the draw are no inputs of the model
     expect(inspected.controls.some(({ id }) => id.startsWith("distrib__"))).toBe(false);
     const run = (prepared: Awaited<ReturnType<typeof inspect>>) =>
@@ -360,7 +361,7 @@ describe("browser simulation engine", () => {
       objects,
       compiler,
     });
-    expect(inspected.drawSeed).toBeUndefined();
+    expect(inspected.draws).toBeUndefined();
   });
 
   it("keeps flattened state and rate identifiers separate from authored object keys", async () => {

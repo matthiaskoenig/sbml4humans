@@ -167,6 +167,15 @@ const hintHtml = computed(() => {
   return latex ? renderLatex(latex) : null;
 });
 
+/** The seed of the draw of distrib of an initial assignment which the simulation draws. */
+const drawSeed = computed(() =>
+  props.equation.origin === "initial_assignment" &&
+  props.equation.variable &&
+  simulation?.drawnPks.value.has(props.equation.variable)
+    ? simulation.drawSeed.value
+    : undefined,
+);
+
 /** The origin of the equation in words, `assignment rule` for `assignment_rule`, shown where the
  * equations of a section have more than one origin: where all have the same it says nothing. */
 const origin = computed(() => props.equation.origin.replaceAll("_", " "));
@@ -221,7 +230,7 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
       </span>
     </template>
     <div
-      v-if="showOrigin || expansionTarget || initialValue || liveSample"
+      v-if="showOrigin || expansionTarget || initialValue || liveSample || drawSeed !== undefined"
       class="flex min-w-0 items-center justify-end gap-1"
     >
       <EquationLiveValue
@@ -254,6 +263,14 @@ const origin = computed(() => props.equation.origin.replaceAll("_", " "));
           <span v-else class="truncate">expression</span>
         </template>
       </button>
+      <span
+        v-if="drawSeed !== undefined"
+        class="rounded bg-gray-100 whitespace-nowrap text-gray-700"
+        :class="compact ? 'px-1 text-[.625rem]' : 'px-1.5 text-xs'"
+        :title="`The simulation draws this initial value once from its distribution, with the seed ${drawSeed}; every run starts from the same draw.`"
+        data-testid="equation-drawn"
+        >drawn (seed {{ drawSeed }})</span
+      >
       <span
         v-if="showOrigin"
         class="rounded bg-gray-100 whitespace-nowrap text-gray-600"

@@ -12,6 +12,7 @@ import { typeEntry } from "@/report/glossary";
 import type { ReportIndex } from "@/report/index";
 import { modelOverview } from "@/report/model-overview";
 import { hasNotes } from "@/report/notes";
+import { useSimulation } from "@/report/simulation";
 import { skipWords } from "@/report/validationWords";
 import type { ValidationState } from "@/stores/report";
 
@@ -25,7 +26,10 @@ const validation = useValidationIndex();
 const failure = useValidationFailure();
 const modelLabel = typeEntry("Model")?.label ?? "Model";
 const documentLabel = typeEntry("SBMLDocument")?.label ?? "SBMLDocument";
-const science = computed(() => (props.model ? modelOverview(props.index, props.model) : null));
+const simulation = useSimulation();
+const science = computed(() =>
+  props.model ? modelOverview(props.index, props.model, simulation?.drawnPks.value) : null,
+);
 const quantityCounts = computed(() => {
   const value = science.value;
   if (!value) return [];

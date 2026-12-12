@@ -29,9 +29,11 @@ import {
 } from "@/report/equation-expansion";
 import { conceptEntry, conceptKey } from "@/report/glossary";
 import type { OdeSection, ReportIndex } from "@/report/index";
+import { withoutDrawn } from "@/report/draws";
 import { initialValueFor } from "@/report/initial-values";
 import { equationSymbol } from "@/report/equation-symbols";
 import { useReportFilter } from "@/report/search-state";
+import { useSimulation } from "@/report/simulation";
 import { useReportView } from "@/report/view";
 import { readStorage, writeStorage } from "@/storage";
 
@@ -121,10 +123,13 @@ const code = computed(() => view.state.value.code);
 const executable = computed(
   () => code.value !== null && ["python", "diffrax", "julia", "r"].includes(code.value),
 );
-const diagnostics = computed(() => [
-  ...(system.value?.unsupported ?? []),
-  ...(executable.value ? (system.value?.exportWarnings ?? []) : []),
-]);
+const simulation = useSimulation();
+// The Math shows a draw the simulation draws; the code of an executable format cannot draw it.
+const diagnostics = computed(() =>
+  executable.value
+    ? [...(system.value?.unsupported ?? []), ...(system.value?.exportWarnings ?? [])]
+    : withoutDrawn(system.value?.unsupported ?? [], simulation?.drawnPks.value ?? new Set()),
+);
 const notice = computed(() =>
   executable.value ? conceptEntry("odeExportLimitations") : unsupported,
 );

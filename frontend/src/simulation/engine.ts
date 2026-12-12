@@ -210,7 +210,16 @@ function metadata(
       localTargets.push([control, id, parameterId]);
     }
   }
-  return { controls, series: [...series, ...computed], localTargets };
+  // a draw `<target>__<n>` of the compiler draws the initial value of the element `<target>`
+  const drawn = new Set<string>();
+  for (const draw of description.draws ?? []) {
+    const target = draw.replace(/__\d+$/, "");
+    for (const type of ["parameter", "species", "compartment"] as const) {
+      const pk = canonical.get(objectKey(type, target))?.pk;
+      if (pk) drawn.add(pk);
+    }
+  }
+  return { controls, series: [...series, ...computed], localTargets, drawn: [...drawn] };
 }
 
 export async function inspectModel({
@@ -224,7 +233,7 @@ export async function inspectModel({
   const expectedId = authoredId(authored.model, authored.levelOne);
   if (expectedId != null && description.id !== expectedId)
     throw new Error("The compiled model does not match the selected SBML model.");
-  const { controls, series, localTargets } = metadata(description, authored, objects);
+  const { controls, series, localTargets, drawn } = metadata(description, authored, objects);
   if (series.length === 0)
     throw new Error(
       "This model has no state variables, reaction rates, or calculated quantities to simulate.",
@@ -237,7 +246,7 @@ export async function inspectModel({
       timeUnit: description.time_unit || unit(description, "time"),
       omittedControls: Math.max(0, controls.length - MAX_SIMULATION_CONTROLS),
       omittedSeries: Math.max(0, series.length - MAX_SIMULATION_SERIES),
-      ...(description.draws?.length ? { drawSeed: DRAW_SEED } : {}),
+      ...(description.draws?.length ? { draws: { seed: DRAW_SEED, pks: drawn } } : {}),
     },
     artifact: { wasm, description, xml: localTargets.length ? xml : undefined, localTargets },
   };
