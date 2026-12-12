@@ -1,5 +1,6 @@
 import type { Model } from "@/api/types";
 import type { ReportIndex } from "@/report/index";
+import { withoutDrawn } from "@/report/draws";
 import { isConstraintModel } from "@/report/model-math";
 
 export interface ModelOverview {
@@ -18,8 +19,13 @@ export interface ModelOverview {
 }
 
 /** Summarize declared quantities and their controls. The generated equations describe the
- * entry's main model, so an active model definition uses only its own declarations. */
-export function modelOverview(index: ReportIndex, model: Model): ModelOverview {
+ * entry's main model, so an active model definition uses only its own declarations. The initial
+ * values in `drawn`, which the simulation draws, are no unsupported constructs. */
+export function modelOverview(
+  index: ReportIndex,
+  model: Model,
+  drawn: ReadonlySet<string> = new Set(),
+): ModelOverview {
   const constraint = isConstraintModel(model);
   const main = model.pk === index.mainModel?.pk;
   const reactions = model.listOfReactions ?? [];
@@ -90,7 +96,9 @@ export function modelOverview(index: ReportIndex, model: Model): ModelOverview {
     rules: rules.length,
     events: events.length,
     missingKineticLaws: constraint || purelyQualitative ? 0 : reactions.length - kineticLaws,
-    unsupported: [...new Set(system?.unsupported?.map(({ kind }) => kind) ?? [])],
+    unsupported: [
+      ...new Set(withoutDrawn(system?.unsupported ?? [], drawn).map(({ kind }) => kind)),
+    ],
     equationError: main && !constraint ? index.odeError : null,
   };
 }
