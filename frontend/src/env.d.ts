@@ -3,6 +3,8 @@
 /** The constants the `define` of `vite.config.ts` injects, see `src/build.ts`. */
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
+declare const __SBMLSIM_CORE_VERSION__: string;
+declare const __SBML4HUMANS_CORE_VERSION__: string;
 
 /** Present only in a generated standalone report. */
 // eslint-disable-next-line no-var

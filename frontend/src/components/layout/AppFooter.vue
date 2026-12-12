@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { APP_COMMIT, APP_VERSION } from "@/build";
+import { APP_COMMIT, APP_VERSION, SBML4HUMANS_CORE_VERSION, SBMLSIM_CORE_VERSION } from "@/build";
 import { commitUrl, releaseUrl, REPOSITORY_URL } from "@/repository";
 import { DOCS_URL } from "@/docs";
 
@@ -15,6 +15,25 @@ const props = withDefaults(defineProps<{ dense?: boolean; compact?: boolean }>()
 
 /** The concept DOI of the archive on Zenodo, which always resolves to the newest release. */
 const DOI_URL = "https://doi.org/10.5281/zenodo.22827237";
+
+/** The libraries of the lab the application is built with, as the footer of every web app of
+ * the lab names them: each linked to its documentation (sbml4humans-core has none, so its
+ * repository), and the release the build carries, linked to its notes. sbml4humans-core tags
+ * its releases without the `v` of sbmlsim-core. */
+const LIBRARIES = [
+  {
+    name: "sbml4humans-core",
+    url: "https://github.com/matthiaskoenig/sbml4humans-core",
+    version: SBML4HUMANS_CORE_VERSION,
+    release: `https://github.com/matthiaskoenig/sbml4humans-core/releases/tag/${SBML4HUMANS_CORE_VERSION}`,
+  },
+  {
+    name: "sbmlsim-core",
+    url: "https://matthiaskoenig.github.io/sbmlsim-core/",
+    version: SBMLSIM_CORE_VERSION,
+    release: `https://github.com/matthiaskoenig/sbmlsim-core/releases/tag/v${SBMLSIM_CORE_VERSION}`,
+  },
+];
 
 const privacyUrl = `${REPOSITORY_URL}/blob/${APP_COMMIT || APP_VERSION}/frontend/privacy_notice.md`;
 
@@ -47,6 +66,22 @@ const release = computed(() => releaseUrl(APP_VERSION));
           <a :href="commit" class="text-link" data-testid="footer-commit">{{
             shortCommit
           }}</a></template
+        >
+        · built with
+        <template v-for="(library, index) in LIBRARIES" :key="library.name"
+          >{{ index > 0 ? ", " : ""
+          }}<a
+            :href="library.url"
+            class="hover:text-link"
+            :data-testid="`footer-${library.name}`"
+            >{{ library.name }}</a
+          >{{ " "
+          }}<a
+            :href="library.release"
+            class="text-link"
+            :data-testid="`footer-${library.name}-release`"
+            >{{ library.version }}</a
+          ></template
         ></span
       >
       <span class="truncate"
@@ -64,8 +99,22 @@ const release = computed(() => releaseUrl(APP_VERSION));
             shortCommit
           }}</a
           >)</template
-        >
-        is developed on
+        >, built with
+        <template v-for="(library, index) in LIBRARIES" :key="library.name"
+          >{{ index > 0 ? " and " : ""
+          }}<a
+            :href="library.url"
+            class="text-link hover:underline"
+            :data-testid="`footer-${library.name}`"
+            >{{ library.name }}</a
+          >{{ " "
+          }}<a
+            :href="library.release"
+            class="text-link hover:underline"
+            :data-testid="`footer-${library.name}-release`"
+            >{{ library.version }}</a
+          ></template
+        >, is developed on
         <a :href="REPOSITORY_URL" class="text-link hover:underline" data-testid="footer-github"
           >GitHub</a
         >

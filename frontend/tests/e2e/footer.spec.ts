@@ -25,6 +25,26 @@ async function expectFooterLinks(page: Page): Promise<void> {
     "href",
     `${DOCS_URL}#how-to-cite`,
   );
+  // the libraries the application is built with, each with the release the build carries
+  await expect(footer.getByTestId("footer-sbml4humans-core")).toHaveAttribute(
+    "href",
+    "https://github.com/matthiaskoenig/sbml4humans-core",
+  );
+  await expect(footer.getByTestId("footer-sbml4humans-core-release")).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/matthiaskoenig\/sbml4humans-core\/releases\/tag\/\d+\.\d+\.\d+$/,
+  );
+  await expect(footer.getByTestId("footer-sbmlsim-core")).toHaveAttribute(
+    "href",
+    "https://matthiaskoenig.github.io/sbmlsim-core/",
+  );
+  await expect(footer.getByTestId("footer-sbmlsim-core-release")).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/matthiaskoenig\/sbmlsim-core\/releases\/tag\/v\d+\.\d+\.\d+$/,
+  );
+  await expect(footer).toContainText(
+    /built with sbml4humans-core \d+\.\d+\.\d+ and sbmlsim-core \d+\.\d+\.\d+, is developed/,
+  );
   const commit = footer.getByTestId("footer-commit");
   await expect(commit).toBeVisible();
   const revision = (await commit.getAttribute("href"))?.split("/").at(-1);
