@@ -18,6 +18,21 @@ PUBLIC = ROOT / "frontend/public"
 INDEX = PUBLIC / "data/examples.json"
 REGISTRY = PUBLIC / "data/repositories.json"
 LIMIT = 100 * 1024 * 1024
+# Licenses which permit mirroring a model with its attribution, as the release README names
+# them in its Models line. Any other license is reviewed before it is added here.
+MODEL_LICENSES = {
+    "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "MIT": "https://opensource.org/license/mit",
+}
+
+
+def redistribution_license(readme: str) -> str | None:
+    """Return the URL of the license the README's Models line names, if it permits mirroring."""
+    for models in re.findall(r"Models([^\n]*)", readme, re.IGNORECASE):
+        for name, url in MODEL_LICENSES.items():
+            if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", models):
+                return url
+    return None
 
 
 def download(url: str, limit: int = LIMIT) -> bytes:
@@ -173,7 +188,8 @@ def update() -> bool:
                 f"https://raw.githubusercontent.com/{slug}/{quote(tag, safe='')}/README.md",
                 2 * 1024 * 1024,
             ).decode()
-            if not re.search(r"Models[^\n]*CC BY-SA 4\.0", readme, re.IGNORECASE):
+            model_license = redistribution_license(readme)
+            if model_license is None:
                 raise ValueError(
                     f"Review the model redistribution license before mirroring {slug}@{tag}."
                 )
@@ -224,7 +240,7 @@ def update() -> bool:
                     "sha256": hashlib.sha256(content).hexdigest(),
                     "filename": name,
                     "source": origin,
-                    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+                    "license": model_license,
                     "attribution": repository["repository"],
                 }
             packages = subprocess.check_output(
