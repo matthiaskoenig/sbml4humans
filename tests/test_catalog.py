@@ -79,6 +79,7 @@ def test_tagged_model_uses_an_immutable_commit_and_generates_defaults(
     mirror = json.loads(catalog.INDEX.read_text())["sources"][source]
     assert mirror["sha256"] == hashlib.sha256(body).hexdigest()
     assert (catalog.PUBLIC / mirror["asset"]).read_bytes() == body
+    assert mirror["license"] == "https://creativecommons.org/licenses/by-sa/4.0/"
 
 
 def test_one_unavailable_repository_does_not_publish_a_partial_refresh(
@@ -125,3 +126,32 @@ def test_one_unavailable_repository_does_not_publish_a_partial_refresh(
     assert registry.read_bytes() == original
     assert not (catalog.PUBLIC / "data/models").exists()
     assert json.loads(catalog.INDEX.read_text())["sources"] == {}
+
+
+@pytest.mark.parametrize(
+    ("readme", "license"),
+    [
+        (
+            "## License\n\n* Source Code: [LGPLv3](http://opensource.org/licenses/LGPL-3.0)\n"
+            "* Models: [CC BY-SA 4.0](http://creativecommons.org/licenses/by-sa/4.0/)\n",
+            "https://creativecommons.org/licenses/by-sa/4.0/",
+        ),
+        (
+            "## License\n\n* Models: [MIT](https://opensource.org/license/mit), see `mit.txt`\n"
+            "* Documentation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)\n",
+            "https://opensource.org/license/mit",
+        ),
+        ("* Source Code: MIT\n* Models: [CC BY-NC 4.0](https://example.org)\n", None),
+        (
+            "* Models: [CC BY-SA 4.0 or later]\n",
+            "https://creativecommons.org/licenses/by-sa/4.0/",
+        ),
+        ("* Models: [CC BY-SA 4.0-NC]\n", None),
+        ("* Models: submitted elsewhere\n", None),
+    ],
+)
+def test_only_the_models_line_names_the_redistribution_license(
+    readme: str, license: str | None
+) -> None:
+    """The license of the Models line decides; a license of another line does not count."""
+    assert catalog.redistribution_license(readme) == license
