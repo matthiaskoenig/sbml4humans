@@ -171,6 +171,7 @@ export interface BioModelsHit {
 }
 
 export interface BioModelsResults {
+  catalog?: boolean;
   total: number;
   offset: number;
   pageSize: number;

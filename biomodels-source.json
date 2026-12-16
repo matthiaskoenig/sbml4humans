@@ -1,0 +1,30 @@
+{
+  "query": "curationstatus:\"Manually curated\" AND modellingapproach:\"ordinary differential equation model\"",
+  "selection": "https://raw.githubusercontent.com/matthiaskoenig/sbmlsim-compare/2600afb45a676808cac8f2bd97513ffa5edb1e5b/src/sbmlsim_compare/resources/biomodels.json",
+  "selectionSha256": "61a8af9d29abed81ec78854bc795ceb7c0e616f5f0f48a4794de75f07d2c5f38",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "licenseEvidence": "https://www.ebi.ac.uk/training/online/courses/biomodels-quick-tour/what-is-biomodels/",
+  "sourceOnly": [
+    "BIOMD0000000463",
+    "BIOMD0000000528",
+    "BIOMD0000000529",
+    "BIOMD0000000546",
+    "BIOMD0000000707",
+    "BIOMD0000000708",
+    "BIOMD0000000709",
+    "BIOMD0000000710",
+    "BIOMD0000000711",
+    "BIOMD0000000712",
+    "BIOMD0000000726",
+    "BIOMD0000000771",
+    "BIOMD0000000780",
+    "BIOMD0000000781",
+    "BIOMD0000000782",
+    "BIOMD0000000845",
+    "BIOMD0000000851",
+    "BIOMD0000000865",
+    "BIOMD0000000889",
+    "BIOMD0000000950",
+    "BIOMD0000001043"
+  ]
+}

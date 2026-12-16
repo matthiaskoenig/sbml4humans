@@ -2,6 +2,18 @@
 
 What changed in every version of SBML4Humans, the newest first. The notes of a version are the text of its [release on GitHub](https://github.com/matthiaskoenig/sbml4humans/releases), where the source of that version is archived. The footer of the application names the version it runs.
 
+## 0.20.0
+
+### Curated ODE examples
+
+- Browse and search the complete curated ODE snapshot from the BioModels tab in Examples. Paginate through all 1,019 records without contacting BioModels. Mirrored SBML files retain their original bytes and checksums. Records without a local mirror link to BioModels.
+- Open and simulate Jana Wolf’s model of glycolytic oscillations in yeast (BIOMD0000000206) from the bundled examples.
+- Keep more adaptive steps for small oscillatory models while preserving the limit on total simulation output values.
+
+### Maintenance
+
+- Update sbmlsim-core to 0.91.1, and update Vite, the Vue plugin for Vite, jsdom, Shiki and Prettier.
+
 ## 0.19.0
 
 ### Simulation with sbmlsim-core 0.87.0

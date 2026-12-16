@@ -1,9 +1,19 @@
 <script setup lang="ts">
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, SearchIcon } from "@lucide/vue";
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 
 import { getBioModelsModel, searchBioModels } from "@/api/client";
+import { bioModelsCatalog } from "@/api/biomodelsCatalog";
 import { toAppError } from "@/errors";
 import type {
   BioModelsCuration,
@@ -21,7 +31,12 @@ const choices: { label: string; value: BioModelsCuration }[] = [
   { label: "Curated", value: "curated" },
   { label: "Non-curated", value: "non-curated" },
 ];
-const curation = ref<BioModelsCuration>("all");
+const curation = ref<BioModelsCuration>("curated");
+const approach = ref("ode");
+const approaches = [
+  { label: "ODE models", value: "ode" },
+  { label: "All approaches", value: "all" },
+];
 const query = computed(() => props.query.trim());
 const identifier = computed(() =>
   /^(?:BIOMD|MODEL)\d{10}$/i.test(query.value) ? query.value.toUpperCase() : null,
@@ -61,8 +76,11 @@ function reset(): void {
   clearPreview();
 }
 
-watch([query, curation], reset);
+watch([query, curation, approach], reset);
 onBeforeUnmount(reset);
+onMounted(() => {
+  if (!query.value) void submit();
+});
 
 function reportRoute(file: BioModelsFile) {
   return { name: "report", query: { url: file.url } };
@@ -75,7 +93,11 @@ async function inspect(id: string, open = false): Promise<void> {
   const controller = new AbortController();
   detailRequest = controller;
   try {
-    const next = await getBioModelsModel(id, controller.signal);
+    const local =
+      result.value?.catalog || identifier.value
+        ? (await bioModelsCatalog()).models.find((model) => model.id === id)
+        : undefined;
+    const next = local ?? (await getBioModelsModel(id, controller.signal));
     if (controller.signal.aborted) return;
     detail.value = next;
     const file = next.files[0];
@@ -95,7 +117,6 @@ async function inspect(id: string, open = false): Promise<void> {
 }
 
 async function submit(offset = 0): Promise<void> {
-  if (!query.value) return;
   reset();
   requestedOffset.value = offset;
   if (identifier.value) {
@@ -106,7 +127,10 @@ async function submit(offset = 0): Promise<void> {
   const controller = new AbortController();
   searchRequest = controller;
   try {
-    const next = await searchBioModels(query.value, curation.value, offset, controller.signal);
+    const next = await searchBioModels(query.value, curation.value, offset, {
+      signal: controller.signal,
+      odeOnly: approach.value === "ode",
+    });
     if (!controller.signal.aborted) result.value = next;
   } catch (error) {
     if (!controller.signal.aborted) searchError.value = toAppError(error).message;
@@ -135,6 +159,13 @@ defineExpose({ submit });
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <h2 id="biomodels-search-heading" class="mr-auto text-sm font-semibold">BioModels search</h2>
       <SelectInput
+        v-model="approach"
+        :options="approaches"
+        :disabled="!!identifier"
+        aria-label="BioModels modelling approach"
+        data-testid="biomodels-approach"
+      />
+      <SelectInput
         v-model="curation"
         :options="choices"
         :disabled="!!identifier"
@@ -144,13 +175,13 @@ defineExpose({ submit });
       <button
         type="button"
         class="inline-flex min-h-7 items-center gap-1 rounded border border-gray-300 px-2 text-xs font-medium text-link hover:bg-gray-100 disabled:opacity-50"
-        :disabled="!query || busy"
+        :disabled="busy"
         data-testid="biomodels-submit"
         @click="submit()"
       >
         <img v-if="identifier" :src="logo" alt="" class="size-4 shrink-0" aria-hidden="true" />
         <SearchIcon v-else class="size-3.5" aria-hidden="true" />
-        {{ identifier ? "Open model ID" : "Search BioModels" }}
+        {{ identifier ? "Open model ID" : query ? "Search BioModels" : "Browse BioModels" }}
       </button>
     </div>
 
@@ -178,6 +209,9 @@ defineExpose({ submit });
       No public BioModels entries match this search.
     </p>
     <template v-else-if="result">
+      <p v-if="result.catalog" class="mt-2 text-xs text-gray-600">
+        Curated ODE catalog. SBML models open without contacting BioModels.
+      </p>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
         <p role="status" data-testid="biomodels-result-count">
           {{ result.offset + 1 }}–{{ pageEnd }} of {{ result.total.toLocaleString() }} public models
@@ -207,26 +241,28 @@ defineExpose({ submit });
         <li
           v-for="model in result.models"
           :key="model.id"
-          class="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1"
+          class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 py-1"
         >
-          <button
-            type="button"
-            :aria-expanded="previewId === model.id"
-            :aria-controls="previewId === model.id ? 'biomodels-preview' : undefined"
-            class="min-h-6 text-left font-medium break-words text-link hover:underline"
-            data-testid="biomodels-result"
-            @click="togglePreview(model.id)"
-          >
-            {{ model.name }}
-          </button>
-          <span class="font-mono text-gray-600">{{ model.id }}</span>
-          <span v-if="model.format" class="text-gray-500">{{ model.format }}</span>
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <button
+              type="button"
+              :aria-expanded="previewId === model.id"
+              :aria-controls="previewId === model.id ? 'biomodels-preview' : undefined"
+              class="min-h-6 text-left font-medium break-words text-link hover:underline"
+              data-testid="biomodels-result"
+              @click="togglePreview(model.id)"
+            >
+              {{ model.name }}
+            </button>
+            <span class="font-mono text-gray-600">{{ model.id }}</span>
+            <span v-if="model.format" class="text-gray-500">{{ model.format }}</span>
+          </div>
           <a
             :href="model.url"
             :aria-label="`View ${model.id} on BioModels`"
             target="_blank"
             rel="noopener"
-            class="ml-auto inline-grid size-6 place-items-center self-center rounded text-link hover:bg-gray-100"
+            class="inline-grid size-6 place-items-center self-start rounded text-link hover:bg-gray-100"
           >
             <ArrowUpRightIcon class="size-3.5" aria-hidden="true" />
           </a>
@@ -317,7 +353,7 @@ defineExpose({ submit });
             {{ file.name }}
           </RouterLink>
           <span v-if="!detail.files.length" class="text-gray-600"
-            >No SBML or COMBINE file is available for this entry.</span
+            >No local SBML or COMBINE file is available. See the BioModels entry.</span
           >
           <a :href="detail.url" target="_blank" rel="noopener" class="text-link hover:underline"
             >BioModels entry</a

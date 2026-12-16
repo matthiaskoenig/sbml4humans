@@ -1,5 +1,11 @@
 # Model repository catalog
 
+The BioModels category searches and pages through the complete curated ODE snapshot independently of the bundled examples. Its original SBML files are mirrored locally, so browsing, previews and model opening do not depend on BioModels CORS or availability. Other curation statuses and modelling approaches use the live BioModels service. Records without a local mirror remain listed with their BioModels link.
+
+Run `python3 -m scripts.sync_biomodels` to regenerate the catalog and compressed mirrors. `biomodels-source.json` pins the reviewed source manifest and its checksum; update that pin before adopting newer model revisions. `--cache` can reuse a directory of original model files after checking their pinned SHA256 values. `python3 -m tools.refresh_catalog` verifies both the bundled assets and the full BioModels snapshot. The `.bin` suffix prevents static hosts from decompressing gzip data before its checksum is checked.
+
+Bundle an additional curated ODE example with `python3 -m tools.refresh_catalog --add-biomodel BIOMD0000000206`. The importer checks the BioModels identity, curation status, modelling approach, original file checksum and CC0 license, then records the unchanged SBML bytes and source attribution. Bundled examples remain available when BioModels is unavailable.
+
 Register public `*-model` repositories in [`frontend/public/data/repositories.json`](../../frontend/public/data/repositories.json). A new entry needs only its URL and the `pbpk` or `tissue` category:
 
 ```json

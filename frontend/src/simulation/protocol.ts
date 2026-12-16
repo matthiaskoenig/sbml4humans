@@ -6,7 +6,9 @@ import type {
   SimulationSettings,
 } from "./types";
 
-export const MAX_SIMULATION_ROWS = 20_001;
+// Small oscillatory systems need many adaptive steps while using little output memory.
+// MAX_SIMULATION_VALUES independently bounds the combined time and series data to 32 MB.
+export const MAX_SIMULATION_ROWS = 100_001;
 export const MAX_SIMULATION_VALUES = 4_000_000;
 export const MAX_SIMULATION_SERIES = 200;
 export const MAX_SIMULATION_CONTROLS = 500;

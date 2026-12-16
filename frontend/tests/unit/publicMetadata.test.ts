@@ -35,6 +35,30 @@ describe("public provider contracts without an application API", () => {
     expect(result.models.map((item) => item.id)).toEqual([ID]);
     expect(result.offset).toBe(20);
   });
+  it("browses curated ODE models with no text and a stable order beyond the first 50", async () => {
+    const models = Array.from({ length: 1019 }, (_, i) => ({
+      id: `BIOMD${String(i + 1).padStart(10, "0")}`,
+      name: `ODE model ${i + 1}`,
+    }));
+    const fetch = answer({ models });
+    const result = await searchBioModels("  ", "curated", 60, { odeOnly: true });
+    const url = new URL(String(fetch.mock.calls[0]?.[0]));
+    expect(url.pathname).toBe("/data/biomodels.json");
+    expect(result.catalog).toBe(true);
+    expect(result.models).toEqual(models.slice(60, 80));
+    expect(result.total).toBe(1019);
+    expect(result.offset).toBe(60);
+    const last = await searchBioModels("", "curated", 1000, { odeOnly: true });
+    expect(last.models).toEqual(models.slice(1000));
+    const found = await searchBioModels("ODE model 1019", "curated", 0, { odeOnly: true });
+    expect(found.models).toEqual([models.at(-1)]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("can browse all approaches and curation statuses without text", async () => {
+    const fetch = answer({ matches: 0, models: [] });
+    await searchBioModels("", "all", 0);
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get("query")).toBe("*:*");
+  });
   it("reads complete details from one provider response and preserves publication, annotations and files", async () => {
     const fetch = answer({
       publicationId: ID,

@@ -76,6 +76,34 @@ beforeAll(async () => {
 });
 
 describe("browser simulation engine", () => {
+  it("retains the adaptive trajectory of Wolf's glycolytic oscillator within the output budget", async () => {
+    const xml = await readFile(
+      new URL("../../public/data/models/examples/BIOMD0000000206_url.xml", import.meta.url),
+      "utf8",
+    );
+    const inspected = await inspectModel({
+      kind: "inspect",
+      source: bundle(xml, "Wolf2000_Glycolytic_Oscillations"),
+      objects: [],
+      compiler,
+    });
+    const result = await simulateModel({
+      kind: "run",
+      ...inspected,
+      engine,
+      mathlib,
+      settings: { start: 0, end: 10 },
+      overrides: [],
+    });
+    expect(result.time.length).toBeGreaterThan(20_001);
+    expect(result.time.length).toBeLessThanOrEqual(MAX_SIMULATION_ROWS);
+    expect(result.time[0]).toBe(0);
+    expect(result.time.at(-1)).toBe(10);
+    const atp = result.series.find(({ id }) => id === "[at]")!;
+    expect(atp.values[0]).toBe(2);
+    expect(atp.values.at(-1)).toBeCloseTo(2.747015354, 5);
+  });
+
   it("limits the compiler's internal memory", async () => {
     const { exports } = await WebAssembly.instantiate(compiler);
     const memory = exports.memory as WebAssembly.Memory;
