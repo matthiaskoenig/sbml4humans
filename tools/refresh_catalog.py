@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 
@@ -18,6 +18,7 @@ PUBLIC = ROOT / "frontend/public"
 INDEX = PUBLIC / "data/examples.json"
 REGISTRY = PUBLIC / "data/repositories.json"
 LIMIT = 100 * 1024 * 1024
+BIOMODELS = "https://www.biomodels.org"
 # Licenses which permit mirroring a model with its attribution, as the release README names
 # them in its Models line. Any other license is reviewed before it is added here.
 MODEL_LICENSES = {
@@ -59,8 +60,14 @@ def download(url: str, limit: int = LIMIT) -> bytes:
 def verify() -> None:
     """Check every model checksum and the release-to-mirror mapping without a network."""
     index = json.loads(INDEX.read_text())
+    biomodels = PUBLIC / "data/biomodels.json"
+    curated = json.loads(biomodels.read_text())["models"] if biomodels.exists() else []
     seen: set[str] = set()
-    for item in [*index["examples"], *index.get("sources", {}).values()]:
+    for item in [
+        *index["examples"],
+        *index.get("sources", {}).values(),
+        *(model for model in curated if model.get("asset")),
+    ]:
         asset = item["asset"]
         if asset.endswith(".gz"):
             raise ValueError(
@@ -87,6 +94,94 @@ def verify() -> None:
     print(
         f"Verified {len(seen)} examples and {len(index.get('sources', {}))} public source mirrors."
     )
+
+
+def add_biomodel(identifier: str) -> None:
+    """Bundle an original, checksum-verified curated ODE model from BioModels."""
+    if not re.fullmatch(r"BIOMD\d{10}", identifier):
+        raise ValueError("Use a curated BioModels identifier, such as BIOMD0000000206.")
+    metadata = json.loads(
+        download(f"{BIOMODELS}/{identifier}?format=json", 2 * 1024 * 1024)
+    )
+    if (
+        metadata.get("publicationId") != identifier
+        or metadata.get("curationStatus") != "CURATED"
+        or (metadata.get("modellingApproach") or {}).get("name")
+        != "ordinary differential equation model"
+    ):
+        raise ValueError("The BioModels record is not the requested curated ODE model.")
+    model_file = next(
+        (
+            item
+            for item in metadata.get("files", {}).get("main", [])
+            if re.fullmatch(r"[\w.-]+\.(?:xml|sbml)", item.get("name", ""))
+        ),
+        None,
+    )
+    if model_file is None:
+        raise ValueError("The BioModels record has no main SBML file.")
+    name = model_file["name"]
+    source = f"{BIOMODELS}/model/download/{identifier}?{urlencode({'filename': name})}"
+    content = download(source)
+    digest = hashlib.sha256(content).hexdigest()
+    if digest != model_file.get("sha256sum") or len(content) != int(
+        model_file["fileSize"]
+    ):
+        raise ValueError(
+            "The BioModels model differs from its published checksum or size."
+        )
+    if b"creativecommons.org/publicdomain/zero/1.0" not in content:
+        raise ValueError("Review the model redistribution license before bundling it.")
+    prettier = ROOT / "frontend/node_modules/.bin/prettier"
+    if not prettier.exists():
+        raise RuntimeError("Run npm ci in frontend/ before adding a bundled model.")
+    with tempfile.TemporaryDirectory(prefix="sbml4humans-biomodel-") as temporary:
+        staged = Path(temporary) / name
+        staged.write_bytes(content)
+        packages = json.loads(
+            subprocess.check_output(
+                ["node", str(ROOT / "tools/catalog_summary.mjs"), str(staged)],
+                text=True,
+            )
+        )
+        asset = f"data/models/examples/{name}"
+        entry = {
+            "id": identifier,
+            "location": None,
+            "name": metadata.get("name") or identifier,
+            "description": metadata.get("description"),
+            "packages": packages,
+            "asset": asset,
+            "sha256": digest,
+            "filename": name,
+            "source": source,
+            "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "attribution": f"{BIOMODELS}/{identifier}",
+        }
+        index = json.loads(INDEX.read_text())
+        index["examples"] = [
+            item for item in index["examples"] if item["id"] != identifier
+        ]
+        index["examples"].append(entry)
+        index.setdefault("sources", {})[source] = {
+            key: entry[key]
+            for key in (
+                "asset",
+                "sha256",
+                "filename",
+                "source",
+                "license",
+                "attribution",
+            )
+        }
+        prepared = Path(temporary) / "examples.json"
+        prepared.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")
+        subprocess.run([str(prettier), "--write", str(prepared)], check=True)
+        target = PUBLIC / asset
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(staged, target)
+        shutil.copyfile(prepared, INDEX)
+    verify()
 
 
 def update() -> bool:
@@ -286,8 +381,13 @@ def main() -> None:
     parser.add_argument(
         "--update", action="store_true", help="Refresh the latest stable OMEX releases"
     )
+    parser.add_argument(
+        "--add-biomodel", metavar="BIOMD_ID", help="Bundle a curated ODE model"
+    )
     args = parser.parse_args()
-    if args.update:
+    if args.add_biomodel:
+        add_biomodel(args.add_biomodel)
+    elif args.update:
         update()
     else:
         verify()

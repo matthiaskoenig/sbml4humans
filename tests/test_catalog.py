@@ -155,3 +155,79 @@ def test_only_the_models_line_names_the_redistribution_license(
 ) -> None:
     """The license of the Models line decides; a license of another line does not count."""
     assert catalog.redistribution_license(readme) == license
+
+
+def test_add_biomodel_preserves_original_bytes_and_records_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bundled ODE examples retain the provider's source checksum and license."""
+    setup_catalog(tmp_path, monkeypatch, [])
+    identifier = "BIOMD0000000206"
+    name = f"{identifier}_url.xml"
+    body = b"<sbml>https://creativecommons.org/publicdomain/zero/1.0/</sbml>"
+    source = f"{catalog.BIOMODELS}/model/download/{identifier}?filename={name}"
+    metadata = {
+        "publicationId": identifier,
+        "name": "Wolf2000_Glycolytic_Oscillations",
+        "curationStatus": "CURATED",
+        "modellingApproach": {"name": "ordinary differential equation model"},
+        "files": {
+            "main": [
+                {
+                    "name": name,
+                    "fileSize": str(len(body)),
+                    "sha256sum": hashlib.sha256(body).hexdigest(),
+                }
+            ]
+        },
+    }
+
+    def download(url: str, limit: int = catalog.LIMIT) -> bytes:
+        if url.endswith("?format=json"):
+            return json.dumps(metadata).encode()
+        assert url == source
+        return body
+
+    monkeypatch.setattr(catalog, "download", download)
+    catalog.add_biomodel(identifier)
+    catalog.add_biomodel(identifier)
+    index = json.loads(catalog.INDEX.read_text())
+    assert len(index["examples"]) == 1
+    entry = index["examples"][0]
+    assert entry["id"] == identifier
+    assert (catalog.PUBLIC / entry["asset"]).read_bytes() == body
+    assert entry["sha256"] == metadata["files"]["main"][0]["sha256sum"]
+    assert index["sources"][source]["asset"] == entry["asset"]
+    assert entry["license"] == "https://creativecommons.org/publicdomain/zero/1.0/"
+
+    original = catalog.INDEX.read_bytes()
+    metadata["files"]["main"][0]["sha256sum"] = "0" * 64
+    with pytest.raises(ValueError, match="published checksum"):
+        catalog.add_biomodel(identifier)
+    assert catalog.INDEX.read_bytes() == original
+    assert (catalog.PUBLIC / entry["asset"]).read_bytes() == body
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("publicationId", "BIOMD0000000001"),
+        ("curationStatus", "NON_CURATED"),
+        ("modellingApproach", {"name": "constraint-based model"}),
+    ],
+)
+def test_add_biomodel_rejects_unrelated_or_non_ode_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: object
+) -> None:
+    """Only the requested curated ODE model can enter the bundled catalog."""
+    setup_catalog(tmp_path, monkeypatch, [])
+    metadata = {
+        "publicationId": "BIOMD0000000206",
+        "curationStatus": "CURATED",
+        "modellingApproach": {"name": "ordinary differential equation model"},
+    }
+    metadata[field] = value
+    monkeypatch.setattr(catalog, "download", lambda *a: json.dumps(metadata).encode())
+    with pytest.raises(ValueError, match="requested curated ODE model"):
+        catalog.add_biomodel("BIOMD0000000206")
+    assert json.loads(catalog.INDEX.read_text())["examples"] == []

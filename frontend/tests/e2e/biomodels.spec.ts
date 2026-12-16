@@ -8,6 +8,7 @@ const BASE = "https://www.biomodels.org";
 const ID = "BIOMD0000000012";
 const MODEL = "MODEL1006230012";
 const FILE = `${BASE}/model/download/${ID}?filename=BIOMD0000000012_url.xml`;
+const CURATED = 'curationstatus:"Manually curated"';
 
 function hit(id: string, name: string) {
   return { id, name, format: "SBML", url: `${BASE}/${id}` };
@@ -62,8 +63,59 @@ async function openBioModels(page: Page) {
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
   await page.getByTestId("examples-category-biomodels").click();
+  await expect(page.getByTestId("biomodels-submit")).toBeEnabled();
   return input;
 }
+
+test("browses curated ODE models without search terms and opens a model beyond the first 50", async ({
+  page,
+}) => {
+  await page.route(`${BASE}/**`, (route) => route.abort());
+  const catalog = JSON.parse(
+    readFileSync(new URL("../../public/data/biomodels.json", import.meta.url), "utf8"),
+  ) as { models: { id: string; name: string }[] };
+  expect(catalog.models.length).toBeGreaterThan(1000);
+
+  const input = await openBioModels(page);
+  await expect(input).toHaveValue("");
+  await expect(page.getByTestId("biomodels-curation")).toHaveValue("curated");
+  await expect(page.getByTestId("biomodels-approach")).toHaveValue("ode");
+  for (const offset of [0, 20, 40, 60]) {
+    if (offset) await page.getByRole("button", { name: "Next BioModels page" }).click();
+    await expect(page.getByTestId("biomodels-result-count")).toHaveText(
+      `${offset + 1}–${offset + 20} of ${catalog.models.length.toLocaleString()} public models`,
+    );
+  }
+  const later = catalog.models[60]!;
+  expect(Number(later.id.slice(5))).toBeGreaterThan(50);
+  await page.getByRole("button", { name: later.name, exact: true }).click();
+  await page.getByTestId("biomodels-open").first().click();
+  await expectReport(page);
+  await expect(page.getByTestId("error-state")).toHaveCount(0);
+});
+
+test("browsing filters fit a phone and allow other curation statuses and approaches", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: URLSearchParams[] = [];
+  await page.route(`${BASE}/search?**`, async (route) => {
+    requests.push(new URL(route.request().url()).searchParams);
+    await route.fulfill({ json: result([hit(ID, detail.name)]) });
+  });
+  const input = await openBioModels(page);
+  await expect(page.getByTestId("biomodels-result-count")).toBeVisible();
+  expect(await page.evaluate<number>("document.documentElement.scrollWidth - innerWidth")).toBe(0);
+  await page.getByTestId("biomodels-curation").selectOption("non-curated");
+  await page.getByTestId("biomodels-approach").selectOption("all");
+  await input.press("Enter");
+  await expect(page.getByTestId("biomodels-result-count")).toBeVisible();
+  expect(requests.at(-1)?.get("query")).toBe('curationstatus:"Non-curated"');
+  await page.getByTestId("biomodels-curation").selectOption("all");
+  await page.getByTestId("biomodels-submit").click();
+  await expect(page.getByTestId("biomodels-result-count")).toBeVisible();
+  expect(requests.at(-1)?.get("query")).toBe("*:*");
+});
 
 test("submits BioModels search explicitly, rejects stale results, and previews a later page", async ({
   page,
@@ -76,7 +128,7 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   await page.route("https://www.biomodels.org/search?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(params);
-    if (params.get("query") === "previous") {
+    if (params.get("query")?.includes("(previous)")) {
       await older;
       await route.fulfill({ json: result([hit(MODEL, "Stale result")]) }).catch(() => {});
       return;
@@ -90,6 +142,7 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   await serveReport(page);
 
   const input = await openBioModels(page);
+  await page.getByTestId("biomodels-approach").selectOption("all");
   await input.fill("previous");
   await expect(page.getByTestId("biomodels-submit")).toBeEnabled();
   expect(requests).toHaveLength(0);
@@ -103,9 +156,9 @@ test("submits BioModels search explicitly, rejects stale results, and previews a
   await page.getByRole("button", { name: "Next BioModels page" }).click();
   await expect(page.getByTestId("biomodels-result-count")).toHaveText("21–21 of 21 public models");
   expect(requests.map((params) => [params.get("query"), params.get("offset")])).toEqual([
-    ["previous", "0"],
-    ['(publication title) AND curationstatus:"Manually curated"', "0"],
-    ['(publication title) AND curationstatus:"Manually curated"', "20"],
+    [`(previous) AND ${CURATED}`, "0"],
+    [`(publication title) AND ${CURATED}`, "0"],
+    [`(publication title) AND ${CURATED}`, "20"],
   ]);
   await expect(page.getByText("Stale result")).toHaveCount(0);
   await page.getByTestId("biomodels-result").click();
@@ -126,6 +179,7 @@ test("an exact identifier bypasses text search and retries an unavailable lookup
 }) => {
   let attempts = 0;
   let searches = 0;
+  await page.route("**/data/biomodels.json", (route) => route.fulfill({ json: { models: [] } }));
   await page.route("https://www.biomodels.org/search?**", async (route) => {
     searches++;
     await route.fulfill({ json: result([]) });

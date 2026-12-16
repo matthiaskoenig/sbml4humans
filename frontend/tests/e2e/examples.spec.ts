@@ -17,6 +17,24 @@ test("the examples page lists the examples and opens one", async ({ page }) => {
   await expectReport(page);
 });
 
+test("finds Jana Wolf's bundled model and simulates it without BioModels access", async ({
+  page,
+}) => {
+  await page.route("https://www.biomodels.org/**", (route) => route.abort());
+  await page.goto("/examples");
+  await page.getByTestId("examples-filter").fill("Jana Wolf");
+  const cards = page.getByTestId("example-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByTestId("example-id")).toHaveText("BIOMD0000000206");
+  await page.getByTestId("examples-filter").fill("Wolf2000");
+  await expect(cards).toHaveCount(1);
+  await cards.click();
+  await expectReport(page);
+  await expect(page).toHaveURL(/\/examples\/BIOMD0000000206/);
+  await expect(page.getByTestId("simulation-plot")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("simulation-error")).toHaveCount(0);
+});
+
 test("an unknown example shows a catalog error", async ({ page }) => {
   await page.goto("/examples/nope");
   await expect(page.getByTestId("error-message")).toHaveText(

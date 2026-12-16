@@ -1059,6 +1059,19 @@
       "asset": "data/models/examples/BIOMD0000000049.omex",
       "sha256": "49c031198afdd214a49975796da5bc08e2b44ddcc7a597df2780e2320ebdf98d",
       "filename": "BIOMD0000000049.omex"
+    },
+    {
+      "id": "BIOMD0000000206",
+      "location": null,
+      "name": "Wolf2000_Glycolytic_Oscillations",
+      "description": "<notes xmlns=\"http://www.sbml.org/sbml/level2/version3\">      <body xmlns=\"http://www.w3.org/1999/xhtml\">        <p>Model reproduces the dynamics of ATP and NADH as depicted in Fig 4 of the paper.  Model successfully tested on Jarnac and MathSBML.</p>        <br />        <p>To the extent possible under law, all copyright and related or neighbouring rights to this encoded model have been dedicated to the public domain worldwide. Please refer to      <a href=\"http://creativecommons.org/publicdomain/zero/1.0/\" title=\"Creative Commons CC0\">CC0 Public Domain Dedication</a>          for more information.      </p>      <p>In summary, you are entitled to use this encoded model in absolutely any manner you deem suitable, verbatim, or with modification, alone or embedded it in a larger context, redistribute it, commercially or not, in a restricted way or not.</p>      <br />      <p>To cite BioModels Database, please use:      <a href=\"http://www.ncbi.nlm.nih.gov/pubmed/20587024\" target=\"_blank\">Li C, Donizelli M, Rodriguez N, Dharuri H, Endler L, Chelliah V, Li L, He E, Henry A, Stefan MI, Snoep JL, Hucka M, Le Novère N, Laibe C (2010) BioModels Database: An enhanced, curated and annotated resource for published quantitative kinetic models. BMC Syst Biol., 4:92.</a>  </p></body></notes>",
+      "packages": ["layout", "render"],
+      "asset": "data/models/examples/BIOMD0000000206_url.xml",
+      "sha256": "f46fc435d73b9853ca50c6db929aceedca57a062480014eed03824dd5186598d",
+      "filename": "BIOMD0000000206_url.xml",
+      "source": "https://www.biomodels.org/model/download/BIOMD0000000206?filename=BIOMD0000000206_url.xml",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "https://www.biomodels.org/BIOMD0000000206"
     }
   ],
   "sources": {
@@ -2185,6 +2198,14 @@
       "source": "https://github.com/matthiaskoenig/hctz-model/releases/download/0.13.0/hctz_model.omex",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "attribution": "https://github.com/matthiaskoenig/hctz-model"
+    },
+    "https://www.biomodels.org/model/download/BIOMD0000000206?filename=BIOMD0000000206_url.xml": {
+      "asset": "data/models/examples/BIOMD0000000206_url.xml",
+      "sha256": "f46fc435d73b9853ca50c6db929aceedca57a062480014eed03824dd5186598d",
+      "filename": "BIOMD0000000206_url.xml",
+      "source": "https://www.biomodels.org/model/download/BIOMD0000000206?filename=BIOMD0000000206_url.xml",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "https://www.biomodels.org/BIOMD0000000206"
     }
   }
 }

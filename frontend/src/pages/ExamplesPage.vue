@@ -32,8 +32,8 @@ const CATEGORIES = [
   {
     value: "biomodels",
     label: "BioModels",
-    title: "BioModels",
-    summary: "Published SBML models from the BioModels collection.",
+    title: "Bundled BioModels examples",
+    summary: "Selected SBML examples from the complete curated ODE collection.",
   },
   {
     value: "physiome",
@@ -68,6 +68,7 @@ const PBPK_EXAMPLES = new Set([
   "spt_kidney",
 ]);
 const TITLES: Record<string, string> = {
+  BIOMD0000000206: "Jana Wolf: Glycolytic oscillations (2000)",
   icg_model: "Indocyanine green PBPK",
   omeprazole_model: "Omeprazole PBPK",
   Hepatic_glucose_3: "Hepatic glucose metabolism",
@@ -144,6 +145,7 @@ const bundled = computed(() => {
         id: example.id,
         category: categoryOf(id),
         title,
+        sourceName: example.name,
         description: descriptionOf(example.description, title),
         repository:
           id === "Hepatic_glucose_3" ? "https://github.com/matthiaskoenig/glucose-liver" : null,
@@ -194,6 +196,7 @@ const groups = computed(() =>
           entry.packages,
           entry.id,
           entry.title,
+          entry.sourceName,
           entry.description,
           entry.repository,
           entry.archive ? "OMEX archive" : null,
@@ -307,10 +310,10 @@ watch([filter, category, packageFilter, formatFilter], () => {
             aria-label="Search examples"
             :aria-description="
               category === 'biomodels'
-                ? 'Press Enter to search BioModels or open an exact model ID.'
+                ? 'Press Enter to browse BioModels, search, or open an exact model ID.'
                 : undefined
             "
-            :maxlength="category === 'biomodels' ? 400 : undefined"
+            :maxlength="category === 'biomodels' ? 300 : undefined"
             class="w-full rounded border border-gray-300 bg-white py-1.5 pr-2 pl-8 text-sm focus:border-link focus:outline-none"
             data-testid="examples-filter"
             @keydown.enter="searchRemote"
@@ -360,7 +363,9 @@ watch([filter, category, packageFilter, formatFilter], () => {
           @click="category = section.value"
         >
           {{ section.label }}
-          <span class="font-normal text-gray-500 tabular-nums">{{ section.count }}</span>
+          <span class="font-normal text-gray-500 tabular-nums">
+            {{ section.count }}{{ section.value === "biomodels" ? " bundled" : "" }}
+          </span>
         </button>
       </nav>
     </div>

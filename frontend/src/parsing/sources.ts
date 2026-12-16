@@ -2,6 +2,7 @@ import type { ExampleMetaData } from "@/api/types";
 import { AppError } from "@/errors";
 import { MAX_SOURCE_BYTES } from "./limits";
 import { publicJson } from "@/api/publicJson";
+import { bioModelsCatalog } from "@/api/biomodelsCatalog";
 import { staticUrl } from "@/hosting";
 import { publicModelUrl } from "./modelUrl";
 import { boundedBytes } from "./bytes";
@@ -74,7 +75,17 @@ async function fileFromAsset(asset: Asset, signal: AbortSignal): Promise<File> {
 }
 export async function exampleSource(id: string, signal: AbortSignal): Promise<File> {
   const asset = (await sourceIndex()).examples.find((item) => item.id === id);
-  if (!asset) throw new AppError("This example is not in the static catalog.");
+  if (!asset) {
+    const model = /^BIOMD\d{10}$/.test(id)
+      ? (await bioModelsCatalog()).models.find((item) => item.id === id)
+      : undefined;
+    if (model?.asset && model.sha256)
+      return fileFromAsset(
+        { asset: model.asset, sha256: model.sha256, filename: model.filename },
+        signal,
+      );
+    throw new AppError("This example is not in the static catalog.");
+  }
   const file = await fileFromAsset(asset, signal);
   if (asset.location) preferredEntries.set(file, asset.location);
   return file;
@@ -82,12 +93,24 @@ export async function exampleSource(id: string, signal: AbortSignal): Promise<Fi
 export async function fetchModelSource(value: string, signal: AbortSignal): Promise<File> {
   const url = publicModelUrl(value);
   // Only hosts represented by our public mirrors need the source catalog.
-  const mirroredHost = ["github.com", "models.physiomeproject.org"].includes(url.hostname);
+  const mirroredHost = ["github.com", "models.physiomeproject.org", "www.biomodels.org"].includes(
+    url.hostname,
+  );
   const mirror = mirroredHost
     ? (await sourceIndex().catch(() => undefined))?.sources?.[url.href]
     : undefined;
   if (signal.aborted) throw new DOMException("Download cancelled", "AbortError");
   if (mirror) return fileFromAsset(mirror, signal);
+  if (url.hostname === "www.biomodels.org") {
+    const model = (await bioModelsCatalog().catch(() => undefined))?.models.find((item) =>
+      item.files.some((file) => file.url === url.href),
+    );
+    if (model?.asset && model.sha256)
+      return fileFromAsset(
+        { asset: model.asset, sha256: model.sha256, filename: model.filename },
+        signal,
+      );
+  }
   try {
     const bytes = await fetchBounded(url.href, signal, MAX_SOURCE_BYTES, true);
     return new File(

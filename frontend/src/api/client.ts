@@ -8,6 +8,7 @@ import type {
 import type { AnnotationResource } from "@/types/annotation";
 
 import { publicJson } from "./publicJson";
+import { bioModelsCatalog, searchBioModelsCatalog } from "./biomodelsCatalog";
 import { staticUrl } from "@/hosting";
 import { sourceIndex } from "@/parsing/sources";
 import { resolveAnnotation } from "@/api/annotationProviders";
@@ -79,21 +80,24 @@ export async function searchBioModels(
   q: string,
   curation: BioModelsCuration,
   offset: number,
-  signal?: AbortSignal,
+  { signal, odeOnly = false }: { signal?: AbortSignal; odeOnly?: boolean } = {},
 ): Promise<BioModelsResults> {
-  if (!q.trim() || q.length > 300)
-    throw new AppError("Enter a search term or a BioModels identifier.");
+  if (q.length > 300) throw new AppError("Search terms must contain at most 300 characters.");
+  if (curation === "curated" && odeOnly) return searchBioModelsCatalog(q, offset);
   let search = q
     .trim()
     .replace(/\b(?:PMID|PUBMED):\s*"?(\d{1,10})"?/gi, "$1")
     .replace(/\b(GO|CHEBI|SBO):(?=\d)/gi, "$1\\:");
   if (curation !== "all")
-    search = `(${search}) AND curationstatus:"${curation === "curated" ? "Manually curated" : "Non-curated"}"`;
+    search = `${search ? `(${search}) AND ` : ""}curationstatus:"${curation === "curated" ? "Manually curated" : "Non-curated"}"`;
+  if (odeOnly)
+    search = `${search ? `(${search}) AND ` : ""}modellingapproach:"ordinary differential equation model"`;
   const query = new URLSearchParams({
-    query: search,
+    query: search || "*:*",
     offset: String(offset),
     numResults: "20",
     format: "json",
+    sort: "id-asc",
   });
   const body = await bioData(`/search?${query}`, signal);
   return {
@@ -117,7 +121,17 @@ export async function getBioModelsModel(
 ): Promise<BioModelsDetail> {
   if (!MODEL_ID.test(id)) throw new AppError("Invalid BioModels identifier.");
   id = id.toUpperCase();
-  const body = await bioData(`/${id}?format=json`, signal);
+  let body: Record<string, unknown>;
+  try {
+    body = await bioData(`/${id}?format=json`, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const local = (await bioModelsCatalog().catch(() => undefined))?.models.find(
+      (model) => model.id === id,
+    );
+    if (local) return local;
+    throw error;
+  }
   if (![body.submissionId, body.publicationId].includes(id))
     throw new AppError(
       "BioModels returned metadata for a different model. Open the entry on BioModels.",
